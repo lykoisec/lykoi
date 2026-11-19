@@ -35,12 +35,47 @@ uv run mypy
 uv run pytest
 ```
 
+Tests that need PostgreSQL are skipped unless `LYKOI_TEST_DATABASE_URL` points to a server where they can create and drop databases. A throwaway one:
+
+```sh
+docker run -d --name lykoi-test-pg -e POSTGRES_USER=lykoi -e POSTGRES_PASSWORD=test \
+  -p 127.0.0.1:55432:5432 postgres:18
+export LYKOI_TEST_DATABASE_URL=postgresql+psycopg://lykoi:test@127.0.0.1:55432/lykoi
+uv run pytest
+```
+
 Run the API with PostgreSQL locally:
 
 ```sh
 cp deploy/.env.example deploy/.env    # then change the passwords
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env up --build
 curl http://127.0.0.1:8000/health
+```
+
+Compose applies the database migrations before the API starts. To call the API, create a token on the server:
+
+```sh
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec api \
+  python -m lykoi.api.admin create-token "my laptop"
+```
+
+### Database changes
+
+Change the models in `core/src/lykoi/core/db/models.py`, then generate a migration against a database at the latest schema, and review it before committing:
+
+```sh
+LYKOI_DATABASE_URL=… uv run python -m lykoi.core.db.migrate upgrade
+LYKOI_DATABASE_URL=… uv run python -m lykoi.core.db.migrate revision "add something"
+```
+
+A test checks that the models and the migrations agree.
+
+### API changes
+
+The OpenAPI schema is generated from the code and committed. After changing routes or models, regenerate it, and review the diff as part of your change:
+
+```sh
+uv run python -m lykoi.api.openapi > api/openapi.json
 ```
 
 ## Repository layout

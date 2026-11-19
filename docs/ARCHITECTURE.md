@@ -49,8 +49,13 @@ One container per scanner, built on the tool's upstream image with a pinned vers
 
 ### Data model
 
-- **Events and findings** are stored as OCSF records in PostgreSQL, partitioned by date, with retention configurable per type.
-- **Entities** (host, IP, user, cloud resource, service) and **relationships** live in PostgreSQL tables. Entity resolution merges the same asset seen by different sources (for example a Wazuh agent, an EC2 instance from Prowler and a container image from Trivy).
+Defined in [ADR 0004](adr/0004-entity-model-and-resolution.md). The schema lives in `core/` (SQLAlchemy models and Alembic migrations).
+
+- **Entities** have one of seven kinds: `host`, `ip`, `user`, `service`, `cloud_account`, `cloud_resource` and `container_image`. Sources name them with identifiers, each **strong** (an AWS instance ID, an ARN, an image digest, a Wazuh agent) or **weak** (a hostname, a MAC, a user name).
+- **Resolution** merges two entities only when they share a strong identifier. Weak identifiers never merge: they are searchable and produce suggestions. Every merge is recorded and can be undone, and analysts can merge or split by hand.
+- **Relationships** are typed and time-bound: `has_ip`, `runs_on`, `runs_image`, `belongs_to`, `exposes`, `logged_into`, `connected_to`.
+- **Findings** are OCSF records in a table partitioned by month, linked to entities with a role, and deduplicated per source.
+- **Incidents** group findings across sources, with their explanation. **Risk** is the sum of stored contributions per entity and domain, so every score can be explained.
 - MVP graph queries are one or two hops. Apache AGE or Neo4j come later, for attack paths.
 
 ### Core (`core/`)
@@ -61,7 +66,13 @@ One container per scanner, built on the tool's upstream image with a pinned vers
 
 ### API (`api/`)
 
-FastAPI with an OpenAPI schema, scoped tokens and RBAC from day one. Every call is audited, including calls made by agents through MCP.
+FastAPI under `/v1`, following [ADR 0005](adr/0005-api-conventions.md):
+
+- Bearer tokens (`lykoi_…`) stored only as hashes, with scopes per route. Runner tokens are bound to one source.
+- Every call is audited (token, route, resource, status), never bodies. If the audit entry cannot be written, the request is refused.
+- Errors are RFC 9457 problem documents. Lists use cursor pagination.
+- Fields that carry text from sources are marked `x-lykoi-untrusted` in the schema.
+- The OpenAPI schema is generated from the code and committed as `api/openapi.json`. A test fails if they drift apart, so every API change shows up in review.
 
 ### MCP server (`mcp/`)
 
