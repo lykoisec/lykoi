@@ -5,6 +5,7 @@ Four phases. Each ends with a gate that must be met before moving on. Dates are 
 ## Phase 0: Foundations (weeks 1–4)
 
 - Repository, AGPL-3.0 licence and CLA
+- Ingest modes and runners decided ([ADR 0003](adr/0003-ingest-modes-and-managed-runners.md))
 - Entity model
 - API and OpenAPI schema
 - Wazuh connector
@@ -12,10 +13,11 @@ Four phases. Each ends with a gate that must be met before moving on. Dates are 
 
 ## Phase 1: MVP v0.1 (months 2–3)
 
-- Prowler and Trivy connectors
+- Prowler and Trivy connectors, with managed runners and import
 - Enrichment with OpenCTI
 - Correlation and risk score
-- Portal and MCP server
+- Portal with first-run assistant and source pages, and MCP server
+- `full` Compose profile with Wazuh
 - Demo running in 10 minutes
 
 **Gate:** 10 beta users running the demo.
@@ -53,5 +55,8 @@ Four phases. Each ends with a gate that must be met before moving on. Dates are 
 | F13 | Response: catalogue of actions executed through Wazuh, Velociraptor, cloud APIs, identity and Shuffle, with approval and audit | v0.3 |
 | F14 | Velociraptor, Zeek/Suricata, Falco and BloodHound connectors | v0.3+ |
 | F15 | Attack paths over the graph (cloud and identity first) | v0.4+ |
+| F16 | Ingest modes: connect to a tool's API, import pushed results files, or run the scanner as a managed runner (Prowler, Trivy, Nuclei) | MVP |
+| F17 | First-run assistant that connects existing tools or sets up managed ones, and one portal page per source linking out to the tool | MVP |
+| F18 | `full` Compose profile with a single-node Wazuh wired to Lykoi, and the agent enrolment command shown per host | MVP |
 
 Anything not marked MVP is planned but does not block the first release.

@@ -1,6 +1,6 @@
 # Architecture
 
-Lykoi reads from the security tools you already run, normalises what they know, connects it in an entity graph, and serves correlated context through one API. Existing tools are **sources**, never dependencies: Lykoi reads from their APIs and never replaces them.
+Lykoi gets data from security tools, normalises what they know, connects it in an entity graph, and serves correlated context through one API. Existing tools are **sources**, never dependencies, and Lykoi never replaces them. It reads the tools you already run, accepts results you push, and can run the scanners for you ([ADR 0003](adr/0003-ingest-modes-and-managed-runners.md)).
 
 ## Layers
 
@@ -13,24 +13,39 @@ Core       Entity graph | Correlation and risk | Enrichment
               ↑
 Storage    PostgreSQL (ClickHouse when volume requires it)
               ↑
-Ingest     Connectors + normalisation to OCSF
-              ↑
-Sources    Wazuh | Prowler | Trivy / Nuclei | OpenCTI   (existing tools)
+Ingest     Connect (read APIs) | Import (pushed results) + normalisation to OCSF
+              ↑                        ↑
+Sources    Wazuh | OpenCTI        Runners: Prowler | Trivy | Nuclei   (managed by Lykoi, or your own scans)
 ```
 
-The portal, the MCP server and the CLI use exactly the same API, with the same authentication, RBAC and audit trail.
+The portal, the MCP server, the CLI and the runners use exactly the same API, with the same authentication, RBAC and audit trail.
 
 ## Components
+
+### Ingest modes
+
+| Mode | How data arrives | Tools |
+| --- | --- | --- |
+| Connect | Lykoi reads the tool's API | Wazuh, OpenCTI, Prowler App, DefectDojo |
+| Import | Results files pushed to the Lykoi API (CLI, CI, upload) | Prowler, Trivy, Nuclei |
+| Managed | A Lykoi runner executes the scanner and imports the results | Prowler, Trivy, Nuclei |
+
+All three produce the same raw records. The core never knows which mode a record came from.
 
 ### Connectors (`connectors/`)
 
 One independent Python package per source, all implementing the common interface from `connectors/sdk`:
 
-- `collect()`: read from the source's API (alerts, findings, vulnerabilities, inventory, intel).
+- `collect()`: read from the source's API (alerts, findings, vulnerabilities, inventory, intel). Connect mode only.
+- A parser for results files. Import and Managed modes.
 - `normalize()`: map each record to the matching OCSF class using `py-ocsf-models`.
 - `entities()`: extract entities (host, IP, user, cloud resource, service) and relationships.
 
 Connectors are read-only. Response actions live behind a separate, explicitly permissioned interface (see "Response actions").
+
+### Runners (`runners/`)
+
+One container per scanner, built on the tool's upstream image with a pinned version. A runner is an API client with its own scoped token: it polls the PostgreSQL task queue for jobs, runs the tool with typed parameters, and pushes the results through the Import endpoint. Lykoi never starts containers itself and never gets the Docker socket. Runners are deployed with Docker Compose now, and as Kubernetes CronJobs with the Helm chart later. Cloud credentials are ambient where possible (instance profile, workload identity); otherwise read-only, encrypted, and handed only to the runner that needs them.
 
 ### Data model
 
@@ -56,6 +71,14 @@ Built with the official MCP Python SDK as a client of the API. Read-only tools i
 
 Both are API clients. The portal follows `DESIGN.md`.
 
+The portal opens with a first-run assistant that asks, per tool, whether the user already runs it, and then either connects it or sets up the managed runner. Each source has its own page, built from Lykoi's data: status, last run, errors and contribution. Records link out to the tool's own interface at its own URL. Lykoi never embeds third-party interfaces (no iframes or proxied dashboards), because they would bypass its authentication, RBAC and audit.
+
+### Deployment profiles
+
+- **Demo:** Lykoi with recorded demo data, up in under 10 minutes.
+- **Default:** Lykoi with the managed runners.
+- **`full`:** the default profile plus a single-node Wazuh from its official images, wired to Lykoi with generated credentials. Lykoi shows the Wazuh agent enrolment command for each host. It needs several GB of RAM, so the 10-minute target does not apply. OpenCTI is not included, because of its weight.
+
 ## Response actions (v0.3)
 
 Lykoi decides, approves, records and orders actions, then executes them through the right tool:
@@ -78,7 +101,7 @@ These are design targets to validate with early users, not measurements.
 | --- | --- |
 | Install | `docker compose up` with demo data in under 10 minutes |
 | Initial scale | Up to 1,000 assets and about 5 million events a day on one modest node |
-| Security | TLS everywhere, secrets outside code, RBAC from day one, audit of every call |
+| Security | TLS everywhere, secrets outside code, RBAC from day one, audit of every call; runners with scoped tokens, no Docker socket, read-only cloud credentials |
 | Data | Configurable retention per type; nothing leaves the user's environment (no telemetry by default) |
 | Extensibility | Documented connector SDK; a new connector in under ~300 lines |
 | Quality | Recorded-data tests per connector; CI with SAST, dependency audit and image signing |
