@@ -25,19 +25,37 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Applies database migrations, then exits. The API starts after it succeeds.
+  migrate:
+    image: lykoi-api:dev
+    build:
+      context: ..
+      dockerfile: api/Dockerfile
+    command: ["python", "-m", "lykoi.core.db.migrate", "upgrade"]
+    environment:
+      LYKOI_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: "no"
+
   api:
     build:
       context: ..
       dockerfile: api/Dockerfile
     image: lykoi-api:dev
     environment:
-      # Not used by the API yet; it will connect to PostgreSQL with it.
       LYKOI_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
     ports:
       - "127.0.0.1:${LYKOI_API_PORT:-8000}:8000"
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     read_only: true
     security_opt:
       - no-new-privileges:true

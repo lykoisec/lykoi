@@ -6,6 +6,8 @@ from functools import lru_cache
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from lykoi.core.db import normalise_url
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="LYKOI_", extra="ignore")
@@ -16,10 +18,7 @@ class Settings(BaseSettings):
     @field_validator("database_url")
     @classmethod
     def _psycopg_driver(cls, value: str) -> str:
-        for prefix in ("postgresql://", "postgres://"):
-            if value.startswith(prefix):
-                return "postgresql+psycopg://" + value.removeprefix(prefix)
-        return value
+        return normalise_url(value)
 
 
 @lru_cache

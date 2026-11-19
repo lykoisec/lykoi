@@ -16,6 +16,8 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 
+from lykoi.core.db import normalise_url
+
 MIGRATIONS = Path(__file__).resolve().parent.parent / "migrations"
 
 
@@ -23,7 +25,7 @@ def config(url: str) -> Config:
     cfg = Config()
     cfg.set_main_option("script_location", str(MIGRATIONS))
     # ConfigParser interpolation: escape any % in passwords.
-    cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
+    cfg.set_main_option("sqlalchemy.url", normalise_url(url).replace("%", "%%"))
     return cfg
 
 
