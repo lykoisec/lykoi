@@ -1,0 +1,2 @@
+{"source": "example", "kind": "alert", "observed_at": "2026-11-19T10:15:00+01:00", "data": {"host": "srv-web-01", "ip": "2001:db8::42", "rule": "Example rule"}}
+{"source": "example", "kind": "alert", "observed_at": "2026-11-19T09:20:00Z", "data": {"host": "db-01", "ip": "192.0.2.10", "rule": "<script>alert(1)</script>"}}

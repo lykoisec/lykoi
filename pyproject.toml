@@ -71,8 +71,16 @@ files = [
     "mcp/src",
     "cli/src",
     "tests",
+    "connectors/sdk/tests",
+    "connectors/wazuh/tests",
 ]
+plugins = ["pydantic.mypy"]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
 
 [tool.pytest.ini_options]
 addopts = ["--import-mode=importlib", "--strict-markers"]
-testpaths = ["tests"]
+testpaths = ["tests", "connectors/sdk/tests", "connectors/wazuh/tests"]

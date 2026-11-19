@@ -4,7 +4,9 @@ version = "0.0.0"
 description = "Common interface and test helpers for Lykoi connectors."
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "pydantic>=2.14.3",
+]
 
 [build-system]
 requires = ["hatchling>=1.27"]

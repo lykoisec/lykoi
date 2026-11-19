@@ -4,7 +4,10 @@ version = "0.0.0"
 description = "Lykoi connector for Wazuh."
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.12"
-dependencies = ["lykoi-connector-sdk"]
+dependencies = [
+    "lykoi-connector-sdk",
+    "pydantic>=2.14.3",
+]
 
 [build-system]
 requires = ["hatchling>=1.27"]
