@@ -1,0 +1,57 @@
+name: New connector
+description: Propose a new data source for Lykoi.
+labels: ["connector", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Connectors read from an existing tool's API, map records to OCSF and extract entities.
+        They are read-only and tested against recorded data. See CONTRIBUTING.md.
+  - type: input
+    id: tool
+    attributes:
+      label: Tool
+      description: Name and link to the project.
+      placeholder: Suricata (https://suricata.io)
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions to support
+      placeholder: ">=7.0"
+    validations:
+      required: true
+  - type: input
+    id: license
+    attributes:
+      label: Licence of the tool
+      description: Lykoi only reads from the tool's API, but knowing the licence helps.
+  - type: textarea
+    id: data
+    attributes:
+      label: Data to collect
+      description: Which records (alerts, findings, inventory, intel…) and through which API or export.
+    validations:
+      required: true
+  - type: textarea
+    id: ocsf
+    attributes:
+      label: OCSF mapping
+      description: Which OCSF classes the records map to, if you know.
+  - type: textarea
+    id: entities
+    attributes:
+      label: Entities
+      description: Which entities (host, IP, user, cloud resource, service) and relationships the data reveals.
+  - type: textarea
+    id: fixtures
+    attributes:
+      label: Recorded data
+      description: Can you provide sanitised sample data for tests?
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to build this connector.
