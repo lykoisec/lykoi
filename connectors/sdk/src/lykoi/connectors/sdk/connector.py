@@ -1,43 +1,81 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The interface every Lykoi connector implements."""
+"""The interfaces a Lykoi connector implements, one per ingest mode (ADR 0003).
+
+Every connector subclasses :class:`Connector` and implements ``normalize`` and
+``entities``. It then adds one or more modes by also subclassing:
+
+- :class:`ApiSource` (Connect): ``collect`` reads the tool's API.
+- :class:`FileSource` (Import): ``parse`` reads a results file the user pushed.
+- :class:`ManagedSource` (Managed): a :class:`RunnerSpec` and ``build_argv``, so
+  a Lykoi runner can execute the tool. Its output goes through ``parse``.
+
+For example, a Prowler connector can be a ``FileSource`` and a
+``ManagedSource``, and later also an ``ApiSource`` for Prowler App.
+"""
 
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import AsyncIterator, Iterable, Iterator
+from dataclasses import dataclass
 from datetime import datetime
-from typing import ClassVar
+from typing import BinaryIO, ClassVar
 
 from pydantic import BaseModel
 
-from lykoi.connectors.sdk.models import ConnectorInfo, EntityRef, RawRecord, RelationshipRef
+from lykoi.connectors.sdk.models import (
+    ConnectorInfo,
+    EntityRef,
+    IngestMode,
+    RawRecord,
+    RelationshipRef,
+)
 
 
 class Connector(ABC):
-    """Base class for connectors.
+    """Base class for every connector.
 
-    A connector reads from one source tool and turns what it reads into OCSF
-    records and entity references. It has three steps:
+    ``normalize`` and ``entities`` must be pure functions of the record, so they
+    can be tested against recorded data without the source running.
 
-    1. ``collect`` reads raw records from the source API. It is the only step
-       that does I/O.
-    2. ``normalize`` maps one raw record to OCSF.
-    3. ``entities`` extracts entities and relationships from one raw record.
-
-    ``normalize`` and ``entities`` must be pure functions of the record, so
-    they can be tested against recorded data without the source running.
-
-    Connectors are read-only. Response actions (isolate a host, block an IP)
-    belong to a separate, explicitly permissioned interface, not to this one.
-
-    Each connector takes its own configuration in ``__init__``. Secrets come
-    from the environment, never from code.
+    Connectors are read-only. Response actions belong to a separate, explicitly
+    permissioned interface, not to this one. Each connector takes its own
+    configuration in ``__init__``; secrets come from the environment or the
+    Lykoi secret store, never from code.
     """
 
     info: ClassVar[ConnectorInfo]
     """Name, version and supported source versions. Every subclass sets it."""
 
     @abstractmethod
+    def normalize(self, record: RawRecord) -> Iterable[BaseModel]:
+        """Map one raw record to zero or more OCSF records (``py-ocsf-models`` classes).
+
+        A record with no OCSF meaning (inventory that only feeds entities) maps
+        to nothing.
+        """
+
+    @abstractmethod
+    def entities(self, record: RawRecord) -> Iterable[EntityRef | RelationshipRef]:
+        """Extract the entities and relationships one raw record reveals."""
+
+    @classmethod
+    def modes(cls) -> frozenset[IngestMode]:
+        """The ingest modes this connector supports, from the classes it extends."""
+        found: set[IngestMode] = set()
+        if issubclass(cls, ApiSource):
+            found.add(IngestMode.CONNECT)
+        if issubclass(cls, FileSource):
+            found.add(IngestMode.IMPORT)
+        if issubclass(cls, ManagedSource):
+            found.add(IngestMode.MANAGED)
+        return frozenset(found)
+
+
+class ApiSource(Connector):
+    """Connect mode: Lykoi reads the tool's API."""
+
+    @abstractmethod
     def collect(self, *, since: datetime | None = None) -> AsyncIterator[RawRecord]:
-        """Read records from the source.
+        """Read records from the source. The only step that does network I/O.
 
         Implement it as an async generator (``async def`` with ``yield``).
 
@@ -46,15 +84,51 @@ class Connector(ABC):
                 ``None`` reads everything the source makes available.
         """
 
-    @abstractmethod
-    def normalize(self, record: RawRecord) -> Iterable[BaseModel]:
-        """Map one raw record to zero or more OCSF records.
 
-        Return instances of ``py-ocsf-models`` classes. A record that has no
-        OCSF meaning (for example inventory that only feeds entities) maps to
-        nothing.
+class FileSource(Connector):
+    """Import mode: parse a results file pushed to the Lykoi API."""
+
+    @abstractmethod
+    def parse(self, stream: BinaryIO) -> Iterator[RawRecord]:
+        """Turn a results file into raw records, lazily.
+
+        The file is untrusted: it may be malformed or hostile. Parse it with a
+        strict parser, never evaluate it, and raise ``ValueError`` on content
+        that is not in the expected format.
         """
 
+
+@dataclass(frozen=True)
+class RunnerSpec:
+    """How a Lykoi runner executes a tool (ADR 0003).
+
+    The runner uses the upstream image at a pinned version. Parameters are
+    typed: a pydantic model validates them before ``build_argv`` turns them
+    into an argument list. There is never a shell or free text.
+    """
+
+    image: str
+    """Upstream container image, without tag. For example ``"toniblyx/prowler"``."""
+
+    version: str
+    """Pinned tool version, used as the image tag."""
+
+    params: type[BaseModel]
+    """Pydantic model for the job parameters (targets, checks, regions…)."""
+
+    output_path: str
+    """Where the tool writes its results inside the container, read by ``parse``."""
+
+
+class ManagedSource(FileSource):
+    """Managed mode: a Lykoi runner executes the tool, then ``parse`` reads the output."""
+
+    runner: ClassVar[RunnerSpec]
+
     @abstractmethod
-    def entities(self, record: RawRecord) -> Iterable[EntityRef | RelationshipRef]:
-        """Extract the entities and relationships one raw record reveals."""
+    def build_argv(self, params: BaseModel) -> list[str]:
+        """Build the tool's argument list from validated parameters.
+
+        Return a list for direct execution, never a shell string. ``params`` is
+        an instance of ``runner.params``.
+        """

@@ -5,12 +5,13 @@ from datetime import UTC, datetime
 
 import pytest
 
-from lykoi.connectors.sdk import Connector, RawRecord
+from lykoi.connectors.sdk import ApiSource, IngestMode, RawRecord
 from lykoi.connectors.wazuh import WazuhConnector
 
 
 def test_declares_itself() -> None:
-    assert issubclass(WazuhConnector, Connector)
+    assert issubclass(WazuhConnector, ApiSource)
+    assert WazuhConnector.modes() == {IngestMode.CONNECT}
     assert WazuhConnector.info.name == "wazuh"
     assert WazuhConnector.info.supported_source_versions
 

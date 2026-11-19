@@ -6,13 +6,13 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-from lykoi.connectors.sdk import Connector, ConnectorInfo, EntityRef, RawRecord, RelationshipRef
+from lykoi.connectors.sdk import ApiSource, ConnectorInfo, EntityRef, RawRecord, RelationshipRef
 
 _NOT_IMPLEMENTED = "The Wazuh connector is not implemented yet."
 
 
-class WazuhConnector(Connector):
-    """Reads from the Wazuh server API. Read-only."""
+class WazuhConnector(ApiSource):
+    """Reads from the Wazuh server API (Connect mode). Read-only."""
 
     # Provisional: confirm the supported range when the connector is built
     # and tested against recorded data from each version.

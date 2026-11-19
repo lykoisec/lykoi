@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Data types exchanged between connectors and the Lykoi core.
+"""Data types exchanged between connectors and the Lykoi core (ADR 0004)."""
 
-``EntityRef`` and ``RelationshipRef`` are provisional. They will be replaced
-or extended when the entity model is designed.
-"""
-
+import ipaddress
 from datetime import UTC, datetime
+from enum import StrEnum
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, JsonValue, field_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    ValidationInfo,
+    field_validator,
+)
 
 
 class _Frozen(BaseModel):
@@ -32,7 +38,7 @@ class RawRecord(_Frozen):
     """When the source observed the record. Always normalised to UTC."""
 
     data: dict[str, JsonValue]
-    """The payload as returned by the source API."""
+    """The payload as returned by the source."""
 
     @field_validator("observed_at")
     @classmethod
@@ -40,37 +46,160 @@ class RawRecord(_Frozen):
         return value.astimezone(UTC)
 
 
-EntityKind = Literal["host", "ip", "user", "cloud_resource", "service"]
-"""Kinds of entity Lykoi tracks in the MVP."""
+class EntityKind(StrEnum):
+    """The kinds of entity Lykoi tracks (ADR 0004)."""
+
+    HOST = "host"
+    IP = "ip"
+    USER = "user"
+    SERVICE = "service"
+    CLOUD_ACCOUNT = "cloud_account"
+    CLOUD_RESOURCE = "cloud_resource"
+    CONTAINER_IMAGE = "container_image"
+
+
+class Strength(StrEnum):
+    """Whether an identifier can merge entities on its own (ADR 0004)."""
+
+    STRONG = "strong"
+    """Names exactly one real thing, everywhere and for a long time. Can merge."""
+
+    WEAK = "weak"
+    """Can repeat or change. Searchable and suggestive, never merges."""
+
+
+IdentifierScheme = Literal[
+    # Strong
+    "aws_instance_id",
+    "aws_arn",
+    "aws_account_id",
+    "azure_resource_id",
+    "gcp_resource_name",
+    "image_digest",
+    "wazuh_agent",
+    "ad_sid",
+    "entra_object_id",
+    "ip",
+    # Weak
+    "hostname",
+    "fqdn",
+    "mac",
+    "image_name",
+    "user_name",
+    "email",
+    "service_endpoint",
+]
+
+STRENGTH: dict[str, Strength] = {
+    "aws_instance_id": Strength.STRONG,
+    "aws_arn": Strength.STRONG,
+    "aws_account_id": Strength.STRONG,
+    "azure_resource_id": Strength.STRONG,
+    "gcp_resource_name": Strength.STRONG,
+    "image_digest": Strength.STRONG,
+    "wazuh_agent": Strength.STRONG,
+    "ad_sid": Strength.STRONG,
+    "entra_object_id": Strength.STRONG,
+    "ip": Strength.STRONG,
+    "hostname": Strength.WEAK,
+    "fqdn": Strength.WEAK,
+    "mac": Strength.WEAK,
+    "image_name": Strength.WEAK,
+    "user_name": Strength.WEAK,
+    "email": Strength.WEAK,
+    "service_endpoint": Strength.WEAK,
+}
+"""Strength of every identifier scheme. Adding a scheme is a reviewed SDK change."""
+
+_CASE_INSENSITIVE = {"hostname", "fqdn", "mac", "email", "image_digest", "aws_instance_id"}
+
+
+class Identifier(_Frozen):
+    """One way a source names an entity, as a ``(scheme, value)`` pair.
+
+    Values are normalised so the same thing always compares equal: surrounding
+    whitespace is removed, case-insensitive schemes are lowercased and IP
+    addresses are written in their canonical form.
+    """
+
+    scheme: IdentifierScheme
+    value: str = Field(min_length=1, max_length=2048)
+
+    @field_validator("value")
+    @classmethod
+    def _normalise(cls, value: str, info: ValidationInfo) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("identifier value is empty")
+        scheme = info.data.get("scheme")
+        if scheme == "ip":
+            return str(ipaddress.ip_address(value))
+        if scheme in _CASE_INSENSITIVE:
+            return value.lower()
+        return value
+
+    @property
+    def strength(self) -> Strength:
+        return STRENGTH[self.scheme]
 
 
 class EntityRef(_Frozen):
-    """An entity seen in a record, identified by what the source knows about it.
+    """An entity as a source sees it. The core resolves it to a stored entity.
 
-    Entity resolution in the core merges references from different sources
-    that point to the same real asset.
+    Connectors never decide which stored entity a reference means: they only
+    report what the source knows (ADR 0004).
     """
 
     kind: EntityKind
-    identifiers: dict[str, str]
-    """Identifiers known to the source, for example ``{"hostname": "web-01"}``."""
+    identifiers: tuple[Identifier, ...] = Field(min_length=1)
+    display_name: str | None = Field(default=None, max_length=512)
+    """Human-readable name, from source data, so untrusted."""
 
-    source: str
-    """Name of the connector that produced the reference."""
+    attributes: dict[str, JsonValue] = Field(default_factory=dict)
+    """Extra facts from the source (OS, region, image tag…). Untrusted."""
+
+    @property
+    def strong_identifiers(self) -> tuple[Identifier, ...]:
+        return tuple(i for i in self.identifiers if i.strength is Strength.STRONG)
+
+
+class RelationshipKind(StrEnum):
+    """Typed, directed relationships between entities (ADR 0004)."""
+
+    HAS_IP = "has_ip"
+    RUNS_ON = "runs_on"
+    RUNS_IMAGE = "runs_image"
+    BELONGS_TO = "belongs_to"
+    EXPOSES = "exposes"
+    LOGGED_INTO = "logged_into"
+    CONNECTED_TO = "connected_to"
 
 
 class RelationshipRef(_Frozen):
-    """A directed relationship between two entities, for example host ``has_ip`` IP."""
+    """A directed relationship between two entity references."""
 
-    kind: str
+    kind: RelationshipKind
     source_entity: EntityRef
     target_entity: EntityRef
+
+
+class IngestMode(StrEnum):
+    """How data reaches Lykoi (ADR 0003)."""
+
+    CONNECT = "connect"
+    """Lykoi reads the tool's API."""
+
+    IMPORT = "import"
+    """Results files are pushed to the Lykoi API."""
+
+    MANAGED = "managed"
+    """A Lykoi runner executes the tool and imports its results."""
 
 
 class ConnectorInfo(_Frozen):
     """Static description of a connector."""
 
-    name: str
+    name: str = Field(pattern=r"^[a-z][a-z0-9_-]{1,31}$")
     """Short, lowercase name, used as ``RawRecord.source``. For example ``"wazuh"``."""
 
     version: str
