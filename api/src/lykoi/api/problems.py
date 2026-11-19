@@ -11,6 +11,26 @@ from pydantic import BaseModel
 
 PROBLEM_JSON = "application/problem+json"
 
+# Fixed titles (RFC 9110 names): Python's HTTPStatus phrases change between
+# versions (422 is "Unprocessable Entity" before 3.13), which would make the
+# committed schema depend on the interpreter.
+TITLES = {
+    400: "Bad Request",
+    401: "Unauthorized",
+    403: "Forbidden",
+    404: "Not Found",
+    409: "Conflict",
+    413: "Content Too Large",
+    422: "Unprocessable Content",
+    500: "Internal Server Error",
+    501: "Not Implemented",
+    503: "Service Unavailable",
+}
+
+
+def title(status: int) -> str:
+    return TITLES.get(status) or HTTPStatus(status).phrase
+
 
 class Problem(BaseModel):
     """An error, as RFC 9457 Problem Details."""
@@ -24,7 +44,7 @@ class Problem(BaseModel):
 
 
 def problem_response(status: int, detail: str | None = None, **extra: Any) -> JSONResponse:
-    body = Problem(title=HTTPStatus(status).phrase, status=status, detail=detail, **extra)
+    body = Problem(title=title(status), status=status, detail=detail, **extra)
     return JSONResponse(
         body.model_dump(exclude_none=True), status_code=status, media_type=PROBLEM_JSON
     )
@@ -54,7 +74,7 @@ ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     status: {
         "model": Problem,
         "content": {PROBLEM_JSON: {}},
-        "description": HTTPStatus(status).phrase,
+        "description": title(status),
     }
     for status in (401, 403, 422, 501)
 }
