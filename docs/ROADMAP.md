@@ -1,0 +1,57 @@
+# Roadmap
+
+Four phases. Each ends with a gate that must be met before moving on. Dates are estimates for one person working part time and will be reviewed after Phase 0.
+
+## Phase 0: Foundations (weeks 1–4)
+
+- Repository, AGPL-3.0 licence and CLA
+- Entity model
+- API and OpenAPI schema
+- Wazuh connector
+- 10 interviews with people who run Wazuh, mostly at MSSPs
+
+## Phase 1: MVP v0.1 (months 2–3)
+
+- Prowler and Trivy connectors
+- Enrichment with OpenCTI
+- Correlation and risk score
+- Portal and MCP server
+- Demo running in 10 minutes
+
+**Gate:** 10 beta users running the demo.
+
+## Phase 2: v0.2–v0.3 (months 4–6)
+
+- `lykoi` CLI
+- Response actions, with Shuffle for multi-step playbooks
+- Velociraptor and Zeek connectors
+- Falco connector and Helm chart
+
+**Gate:** 3 MSSPs in pilot.
+
+## Phase 3: v0.4 (months 7–12)
+
+- Attack paths over the graph (cloud and identity first)
+- Identity (BloodHound)
+
+## Requirements
+
+| ID | Requirement | Phase |
+| --- | --- | --- |
+| F1 | Wazuh connector: alerts, agents, vulnerabilities and configuration assessment (SCA) through its API | MVP |
+| F2 | Prowler connector: AWS findings in OCSF | MVP |
+| F3 | Vulnerability connector: Trivy or Nuclei (or DefectDojo as aggregator) | MVP |
+| F4 | OpenCTI enrichment: known IPs, domains and hashes | MVP |
+| F5 | Normalisation of all events and findings to OCSF | MVP |
+| F6 | Entity inventory (host, IP, user, cloud resource, service) with cross-source resolution | MVP |
+| F7 | Correlation engine: rules that group signals into incidents; Sigma where it fits | MVP |
+| F8 | Explainable risk score per asset and per domain | MVP |
+| F9 | REST API with OpenAPI and scoped token authentication | MVP |
+| F10 | Read-only MCP server: search entities, asset context, incidents, posture | MVP |
+| F11 | Portal: posture per domain, asset 360 view, incident queue | MVP |
+| F12 | `lykoi` CLI to connect sources and query | v0.2 |
+| F13 | Response: catalogue of actions executed through Wazuh, Velociraptor, cloud APIs, identity and Shuffle, with approval and audit | v0.3 |
+| F14 | Velociraptor, Zeek/Suricata, Falco and BloodHound connectors | v0.3+ |
+| F15 | Attack paths over the graph (cloud and identity first) | v0.4+ |
+
+Anything not marked MVP is planned but does not block the first release.
