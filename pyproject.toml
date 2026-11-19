@@ -73,6 +73,7 @@ files = [
     "connectors/wazuh/src",
     "mcp/src",
     "cli/src",
+    "conftest.py",
     "tests",
     "api/tests",
     "core/tests",

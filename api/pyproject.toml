@@ -6,6 +6,8 @@ license = "AGPL-3.0-or-later"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.165.0",
+    "lykoi-core",
+    "pydantic-settings>=2.16.3",
     "uvicorn>=0.54.0",
 ]
 
@@ -15,3 +17,6 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/lykoi"]
+
+[tool.uv.sources]
+lykoi-core = { workspace = true }

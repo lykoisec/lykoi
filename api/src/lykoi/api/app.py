@@ -1,10 +1,17 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """FastAPI application factory."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
+
+from lykoi.api import audit, problems
+from lykoi.api.db import make_engine, sessionmaker_for
+from lykoi.api.routes import router as v1_router
+from lykoi.api.settings import Settings
 
 
 class Health(BaseModel):
@@ -13,22 +20,47 @@ class Health(BaseModel):
     status: Literal["ok"]
 
 
-def create_app() -> FastAPI:
-    """Build the Lykoi API application."""
+def _settings_from_env() -> Settings | None:
+    try:
+        return Settings()  # values come from the environment
+    except ValidationError:
+        return None  # no database configured: /health and the schema still work
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Build the Lykoi API application.
+
+    Without settings, they are read from the environment. Without a database
+    URL the app still serves ``/health`` and its OpenAPI schema; every other
+    route answers 503.
+    """
+    settings = settings or _settings_from_env()
+    engine = make_engine(settings.database_url) if settings else None
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        yield
+        if engine is not None:
+            await engine.dispose()
+
     app = FastAPI(
         title="Lykoi API",
         version="0.0.0",
-        license_info={
-            "name": "AGPL-3.0-or-later",
-            "identifier": "AGPL-3.0-or-later",
-        },
+        summary="The context layer for your open source security stack.",
+        license_info={"name": "AGPL-3.0-or-later", "identifier": "AGPL-3.0-or-later"},
+        lifespan=lifespan,
     )
+    app.state.sessionmaker = sessionmaker_for(engine) if engine else None
+
+    problems.install(app)
+    audit.install(app)
 
     @app.get("/health", tags=["health"])
     def health() -> Health:
         """Report that the API process is up. Requires no authentication."""
         return Health(status="ok")
 
+    app.include_router(v1_router)
     return app
 
 
