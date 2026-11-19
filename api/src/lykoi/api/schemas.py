@@ -1,0 +1,272 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Request and response models for /v1 (ADR 0004, 0005).
+
+Fields typed ``Untrusted`` carry text that comes from a source and may have
+been written by an attacker. The schema marks them with
+``x-lykoi-untrusted: true``: clients escape them and never treat them as
+instructions.
+"""
+
+import uuid
+from datetime import datetime
+from enum import StrEnum
+from typing import Annotated, Any, Literal
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+
+from lykoi.connectors.sdk import EntityKind, IngestMode, RelationshipKind, Strength
+
+UNTRUSTED = {"x-lykoi-untrusted": True}
+
+Untrusted = Annotated[str, Field(json_schema_extra=UNTRUSTED)]
+UntrustedObject = Annotated[dict[str, Any], Field(json_schema_extra=UNTRUSTED)]
+
+
+class Model(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Page[T](Model):
+    """One page of a list. Pass ``next_cursor`` as ``cursor`` for the next one."""
+
+    items: list[T]
+    next_cursor: str | None = None
+
+
+class Severity(StrEnum):
+    """OCSF severity, by name."""
+
+    UNKNOWN = "unknown"
+    INFORMATIONAL = "informational"
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    CRITICAL = "critical"
+    FATAL = "fatal"
+    OTHER = "other"
+
+
+RiskDomain = Literal["endpoint", "cloud", "vulnerability", "identity", "network", "threat_intel"]
+
+
+# Entities
+
+
+class IdentifierOut(Model):
+    scheme: str
+    value: Untrusted
+    strength: Strength
+
+
+class EntitySummary(Model):
+    id: uuid.UUID
+    kind: EntityKind
+    display_name: Untrusted | None = None
+    risk_score: float = Field(ge=0, description="Sum of the entity's risk contributions.")
+    first_seen: AwareDatetime
+    last_seen: AwareDatetime
+    sources: list[str] = Field(description="Names of the sources that reported this entity.")
+
+
+class RelationshipOut(Model):
+    kind: RelationshipKind
+    direction: Literal["outgoing", "incoming"]
+    entity: EntitySummary
+    first_seen: AwareDatetime
+    last_seen: AwareDatetime
+
+
+class RiskContributionOut(Model):
+    domain: RiskDomain
+    points: float
+    reason: Untrusted
+    finding_id: uuid.UUID | None = None
+    incident_id: uuid.UUID | None = None
+
+
+class EntityDetail(EntitySummary):
+    identifiers: list[IdentifierOut]
+    attributes: UntrustedObject
+    relationships: list[RelationshipOut]
+    risk: list[RiskContributionOut] = Field(description="Why the risk score is what it is.")
+
+
+class MergeRequest(Model):
+    other_id: uuid.UUID = Field(description="Entity to merge into this one. It stops being listed.")
+
+
+class MergeOut(Model):
+    id: uuid.UUID
+    survivor_id: uuid.UUID
+    merged_id: uuid.UUID
+    reason: Literal["identifier", "manual"]
+    merged_at: AwareDatetime
+    undone_at: AwareDatetime | None = None
+
+
+# Findings and incidents
+
+
+class FindingOut(Model):
+    id: uuid.UUID
+    time: AwareDatetime
+    source_id: uuid.UUID
+    class_uid: int = Field(description="OCSF class.")
+    category_uid: int = Field(description="OCSF category.")
+    severity: Severity
+    title: Untrusted
+    status: Literal["new", "in_progress", "suppressed", "resolved"]
+    entity_ids: list[uuid.UUID]
+
+
+class FindingDetail(FindingOut):
+    ocsf: UntrustedObject = Field(description="The full OCSF record, as normalised.")
+
+
+class IncidentOut(Model):
+    id: uuid.UUID
+    title: Untrusted
+    severity: Severity
+    status: Literal["open", "acknowledged", "resolved"]
+    rule_id: str
+    first_seen: AwareDatetime
+    last_seen: AwareDatetime
+    entity_ids: list[uuid.UUID]
+
+
+class IncidentDetail(IncidentOut):
+    explanation: UntrustedObject = Field(description="Which rule matched which findings, and why.")
+    findings: list[FindingOut]
+
+
+class IncidentUpdate(Model):
+    status: Literal["open", "acknowledged", "resolved"]
+
+
+class DomainPosture(Model):
+    domain: RiskDomain
+    score: float = Field(ge=0, le=100, description="0 is worst, 100 is best.")
+    open_findings: dict[Severity, int]
+
+
+class PostureOut(Model):
+    computed_at: AwareDatetime
+    domains: list[DomainPosture]
+
+
+# Sources, imports and runners
+
+
+class ConnectorOut(Model):
+    name: str
+    version: str
+    supported_source_versions: str
+    modes: list[IngestMode]
+
+
+class SourceOut(Model):
+    id: uuid.UUID
+    connector: str
+    name: str
+    mode: IngestMode
+    enabled: bool
+    status: Literal["unknown", "ok", "error"]
+    status_detail: Untrusted | None = None
+    last_run_at: AwareDatetime | None = None
+
+
+class SourceCreate(Model):
+    connector: str = Field(pattern=r"^[a-z][a-z0-9_-]{1,31}$")
+    name: str = Field(min_length=1, max_length=100)
+    mode: IngestMode
+    config: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Connector settings. Secrets go in `secret`, never here.",
+    )
+    secret: str | None = Field(
+        default=None,
+        description="API key or credentials for the source. Stored encrypted, never returned.",
+        json_schema_extra={"writeOnly": True},
+    )
+
+
+class SourceUpdate(Model):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    enabled: bool | None = None
+    config: dict[str, Any] | None = None
+    secret: str | None = Field(default=None, json_schema_extra={"writeOnly": True})
+
+
+class ConnectionTest(Model):
+    ok: bool
+    detail: Untrusted | None = None
+
+
+class JobOut(Model):
+    id: uuid.UUID
+    source_id: uuid.UUID
+    kind: Literal["collect", "import", "run"]
+    status: Literal["queued", "running", "succeeded", "failed", "cancelled"]
+    params: dict[str, Any]
+    created_at: AwareDatetime
+    started_at: AwareDatetime | None = None
+    finished_at: AwareDatetime | None = None
+    error: Untrusted | None = None
+
+
+class JobStatusUpdate(Model):
+    status: Literal["running", "failed"]
+    error: str | None = Field(default=None, max_length=4000)
+
+
+class ImportOut(Model):
+    id: uuid.UUID
+    source_id: uuid.UUID
+    status: Literal["received", "processing", "done", "failed"]
+    filename: Untrusted
+    sha256: str
+    size_bytes: int
+    records: int | None = None
+    error: Untrusted | None = None
+    created_at: AwareDatetime
+    finished_at: AwareDatetime | None = None
+
+
+# Tokens and audit
+
+
+class TokenOut(Model):
+    id: uuid.UUID
+    name: str
+    kind: Literal["user", "runner"]
+    prefix: str = Field(description="First characters of the token, to recognise it.")
+    scopes: list[str]
+    source_id: uuid.UUID | None = None
+    created_at: AwareDatetime
+    expires_at: AwareDatetime | None = None
+    last_used_at: AwareDatetime | None = None
+    revoked_at: AwareDatetime | None = None
+
+
+class TokenCreate(Model):
+    name: str = Field(min_length=1, max_length=100)
+    kind: Literal["user", "runner"] = "user"
+    scopes: list[str] = Field(min_length=1)
+    source_id: uuid.UUID | None = Field(default=None, description="Required for runner tokens.")
+    expires_at: AwareDatetime | None = None
+
+
+class TokenCreated(TokenOut):
+    token: str = Field(description="The token itself. Shown only in this response: store it now.")
+
+
+class AuditOut(Model):
+    id: int
+    at: datetime
+    token_id: uuid.UUID | None = None
+    method: str
+    route: str
+    resource_id: str | None = None
+    status: int
+    outcome: Literal["allowed", "denied", "error"]
+    client_ip: str | None = None

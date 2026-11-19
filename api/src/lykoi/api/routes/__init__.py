@@ -9,7 +9,18 @@ complete.
 from fastapi import APIRouter
 
 from lykoi.api.problems import ERROR_RESPONSES
-from lykoi.api.routes import me
+from lykoi.api.routes import (
+    audit_log,
+    entities,
+    findings,
+    incidents,
+    me,
+    posture,
+    runner,
+    sources,
+    tokens,
+)
 
 router = APIRouter(responses=ERROR_RESPONSES)
-router.include_router(me.router)
+for module in (entities, findings, incidents, posture, sources, runner, tokens, audit_log, me):
+    router.include_router(module.router)
