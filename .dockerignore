@@ -1,0 +1,13 @@
+# Keep the build context small and free of anything private.
+**
+!pyproject.toml
+!uv.lock
+!.python-version
+!api/
+!core/
+!connectors/
+!mcp/
+!cli/
+**/tests/
+**/__pycache__/
+**/.venv/
