@@ -1,0 +1,14 @@
+[project]
+name = "lykoi-connector-sdk"
+version = "0.0.0"
+description = "Common interface and test helpers for Lykoi connectors."
+license = "AGPL-3.0-or-later"
+requires-python = ">=3.12"
+dependencies = []
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lykoi"]

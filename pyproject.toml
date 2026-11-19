@@ -1,0 +1,78 @@
+# Workspace root. Not a package itself: each component under api/, core/,
+# connectors/, mcp/ and cli/ is its own package with its own pyproject.toml.
+[project]
+name = "lykoi-workspace"
+version = "0.0.0"
+description = "Development workspace for Lykoi."
+license = "AGPL-3.0-or-later"
+requires-python = ">=3.12"
+dependencies = [
+    "lykoi-api",
+    "lykoi-cli",
+    "lykoi-connector-sdk",
+    "lykoi-connector-wazuh",
+    "lykoi-core",
+    "lykoi-mcp",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.5",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["api", "core", "connectors/sdk", "connectors/wazuh", "mcp", "cli"]
+
+[tool.uv.sources]
+lykoi-api = { workspace = true }
+lykoi-cli = { workspace = true }
+lykoi-connector-sdk = { workspace = true }
+lykoi-connector-wazuh = { workspace = true }
+lykoi-core = { workspace = true }
+lykoi-mcp = { workspace = true }
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["api/src", "core/src", "connectors/sdk/src", "connectors/wazuh/src", "mcp/src", "cli/src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# assert is how pytest works.
+"**/tests/**" = ["S101"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["lykoi"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+explicit_package_bases = true
+mypy_path = [
+    "api/src",
+    "core/src",
+    "connectors/sdk/src",
+    "connectors/wazuh/src",
+    "mcp/src",
+    "cli/src",
+]
+files = [
+    "api/src",
+    "core/src",
+    "connectors/sdk/src",
+    "connectors/wazuh/src",
+    "mcp/src",
+    "cli/src",
+    "tests",
+]
+
+[tool.pytest.ini_options]
+addopts = ["--import-mode=importlib", "--strict-markers"]
+testpaths = ["tests"]
