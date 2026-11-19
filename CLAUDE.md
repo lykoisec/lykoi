@@ -105,7 +105,7 @@ All visual work (portal, website, docs, README images) follows `DESIGN.md`. It i
 
 ## Context for planning
 
-`private/plan-lykoi.md` (git-ignored, Spanish) holds the full research and business plan. Use it for context on requirements (F1–F17), roadmap and positioning. Never quote its business, pricing or financial sections in public files.
+`private/plan-lykoi.md` (git-ignored, Spanish) holds the full research and business plan. Use it for context on requirements, roadmap and positioning. Never quote its business, pricing or financial sections in public files.
 
 ## Language
 
