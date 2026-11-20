@@ -13,7 +13,9 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PROJECT_ENVIRONMENT=/opt/lykoi/venv
 WORKDIR /src
 COPY . .
-RUN uv sync --locked --no-dev --no-editable --package lykoi-api
+# Every workspace package: the API, the core, the worker and the installed connectors,
+# which the core discovers through their entry points.
+RUN uv sync --locked --no-dev --no-editable
 
 FROM python:3.12-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
 RUN groupadd --system --gid 10001 lykoi \

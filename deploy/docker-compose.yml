@@ -51,8 +51,32 @@ services:
     image: lykoi-api:dev
     environment:
       LYKOI_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      LYKOI_SECRET_KEY: ${LYKOI_SECRET_KEY:?set LYKOI_SECRET_KEY in deploy/.env}
     ports:
       - "127.0.0.1:${LYKOI_API_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+
+  # Runs scheduled and on-demand collections from Connect sources.
+  worker:
+    image: lykoi-api:dev
+    build:
+      context: ..
+      dockerfile: api/Dockerfile
+    command: ["python", "-m", "lykoi.core.worker"]
+    # The image's health check calls the API's /health; the worker serves no HTTP.
+    healthcheck:
+      disable: true
+    environment:
+      LYKOI_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      LYKOI_SECRET_KEY: ${LYKOI_SECRET_KEY:?set LYKOI_SECRET_KEY in deploy/.env}
     depends_on:
       migrate:
         condition: service_completed_successfully
