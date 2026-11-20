@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lykoi.connectors.sdk import Connector, EntityRef, RawRecord, RelationshipRef
 from lykoi.core.db.models import Finding, FindingEntity, Relationship
+from lykoi.core.problems import problem_of
 from lykoi.core.resolve import resolve
 
 log = logging.getLogger(__name__)
@@ -95,18 +96,23 @@ async def _relationship(ctx: _Context, rel: RelationshipRef, seen: datetime) -> 
     ctx.stats.relationships += 1
 
 
-async def _finding(ctx: _Context, model: BaseModel, links: list[tuple[uuid.UUID, str]]) -> None:
+async def _finding(
+    ctx: _Context, connector: str, model: BaseModel, links: list[tuple[uuid.UUID, str]]
+) -> None:
     body: dict[str, Any] = model.model_dump(mode="json", exclude_none=True)
     info = body.get("finding_info") or {}
     dedup_key = str(info.get("uid") or "")
     if not dedup_key:
         raise ValueError("finding has no finding_info.uid")
     time = datetime.fromtimestamp(int(body["time"]) / 1000, tz=UTC)
+    problem_key, problem_title = problem_of(body, connector, dedup_key)
     values = {
         "class_uid": int(body["class_uid"]),
         "category_uid": int(body.get("category_uid", 2)),
         "severity_id": int(body["severity_id"]),
         "title": str(info.get("title") or dedup_key)[:1000],
+        "problem_key": problem_key,
+        "problem_title": problem_title[:1000],
         "ocsf": body,
     }
 
@@ -169,7 +175,7 @@ async def _record(ctx: _Context, connector: Connector, record: RawRecord) -> Non
         else:
             await _relationship(ctx, ref, record.observed_at)
     for model in findings:
-        await _finding(ctx, model, links)
+        await _finding(ctx, connector.info.name, model, links)
 
 
 async def ingest(

@@ -99,6 +99,8 @@ def test_findings_need_a_partition_for_their_month(engine: Engine) -> None:
             "category_uid": 2,
             "severity_id": 4,
             "title": "Successful login after failures",
+            "problem_key": "wazuh:rule:40112",
+            "problem_title": "Successful login after failures",
             "ocsf": {},
         }
 

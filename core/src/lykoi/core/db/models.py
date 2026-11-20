@@ -200,6 +200,7 @@ class Finding(Base):
         Index("ix_findings_time", "time"),
         # Finds a finding by its source key whatever its time (state-like findings).
         Index("ix_findings_source_dedup", "source_id", "dedup_key"),
+        Index("ix_findings_problem_key", "problem_key"),
         {"postgresql_partition_by": "RANGE (time)"},
     )
 
@@ -216,6 +217,9 @@ class Finding(Base):
     category_uid: Mapped[int] = mapped_column(Integer)
     severity_id: Mapped[int] = mapped_column(SmallInteger)
     title: Mapped[str] = mapped_column(Text)
+    # What the finding is an instance of: a CVE, a check or a rule (lykoi.core.problems).
+    problem_key: Mapped[str] = mapped_column(Text)
+    problem_title: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default="new")
     ocsf: Mapped[dict[str, Any]] = mapped_column(JSONB)
     last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
