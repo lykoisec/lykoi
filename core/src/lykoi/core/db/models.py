@@ -82,11 +82,15 @@ class Source(Base):
     name: Mapped[str] = mapped_column(Text, unique=True)
     mode: Mapped[str] = mapped_column(Text)
     config: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
-    secret_ref: Mapped[str | None] = mapped_column(Text)
+    secrets_encrypted: Mapped[str | None] = mapped_column(Text)
+    """Connector credentials, encrypted with LYKOI_SECRET_KEY. Never returned by the API."""
     enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     status: Mapped[str] = mapped_column(Text, server_default="unknown")
     status_detail: Mapped[str | None] = mapped_column(Text)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Start of the last successful collection: the next one reads from here."""
+    schedule_minutes: Mapped[int] = mapped_column(Integer, server_default="15")
     created_at: Mapped[datetime] = _now()
     updated_at: Mapped[datetime] = _now()
 
@@ -176,6 +180,8 @@ class EntityMerge(Base):
     token_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("api_tokens.id", ondelete="SET NULL")
     )
+    moved: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    """What moved to the survivor (identifier IDs), so the merge can be undone."""
     merged_at: Mapped[datetime] = _now()
     undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -192,6 +198,8 @@ class Finding(Base):
         # Unique constraints on a partitioned table must include the partition key.
         UniqueConstraint("source_id", "dedup_key", "time", name="uq_findings_source_dedup_time"),
         Index("ix_findings_time", "time"),
+        # Finds a finding by its source key whatever its time (state-like findings).
+        Index("ix_findings_source_dedup", "source_id", "dedup_key"),
         {"postgresql_partition_by": "RANGE (time)"},
     )
 
@@ -207,6 +215,7 @@ class Finding(Base):
     title: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default="new")
     ocsf: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ingested_at: Mapped[datetime] = _now()
 
 

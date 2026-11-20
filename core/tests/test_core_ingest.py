@@ -1,0 +1,393 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Secrets, connector discovery, entity resolution, ingest and the job queue."""
+
+import asyncio
+import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any, ClassVar
+
+import pytest
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+from lykoi.connectors.sdk import (
+    ApiSource,
+    ConnectorInfo,
+    EntityKind,
+    EntityRef,
+    Identifier,
+    RawRecord,
+    RelationshipRef,
+)
+from lykoi.connectors.sdk.testing import load_recorded
+from lykoi.core import connectors, jobs, secrets, worker
+from lykoi.core.db.models import (
+    Entity,
+    EntityIdentifier,
+    EntityMerge,
+    Finding,
+    FindingEntity,
+    Job,
+    Relationship,
+    Source,
+)
+from lykoi.core.ingest import ingest
+from lykoi.core.resolve import canonical, resolve
+
+FIXTURE = (
+    Path(__file__).resolve().parents[2]
+    / "connectors"
+    / "wazuh"
+    / "tests"
+    / "fixtures"
+    / "lab-4.14.9.jsonl"
+)
+NOW = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
+KEY = secrets.generate_key()
+WAZUH_SETTINGS = {
+    "manager_url": "https://wazuh.example:55000",
+    "indexer_url": "https://wazuh.example:9200",
+    "manager_username": "reader",
+    "indexer_username": "reader",
+    "instance": "wazuh-lab",
+}
+
+
+def run[T](url: str, scenario: Callable[[AsyncSession], Awaitable[T]]) -> T:
+    async def _go() -> T:
+        engine = create_async_engine(url)
+        try:
+            async with async_sessionmaker(engine, expire_on_commit=False)() as session:
+                return await scenario(session)
+        finally:
+            await engine.dispose()
+
+    return asyncio.run(_go())
+
+
+async def _source(session: AsyncSession, connector: str = "wazuh", **values: Any) -> uuid.UUID:
+    source = Source(
+        connector=connector, name=f"{connector}-{uuid.uuid4().hex[:6]}", mode="connect", **values
+    )
+    session.add(source)
+    await session.commit()
+    return source.id
+
+
+def _wazuh() -> Any:
+    cls = connectors.get("wazuh")
+    assert cls is not None
+    return cls.build(WAZUH_SETTINGS, {"manager_password": "x", "indexer_password": "y"})
+
+
+def _host(*identifiers: tuple[str, str], name: str | None = None) -> EntityRef:
+    return EntityRef(
+        kind=EntityKind.HOST,
+        identifiers=tuple(
+            Identifier.model_validate({"scheme": s, "value": v}) for s, v in identifiers
+        ),
+        display_name=name,
+    )
+
+
+# Secrets and discovery
+
+
+def test_secrets_round_trip_and_fail_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    token = secrets.encrypt({"password": "s3cret"}, KEY)
+
+    assert "s3cret" not in token
+    assert secrets.decrypt(token, KEY) == {"password": "s3cret"}
+    with pytest.raises(secrets.SecretKeyError):
+        secrets.decrypt(token, secrets.generate_key())
+    monkeypatch.delenv("LYKOI_SECRET_KEY", raising=False)
+    with pytest.raises(secrets.SecretKeyError, match="not set"):
+        secrets.encrypt({"a": "b"})
+
+
+def test_connectors_are_discovered_through_entry_points() -> None:
+    assert "wazuh" in connectors.available()
+    assert connectors.get("nonexistent") is None
+
+
+# Resolution
+
+
+def test_resolution_reuses_entities_by_strong_identifier(fresh_database_url: str) -> None:
+    async def scenario(session: AsyncSession) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:
+        first = await resolve(
+            session,
+            _host(("wazuh_agent", "m:001"), ("hostname", "web-01")),
+            source_id=None,
+            seen=NOW,
+        )
+        again = await resolve(session, _host(("wazuh_agent", "m:001")), source_id=None, seen=NOW)
+        other = await resolve(session, _host(("hostname", "web-01")), source_id=None, seen=NOW)
+        await session.commit()
+        return first, again, other
+
+    first, again, other = run(fresh_database_url, scenario)
+
+    assert first == again
+    assert other != first  # a shared hostname is weak: no merge
+
+
+def test_two_strong_identifiers_of_one_thing_merge_into_the_oldest(fresh_database_url: str) -> None:
+    async def scenario(session: AsyncSession) -> dict[str, Any]:
+        agent = await resolve(
+            session, _host(("wazuh_agent", "m:001"), name="web-01"), source_id=None, seen=NOW
+        )
+        ec2 = await resolve(
+            session,
+            _host(("aws_instance_id", "i-0abc"), name="web-01"),
+            source_id=None,
+            seen=NOW + timedelta(hours=1),
+        )
+        ip = await resolve(
+            session,
+            EntityRef(kind=EntityKind.IP, identifiers=(Identifier(scheme="ip", value="10.0.0.5"),)),
+            source_id=None,
+            seen=NOW,
+        )
+        session.add(
+            Relationship(
+                kind="has_ip", from_entity_id=ec2, to_entity_id=ip, first_seen=NOW, last_seen=NOW
+            )
+        )
+        await session.flush()
+        both = await resolve(
+            session,
+            _host(("wazuh_agent", "m:001"), ("aws_instance_id", "i-0abc")),
+            source_id=None,
+            seen=NOW,
+        )
+        await session.commit()
+        merge = (await session.scalars(select(EntityMerge))).one()
+        return {
+            "agent": agent,
+            "ec2": ec2,
+            "both": both,
+            "canonical_ec2": await canonical(session, ec2),
+            "survivor_ids": set(
+                (
+                    await session.scalars(
+                        select(EntityIdentifier.value).where(EntityIdentifier.entity_id == agent)
+                    )
+                ).all()
+            ),
+            "relationship_from": await session.scalar(select(Relationship.from_entity_id)),
+            "merge": (merge.survivor_id, merge.merged_id, merge.reason, merge.scheme),
+        }
+
+    result = run(fresh_database_url, scenario)
+
+    assert result["both"] == result["agent"] == result["canonical_ec2"]
+    assert result["survivor_ids"] == {"m:001", "i-0abc"}
+    assert result["relationship_from"] == result["agent"]
+    assert result["merge"] == (result["agent"], result["ec2"], "identifier", "aws_instance_id")
+
+
+# Ingest
+
+
+def test_ingesting_the_wazuh_lab(fresh_database_url: str) -> None:
+    records = load_recorded(FIXTURE)
+
+    async def scenario(session: AsyncSession) -> dict[str, Any]:
+        source = await _source(session)
+        first = await ingest(session, source, _wazuh(), records)
+        second = await ingest(session, source, _wazuh(), records)
+        counts = {
+            kind: n
+            for kind, n in await session.execute(
+                select(Entity.kind, func.count())
+                .where(Entity.merged_into.is_(None))
+                .group_by(Entity.kind)
+            )
+        }
+        return {
+            "first": first,
+            "second": second,
+            "entities": counts,
+            "findings": await session.scalar(select(func.count()).select_from(Finding)),
+            "relationships": {
+                k: n
+                for k, n in await session.execute(
+                    select(Relationship.kind, func.count()).group_by(Relationship.kind)
+                )
+            },
+        }
+
+    result = run(fresh_database_url, scenario)
+    first, second = result["first"], result["second"]
+
+    assert first.skipped == 0
+    assert first.findings_new == 45  # 30 SCA checks, 6 vulnerabilities, 9 alerts
+    assert second.findings_new == 0 and second.findings_updated == 45
+    assert result["findings"] == 45
+    assert result["entities"]["host"] == 3
+    assert result["entities"]["ip"] >= 3
+    assert result["entities"]["service"] == 10
+    assert result["relationships"] == {"has_ip": 2, "exposes": 10}
+
+
+def test_the_brute_force_alert_links_its_entities_with_roles(fresh_database_url: str) -> None:
+    records = [r for r in load_recorded(FIXTURE) if r.kind == "alert"]
+
+    async def scenario(session: AsyncSession) -> list[tuple[str, str | None]]:
+        source = await _source(session)
+        await ingest(session, source, _wazuh(), records)
+        finding_id = await session.scalar(
+            select(Finding.id).where(
+                Finding.title == "Multiple authentication failures followed by a success."
+            )
+        )
+        rows = await session.execute(
+            select(FindingEntity.role, Entity.display_name)
+            .join(Entity, Entity.id == FindingEntity.entity_id)
+            .where(FindingEntity.finding_id == finding_id)
+            .order_by(FindingEntity.role)
+        )
+        return [(role, name) for role, name in rows]
+
+    assert run(fresh_database_url, scenario) == [
+        ("actor", "203.0.113.45"),
+        ("affected", "ubuntu-noble"),
+        ("target", "ubuntu"),
+    ]
+
+
+class Broken(BaseModel):
+    pass
+
+
+class FlakyConnector(ApiSource):
+    info = ConnectorInfo(name="flaky", version="0", supported_source_versions="*")
+    records: ClassVar[list[RawRecord]] = []
+
+    async def collect(self, *, since: datetime | None = None) -> AsyncIterator[RawRecord]:
+        for record in self.records:
+            yield record
+
+    def normalize(self, record: RawRecord) -> Iterable[BaseModel]:
+        if record.kind == "bad":
+            return [Broken()]  # no finding_info: cannot be stored
+        return []
+
+    def entities(self, record: RawRecord) -> Iterable[EntityRef | RelationshipRef]:
+        return [_host(("source_object", f"flaky:{record.data['n']}"))]
+
+
+def test_a_bad_record_is_skipped_without_stopping_the_sync(fresh_database_url: str) -> None:
+    FlakyConnector.records = [
+        RawRecord(source="flaky", kind="bad" if n == 1 else "ok", observed_at=NOW, data={"n": n})
+        for n in range(3)
+    ]
+
+    async def scenario(session: AsyncSession) -> tuple[int, int, int]:
+        source = await _source(session, "flaky")
+        stats = await ingest(session, source, FlakyConnector(), FlakyConnector().collect())
+        hosts = await session.scalar(select(func.count()).select_from(Entity))
+        return stats.records, stats.skipped, hosts or 0
+
+    assert run(fresh_database_url, scenario) == (3, 1, 2)
+
+
+# Jobs and the worker
+
+
+def test_due_sources_get_one_collect_job_and_jobs_are_claimed_once(fresh_database_url: str) -> None:
+    async def scenario(session: AsyncSession) -> dict[str, Any]:
+        due = await _source(session)
+        await _source(session, enabled=False)
+        await _source(session, last_run_at=datetime.now(UTC))  # ran just now: not due
+        queued = await jobs.schedule_due(session)
+        queued_again = await jobs.schedule_due(session)
+        first = await jobs.claim(session, "w1", ("collect",))
+        second = await jobs.claim(session, "w2", ("collect",))
+        assert first is not None
+        await jobs.finish(session, first.id, error="boom")
+        status = await session.scalar(select(Job.status).where(Job.id == first.id))
+        return {
+            "queued": queued,
+            "again": queued_again,
+            "first": first.source_id,
+            "second": second,
+            "due": due,
+            "status": status,
+        }
+
+    result = run(fresh_database_url, scenario)
+
+    assert result["queued"] == 1 and result["again"] == 0
+    assert result["first"] == result["due"]
+    assert result["second"] is None
+    assert result["status"] == "failed"
+
+
+def test_stale_jobs_are_requeued(fresh_database_url: str) -> None:
+    async def scenario(session: AsyncSession) -> str | None:
+        source = await _source(session)
+        job = await jobs.enqueue(session, source)
+        await session.commit()
+        await jobs.claim(session, "dead-worker", ("collect",))
+        job_row = await session.get(Job, job.id)
+        assert job_row is not None
+        job_row.locked_until = datetime.now(UTC) - timedelta(minutes=1)
+        await session.commit()
+        await jobs.recover_stale(session)
+        return await session.scalar(select(Job.status).where(Job.id == job.id))
+
+    assert run(fresh_database_url, scenario) == "queued"
+
+
+def test_the_worker_collects_and_records_the_run(
+    fresh_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LYKOI_SECRET_KEY", KEY)
+    FlakyConnector.records = [
+        RawRecord(source="flaky", kind="ok", observed_at=NOW, data={"n": n}) for n in range(4)
+    ]
+    monkeypatch.setattr(connectors, "available", lambda: {"flaky": FlakyConnector})
+
+    async def scenario(session: AsyncSession) -> tuple[bool, Source | None, int]:
+        source = await _source(session, "flaky", secrets_encrypted=secrets.encrypt({}, KEY))
+        engine = session.bind
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        ran = await worker.run_once(factory, "test-worker")
+        session.expire_all()
+        return (
+            ran,
+            await session.get(Source, source),
+            await session.scalar(select(func.count()).select_from(Entity)) or 0,
+        )
+
+    ran, source, entities = run(fresh_database_url, scenario)
+
+    assert ran is True
+    assert source is not None and source.status == "ok"
+    assert source.last_success_at is not None
+    assert source.status_detail == "4 records, 4 entities, 0 new and 0 updated findings"
+    assert entities == 4
+
+
+def test_a_failing_collection_is_reported_on_the_source(
+    fresh_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(connectors, "available", lambda: {})
+
+    async def scenario(session: AsyncSession) -> Source | None:
+        source = await _source(session, "missing")
+        factory = async_sessionmaker(session.bind, expire_on_commit=False)
+        await worker.run_once(factory, "test-worker")
+        session.expire_all()
+        return await session.get(Source, source)
+
+    source = run(fresh_database_url, scenario)
+
+    assert source is not None and source.status == "error"
+    assert source.status_detail == "The missing connector is not installed."
+    assert source.last_success_at is None

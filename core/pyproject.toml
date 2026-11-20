@@ -6,6 +6,7 @@ license = "AGPL-3.0-or-later"
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
+    "cryptography>=50.0.2",
     "lykoi-connector-sdk",
     "psycopg[binary]>=3.3.9",
     "sqlalchemy[asyncio]>=2.1.9",

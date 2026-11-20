@@ -92,6 +92,7 @@ def test_findings_need_a_partition_for_their_month(engine: Engine) -> None:
         )
         finding = {
             "time": NOW,
+            "last_seen": NOW,
             "source_id": source_id,
             "dedup_key": "alert-1",
             "class_uid": 2004,
