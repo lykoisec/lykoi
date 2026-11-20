@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """API fixtures: an app on the session database and helpers to mint tokens."""
 
+import os
 import uuid
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
@@ -14,8 +15,12 @@ from lykoi.api.app import create_app
 from lykoi.api.security import generate_token
 from lykoi.api.settings import Settings
 from lykoi.core.db.models import ApiToken, AuditEntry, Source
+from lykoi.core.secrets import generate_key
 
 MakeToken = Callable[..., str]
+
+# Source credentials are encrypted with this key in API tests.
+os.environ.setdefault("LYKOI_SECRET_KEY", generate_key())
 
 
 @pytest.fixture

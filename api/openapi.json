@@ -139,6 +139,12 @@
       "ConnectorOut": {
         "additionalProperties": false,
         "properties": {
+          "config_schema": {
+            "additionalProperties": true,
+            "description": "JSON Schema of the connector's settings.",
+            "title": "Config Schema",
+            "type": "object"
+          },
           "modes": {
             "items": {
               "$ref": "#/components/schemas/IngestMode"
@@ -149,6 +155,12 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "secrets_schema": {
+            "additionalProperties": true,
+            "description": "JSON Schema of the connector's credentials.",
+            "title": "Secrets Schema",
+            "type": "object"
           },
           "supported_source_versions": {
             "title": "Supported Source Versions",
@@ -163,7 +175,9 @@
           "name",
           "version",
           "supported_source_versions",
-          "modes"
+          "modes",
+          "config_schema",
+          "secrets_schema"
         ],
         "title": "ConnectorOut",
         "type": "object"
@@ -399,6 +413,11 @@
             "title": "Id",
             "type": "string"
           },
+          "last_seen": {
+            "format": "date-time",
+            "title": "Last Seen",
+            "type": "string"
+          },
           "ocsf": {
             "additionalProperties": true,
             "description": "The full OCSF record, as normalised.",
@@ -410,9 +429,17 @@
             "$ref": "#/components/schemas/Severity"
           },
           "source_id": {
-            "format": "uuid",
-            "title": "Source Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None once the source has been deleted.",
+            "title": "Source Id"
           },
           "status": {
             "enum": [
@@ -438,6 +465,7 @@
         "required": [
           "id",
           "time",
+          "last_seen",
           "source_id",
           "class_uid",
           "category_uid",
@@ -476,13 +504,26 @@
             "title": "Id",
             "type": "string"
           },
+          "last_seen": {
+            "format": "date-time",
+            "title": "Last Seen",
+            "type": "string"
+          },
           "severity": {
             "$ref": "#/components/schemas/Severity"
           },
           "source_id": {
-            "format": "uuid",
-            "title": "Source Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None once the source has been deleted.",
+            "title": "Source Id"
           },
           "status": {
             "enum": [
@@ -508,6 +549,7 @@
         "required": [
           "id",
           "time",
+          "last_seen",
           "source_id",
           "class_uid",
           "category_uid",
@@ -1415,7 +1457,7 @@
         "properties": {
           "config": {
             "additionalProperties": true,
-            "description": "Connector settings. Secrets go in `secret`, never here.",
+            "description": "Connector settings. Credentials go in `secrets`, never here.",
             "title": "Config",
             "type": "object"
           },
@@ -1433,17 +1475,28 @@
             "title": "Name",
             "type": "string"
           },
-          "secret": {
+          "schedule_minutes": {
+            "default": 15,
+            "description": "How often to collect.",
+            "maximum": 1440.0,
+            "minimum": 5.0,
+            "title": "Schedule Minutes",
+            "type": "integer"
+          },
+          "secrets": {
             "anyOf": [
               {
-                "type": "string"
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "API key or credentials for the source. Stored encrypted, never returned.",
-            "title": "Secret",
+            "description": "Credentials, as the connector names them. Stored encrypted, never returned.",
+            "title": "Secrets",
             "writeOnly": true
           }
         },
@@ -1458,6 +1511,12 @@
       "SourceOut": {
         "additionalProperties": false,
         "properties": {
+          "config": {
+            "additionalProperties": true,
+            "description": "Connector settings. Never contains credentials.",
+            "title": "Config",
+            "type": "object"
+          },
           "connector": {
             "title": "Connector",
             "type": "string"
@@ -1483,12 +1542,28 @@
             ],
             "title": "Last Run At"
           },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
           "mode": {
             "$ref": "#/components/schemas/IngestMode"
           },
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "schedule_minutes": {
+            "title": "Schedule Minutes",
+            "type": "integer"
           },
           "status": {
             "enum": [
@@ -1518,7 +1593,9 @@
           "name",
           "mode",
           "enabled",
-          "status"
+          "status",
+          "schedule_minutes",
+          "config"
         ],
         "title": "SourceOut",
         "type": "object"
@@ -1562,16 +1639,33 @@
             ],
             "title": "Name"
           },
-          "secret": {
+          "schedule_minutes": {
             "anyOf": [
               {
-                "type": "string"
+                "maximum": 1440.0,
+                "minimum": 5.0,
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Secret",
+            "title": "Schedule Minutes"
+          },
+          "secrets": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replaces all stored credentials.",
+            "title": "Secrets",
             "writeOnly": true
           }
         },
@@ -2121,7 +2215,7 @@
     },
     "/v1/entities": {
       "get": {
-        "description": "List entities, highest risk first.",
+        "description": "List entities, most recently seen first. Merged entities are not listed.",
         "operationId": "list_entities_v1_entities_get",
         "parameters": [
           {
@@ -2378,7 +2472,7 @@
     },
     "/v1/entities/{entity_id}/findings": {
       "get": {
-        "description": "Findings linked to an entity, newest first.",
+        "description": "Findings linked to an entity (or the entity it was merged into), newest first.",
         "operationId": "list_entity_findings_v1_entities__entity_id__findings_get",
         "parameters": [
           {
@@ -3762,7 +3856,7 @@
     },
     "/v1/sources": {
       "get": {
-        "description": "Configured sources and their status.",
+        "description": "Configured sources and their status, by name.",
         "operationId": "list_sources_v1_sources_get",
         "parameters": [
           {
@@ -4285,7 +4379,7 @@
     },
     "/v1/sources/{source_id}/runs": {
       "post": {
-        "description": "Collect now (Connect) or run the scanner now (Managed).",
+        "description": "Collect now (Connect) or run the scanner now (Managed).\n\nIf a collection is already queued or running, returns that job instead of adding one.",
         "operationId": "start_run_v1_sources__source_id__runs_post",
         "parameters": [
           {
@@ -4451,6 +4545,7 @@
     },
     "/v1/tokens": {
       "get": {
+        "description": "Tokens, newest first. The tokens themselves are never shown again: only their prefix.",
         "operationId": "list_tokens_v1_tokens_get",
         "parameters": [
           {

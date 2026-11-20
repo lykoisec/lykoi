@@ -46,6 +46,18 @@ class Severity(StrEnum):
     OTHER = "other"
 
 
+SEVERITY_BY_ID: dict[int, Severity] = {
+    0: Severity.UNKNOWN,
+    1: Severity.INFORMATIONAL,
+    2: Severity.LOW,
+    3: Severity.MEDIUM,
+    4: Severity.HIGH,
+    5: Severity.CRITICAL,
+    6: Severity.FATAL,
+    99: Severity.OTHER,
+}
+SEVERITY_ID = {name: number for number, name in SEVERITY_BY_ID.items()}
+
 RiskDomain = Literal["endpoint", "cloud", "vulnerability", "identity", "network", "threat_intel"]
 
 
@@ -110,7 +122,8 @@ class MergeOut(Model):
 class FindingOut(Model):
     id: uuid.UUID
     time: AwareDatetime
-    source_id: uuid.UUID
+    last_seen: AwareDatetime
+    source_id: uuid.UUID | None = Field(description="None once the source has been deleted.")
     class_uid: int = Field(description="OCSF class.")
     category_uid: int = Field(description="OCSF category.")
     severity: Severity
@@ -162,6 +175,10 @@ class ConnectorOut(Model):
     version: str
     supported_source_versions: str
     modes: list[IngestMode]
+    config_schema: dict[str, Any] = Field(description="JSON Schema of the connector's settings.")
+    secrets_schema: dict[str, Any] = Field(
+        description="JSON Schema of the connector's credentials."
+    )
 
 
 class SourceOut(Model):
@@ -172,7 +189,10 @@ class SourceOut(Model):
     enabled: bool
     status: Literal["unknown", "ok", "error"]
     status_detail: Untrusted | None = None
+    schedule_minutes: int
     last_run_at: AwareDatetime | None = None
+    last_success_at: AwareDatetime | None = None
+    config: dict[str, Any] = Field(description="Connector settings. Never contains credentials.")
 
 
 class SourceCreate(Model):
@@ -181,20 +201,26 @@ class SourceCreate(Model):
     mode: IngestMode
     config: dict[str, Any] = Field(
         default_factory=dict,
-        description="Connector settings. Secrets go in `secret`, never here.",
+        description="Connector settings. Credentials go in `secrets`, never here.",
     )
-    secret: str | None = Field(
+    secrets: dict[str, str] | None = Field(
         default=None,
-        description="API key or credentials for the source. Stored encrypted, never returned.",
+        description="Credentials, as the connector names them. Stored encrypted, never returned.",
         json_schema_extra={"writeOnly": True},
     )
+    schedule_minutes: int = Field(default=15, ge=5, le=1440, description="How often to collect.")
 
 
 class SourceUpdate(Model):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     enabled: bool | None = None
     config: dict[str, Any] | None = None
-    secret: str | None = Field(default=None, json_schema_extra={"writeOnly": True})
+    secrets: dict[str, str] | None = Field(
+        default=None,
+        description="Replaces all stored credentials.",
+        json_schema_extra={"writeOnly": True},
+    )
+    schedule_minutes: int | None = Field(default=None, ge=5, le=1440)
 
 
 class ConnectionTest(Model):

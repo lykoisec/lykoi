@@ -1,11 +1,17 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Connectors, sources, runs and imports (ADR 0003)."""
 
+import asyncio
 import uuid
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, File, Response, UploadFile
+from fastapi import APIRouter, File, HTTPException, Response, UploadFile
+from pydantic import ValidationError
+from sqlalchemy import func, literal, select, tuple_
+from sqlalchemy.exc import IntegrityError
 
+from lykoi.api.db import Session
+from lykoi.api.pagination import decode, encode
 from lykoi.api.problems import not_implemented
 from lykoi.api.routes.common import Cursor, Limit, SourcesRead, SourcesWrite
 from lykoi.api.schemas import (
@@ -18,60 +24,221 @@ from lykoi.api.schemas import (
     SourceOut,
     SourceUpdate,
 )
+from lykoi.connectors.sdk import ApiSource, IngestMode
+from lykoi.core import connectors, jobs
+from lykoi.core.db.models import Job, Source
+from lykoi.core.secrets import SecretKeyError, encrypt
+from lykoi.core.sources import SourceError, build
 
 router = APIRouter(tags=["sources"])
 
 ResultsFile = Annotated[UploadFile, File(description="Results file from the tool, as it wrote it.")]
 
+CHECK_TIMEOUT = 20.0
+
+
+def _out(source: Source) -> SourceOut:
+    return SourceOut.model_validate(
+        {
+            "id": source.id,
+            "connector": source.connector,
+            "name": source.name,
+            "mode": source.mode,
+            "enabled": source.enabled,
+            "status": source.status,
+            "status_detail": source.status_detail,
+            "schedule_minutes": source.schedule_minutes,
+            "last_run_at": source.last_run_at,
+            "last_success_at": source.last_success_at,
+            "config": source.config,
+        }
+    )
+
+
+def _job_out(job: Job) -> JobOut:
+    return JobOut.model_validate(job, from_attributes=True)
+
+
+def _validate(
+    connector_name: str, config: dict[str, Any], secrets: dict[str, str] | None
+) -> dict[str, Any]:
+    """Check settings with the connector's models. Returns the normalised config."""
+    cls = connectors.get(connector_name)
+    if cls is None:
+        raise HTTPException(422, f"There is no installed connector called {connector_name}.")
+    try:
+        validated = cls.config_model.model_validate(config)
+        if secrets is not None:
+            cls.secrets_model.model_validate(secrets)
+    except ValidationError as error:
+        fields = ", ".join(".".join(str(p) for p in e["loc"]) or "(root)" for e in error.errors())
+        raise HTTPException(
+            422, f"The {connector_name} settings are not valid: {fields}."
+        ) from error
+    return validated.model_dump(mode="json", exclude_unset=True)
+
+
+def _encrypt(secrets: dict[str, str]) -> str:
+    try:
+        return encrypt(secrets)
+    except SecretKeyError as error:
+        raise HTTPException(503, str(error)) from error
+
+
+async def _get(session: Session, source_id: uuid.UUID) -> Source:
+    source = await session.get(Source, source_id)
+    if source is None:
+        raise HTTPException(404, "There is no source with that ID.")
+    return source
+
 
 @router.get("/v1/connectors")
 async def list_connectors(principal: SourcesRead) -> list[ConnectorOut]:
     """Connectors installed in this Lykoi, with the ingest modes each supports."""
-    raise not_implemented()
+    return [
+        ConnectorOut(
+            name=name,
+            version=cls.info.version,
+            supported_source_versions=cls.info.supported_source_versions,
+            modes=sorted(cls.modes()),
+            config_schema=cls.config_model.model_json_schema(),
+            secrets_schema=cls.secrets_model.model_json_schema(),
+        )
+        for name, cls in connectors.available().items()
+    ]
 
 
 @router.get("/v1/sources")
 async def list_sources(
-    principal: SourcesRead, limit: Limit = 50, cursor: Cursor = None
+    principal: SourcesRead, session: Session, limit: Limit = 50, cursor: Cursor = None
 ) -> Page[SourceOut]:
-    """Configured sources and their status."""
-    raise not_implemented()
+    """Configured sources and their status, by name."""
+    query = select(Source).order_by(Source.name, Source.id).limit(limit + 1)
+    after = decode(cursor, 2)
+    if after:
+        query = query.where(
+            tuple_(Source.name, Source.id) > tuple_(literal(after[0]), literal(uuid.UUID(after[1])))
+        )
+    rows = list((await session.scalars(query)).all())
+    more = len(rows) > limit
+    rows = rows[:limit]
+    return Page(
+        items=[_out(s) for s in rows],
+        next_cursor=encode([rows[-1].name, str(rows[-1].id)]) if more else None,
+    )
 
 
 @router.post("/v1/sources", status_code=201)
-async def create_source(body: SourceCreate, principal: SourcesWrite) -> SourceOut:
+async def create_source(body: SourceCreate, principal: SourcesWrite, session: Session) -> SourceOut:
     """Configure a source: connect an existing tool, accept imports, or run a managed scanner."""
-    raise not_implemented()
+    config = _validate(body.connector, body.config, body.secrets)
+    cls = connectors.get(body.connector)
+    if cls is None:  # already checked by _validate
+        raise HTTPException(422, f"There is no installed connector called {body.connector}.")
+    if body.mode not in cls.modes():
+        supported = ", ".join(sorted(m.value for m in cls.modes()))
+        raise HTTPException(
+            422, f"The {body.connector} connector supports these modes: {supported}."
+        )
+    source = Source(
+        connector=body.connector,
+        name=body.name,
+        mode=body.mode.value,
+        config=config,
+        secrets_encrypted=_encrypt(body.secrets) if body.secrets else None,
+        schedule_minutes=body.schedule_minutes,
+    )
+    session.add(source)
+    try:
+        await session.commit()
+    except IntegrityError as error:
+        raise HTTPException(409, "A source with that name already exists.") from error
+    await session.refresh(source)
+    return _out(source)
 
 
 @router.get("/v1/sources/{source_id}")
-async def get_source(source_id: uuid.UUID, principal: SourcesRead) -> SourceOut:
-    raise not_implemented()
+async def get_source(source_id: uuid.UUID, principal: SourcesRead, session: Session) -> SourceOut:
+    return _out(await _get(session, source_id))
 
 
 @router.patch("/v1/sources/{source_id}")
 async def update_source(
-    source_id: uuid.UUID, body: SourceUpdate, principal: SourcesWrite
+    source_id: uuid.UUID, body: SourceUpdate, principal: SourcesWrite, session: Session
 ) -> SourceOut:
-    raise not_implemented()
+    source = await _get(session, source_id)
+    if body.config is not None or body.secrets is not None:
+        config = _validate(
+            source.connector,
+            body.config if body.config is not None else source.config,
+            body.secrets,
+        )
+        source.config = config
+    if body.secrets is not None:
+        source.secrets_encrypted = _encrypt(body.secrets)
+    if body.name is not None:
+        source.name = body.name
+    if body.enabled is not None:
+        source.enabled = body.enabled
+    if body.schedule_minutes is not None:
+        source.schedule_minutes = body.schedule_minutes
+    source.updated_at = func.now()
+    try:
+        await session.commit()
+    except IntegrityError as error:
+        raise HTTPException(409, "A source with that name already exists.") from error
+    await session.refresh(source)
+    return _out(source)
 
 
 @router.delete("/v1/sources/{source_id}", status_code=204, response_class=Response)
-async def delete_source(source_id: uuid.UUID, principal: SourcesWrite) -> None:
+async def delete_source(source_id: uuid.UUID, principal: SourcesWrite, session: Session) -> None:
     """Remove a source. Its findings and entities stay until retention removes them."""
-    raise not_implemented()
+    await session.delete(await _get(session, source_id))
+    await session.commit()
 
 
 @router.post("/v1/sources/{source_id}/test")
-async def test_source(source_id: uuid.UUID, principal: SourcesWrite) -> ConnectionTest:
+async def test_source(
+    source_id: uuid.UUID, principal: SourcesWrite, session: Session
+) -> ConnectionTest:
     """Check that Lykoi can reach the source with its credentials."""
-    raise not_implemented()
+    source = await _get(session, source_id)
+    try:
+        connector = build(source)
+        if not isinstance(connector, ApiSource):
+            return ConnectionTest(
+                ok=True, detail="This source receives imports: there is nothing to reach."
+            )
+        detail = await asyncio.wait_for(connector.check(), timeout=CHECK_TIMEOUT)
+    except (SourceError, SecretKeyError) as error:
+        return ConnectionTest(ok=False, detail=str(error))
+    except TimeoutError:
+        return ConnectionTest(ok=False, detail=f"No answer within {CHECK_TIMEOUT:.0f} seconds.")
+    except Exception as error:
+        return ConnectionTest(ok=False, detail=f"{type(error).__name__}: {error}"[:500])
+    return ConnectionTest(ok=True, detail=detail)
 
 
 @router.post("/v1/sources/{source_id}/runs", status_code=202)
-async def start_run(source_id: uuid.UUID, principal: SourcesWrite) -> JobOut:
-    """Collect now (Connect) or run the scanner now (Managed)."""
-    raise not_implemented()
+async def start_run(source_id: uuid.UUID, principal: SourcesWrite, session: Session) -> JobOut:
+    """Collect now (Connect) or run the scanner now (Managed).
+
+    If a collection is already queued or running, returns that job instead of adding one.
+    """
+    source = await _get(session, source_id)
+    if source.mode == IngestMode.IMPORT.value:
+        raise HTTPException(409, "This source receives imports. Upload a results file instead.")
+    if source.mode == IngestMode.MANAGED.value:
+        raise not_implemented()
+    pending = await session.scalar(
+        select(Job).where(
+            Job.source_id == source.id, Job.kind == "collect", Job.status.in_(("queued", "running"))
+        )
+    )
+    job = pending or await jobs.enqueue(session, source.id, "collect")
+    await session.commit()
+    return _job_out(job)
 
 
 @router.post("/v1/sources/{source_id}/imports", status_code=202)

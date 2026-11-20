@@ -207,7 +207,10 @@ class Finding(Base):
         UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid()
     )
     time: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
-    source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sources.id"))
+    # Findings outlive a deleted source until retention removes them.
+    source_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("sources.id", ondelete="SET NULL")
+    )
     dedup_key: Mapped[str] = mapped_column(Text)
     class_uid: Mapped[int] = mapped_column(Integer)
     category_uid: Mapped[int] = mapped_column(Integer)

@@ -64,6 +64,21 @@ ROUTES: list[tuple[str, str, Scope, dict[str, Any]]] = [
 ]
 
 
+NOT_BUILT = {
+    ("POST", f"/v1/entities/{ID}/merges"),
+    ("POST", f"/v1/entity-merges/{ID}/undo"),
+    ("GET", "/v1/incidents"),
+    ("GET", f"/v1/incidents/{ID}"),
+    ("PATCH", f"/v1/incidents/{ID}"),
+    ("GET", "/v1/posture"),
+    ("POST", f"/v1/sources/{ID}/imports"),
+    ("GET", f"/v1/imports/{ID}"),
+    ("POST", "/v1/runner/jobs/next"),
+    ("POST", f"/v1/runner/jobs/{ID}/status"),
+    ("POST", f"/v1/runner/jobs/{ID}/results"),
+}
+
+
 def test_committed_schema_matches_the_code() -> None:
     assert SNAPSHOT.read_text() == render(), (
         "api/openapi.json is out of date. Review the API change, then run: "
@@ -145,9 +160,13 @@ def test_each_route_checks_its_scope(
 
     assert anonymous.status_code == 401
     assert wrong.status_code == 403
-    assert right.status_code == 501, right.text
-    assert right.headers["content-type"] == "application/problem+json"
-    assert json.loads(right.text)["status"] == 501
+    # With the scope, the route runs: built routes answer for real (404 for the random IDs
+    # used here, 422 for incomplete bodies), the rest answer 501. Never a server error.
+    assert right.status_code not in (401, 403, 500), right.text
+    if (method, path) in NOT_BUILT:
+        assert right.status_code == 501
+        assert right.headers["content-type"] == "application/problem+json"
+        assert json.loads(right.text)["status"] == 501
 
 
 def _auth(token: str) -> dict[str, str]:
