@@ -71,13 +71,20 @@ async def claim(
     return job
 
 
-async def finish(session: AsyncSession, job_id: uuid.UUID, *, error: str | None = None) -> None:
+async def finish(
+    session: AsyncSession,
+    job_id: uuid.UUID,
+    *,
+    error: str | None = None,
+    result: dict[str, Any] | None = None,
+) -> None:
     await session.execute(
         update(Job)
         .where(Job.id == job_id)
         .values(
             status="failed" if error else "succeeded",
             error=error[:4000] if error else None,
+            result=result,
             finished_at=func.now(),
             locked_by=None,
             locked_until=None,

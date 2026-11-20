@@ -353,7 +353,9 @@ def test_the_worker_collects_and_records_the_run(
     ]
     monkeypatch.setattr(connectors, "available", lambda: {"flaky": FlakyConnector})
 
-    async def scenario(session: AsyncSession) -> tuple[bool, Source | None, int]:
+    async def scenario(
+        session: AsyncSession,
+    ) -> tuple[bool, Source | None, int, dict[str, Any] | None]:
         source = await _source(session, "flaky", secrets_encrypted=secrets.encrypt({}, KEY))
         engine = session.bind
         factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -363,15 +365,24 @@ def test_the_worker_collects_and_records_the_run(
             ran,
             await session.get(Source, source),
             await session.scalar(select(func.count()).select_from(Entity)) or 0,
+            await session.scalar(select(Job.result).where(Job.source_id == source)),
         )
 
-    ran, source, entities = run(fresh_database_url, scenario)
+    ran, source, entities, result = run(fresh_database_url, scenario)
 
     assert ran is True
     assert source is not None and source.status == "ok"
     assert source.last_success_at is not None
     assert source.status_detail == "4 records, 4 entities, 0 new and 0 updated findings"
     assert entities == 4
+    assert result == {
+        "records": 4,
+        "skipped": 0,
+        "entities": 4,
+        "findings_new": 0,
+        "findings_updated": 0,
+        "relationships": 0,
+    }
 
 
 def test_a_failing_collection_is_reported_on_the_source(

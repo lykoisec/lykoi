@@ -41,6 +41,17 @@ class IngestStats:
     relationships: int = 0
     entities: set[uuid.UUID] = field(default_factory=set)
 
+    def as_dict(self) -> dict[str, int]:
+        """What a run did, stored with its job (gap G10)."""
+        return {
+            "records": self.records,
+            "skipped": self.skipped,
+            "entities": len(self.entities),
+            "findings_new": self.findings_new,
+            "findings_updated": self.findings_updated,
+            "relationships": self.relationships,
+        }
+
     def summary(self) -> str:
         return (
             f"{self.records} records, {len(self.entities)} entities, "

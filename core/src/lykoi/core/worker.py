@@ -53,7 +53,7 @@ async def run_collect(factory: async_sessionmaker[AsyncSession], job: Job) -> No
             await jobs.finish(session, job.id, error=detail)
             return
         await record_run(session, source_id, started=started, ok=True, detail=stats.summary())
-        await jobs.finish(session, job.id)
+        await jobs.finish(session, job.id, result=stats.as_dict())
         log.info("collected source %s: %s", source_id, stats.summary())
 
 

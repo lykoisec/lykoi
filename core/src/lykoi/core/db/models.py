@@ -354,6 +354,8 @@ class Job(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error: Mapped[str | None] = mapped_column(Text)
+    # What the run did: counts from ingest (lykoi.core.ingest.IngestStats.as_dict).
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
 
 class Import(Base):
