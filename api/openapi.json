@@ -1175,6 +1175,12 @@
       "JobOut": {
         "additionalProperties": false,
         "properties": {
+          "attempts": {
+            "description": "How many times a worker has started it.",
+            "minimum": 0.0,
+            "title": "Attempts",
+            "type": "integer"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1223,6 +1229,17 @@
             "title": "Params",
             "type": "object"
           },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the run succeeded."
+          },
           "source_id": {
             "format": "uuid",
             "title": "Source Id",
@@ -1258,9 +1275,59 @@
           "kind",
           "status",
           "params",
+          "attempts",
           "created_at"
         ],
         "title": "JobOut",
+        "type": "object"
+      },
+      "JobResult": {
+        "additionalProperties": false,
+        "description": "What a finished run did.",
+        "properties": {
+          "entities": {
+            "description": "Distinct entities seen.",
+            "minimum": 0.0,
+            "title": "Entities",
+            "type": "integer"
+          },
+          "findings_new": {
+            "minimum": 0.0,
+            "title": "Findings New",
+            "type": "integer"
+          },
+          "findings_updated": {
+            "minimum": 0.0,
+            "title": "Findings Updated",
+            "type": "integer"
+          },
+          "records": {
+            "description": "Records read from the source.",
+            "minimum": 0.0,
+            "title": "Records",
+            "type": "integer"
+          },
+          "relationships": {
+            "minimum": 0.0,
+            "title": "Relationships",
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "Records that could not be mapped and were skipped.",
+            "minimum": 0.0,
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "records",
+          "skipped",
+          "entities",
+          "findings_new",
+          "findings_updated",
+          "relationships"
+        ],
+        "title": "JobResult",
         "type": "object"
       },
       "JobStatusUpdate": {
@@ -1549,6 +1616,34 @@
           "items"
         ],
         "title": "Page[IncidentOut]",
+        "type": "object"
+      },
+      "Page_JobOut_": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JobOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Page[JobOut]",
         "type": "object"
       },
       "Page_SourceOut_": {
@@ -5330,6 +5425,122 @@
       }
     },
     "/v1/sources/{source_id}/runs": {
+      "get": {
+        "description": "Runs of a source (collections, scans and imports), newest first, with what each did.",
+        "operationId": "list_runs_v1_sources__source_id__runs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Source Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Items per page.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Items per page.",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "`next_cursor` from the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next_cursor` from the previous page.",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_JobOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unprocessable Content"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not Implemented"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "LykoiSession": []
+          }
+        ],
+        "summary": "List Runs",
+        "tags": [
+          "sources"
+        ]
+      },
       "post": {
         "description": "Collect now (Connect) or run the scanner now (Managed).\n\nIf a collection is already queued or running, returns that job instead of adding one.",
         "operationId": "start_run_v1_sources__source_id__runs_post",

@@ -298,16 +298,29 @@ class ConnectionTest(Model):
     )
 
 
+class JobResult(Model):
+    """What a finished run did."""
+
+    records: int = Field(ge=0, description="Records read from the source.")
+    skipped: int = Field(ge=0, description="Records that could not be mapped and were skipped.")
+    entities: int = Field(ge=0, description="Distinct entities seen.")
+    findings_new: int = Field(ge=0)
+    findings_updated: int = Field(ge=0)
+    relationships: int = Field(ge=0)
+
+
 class JobOut(Model):
     id: uuid.UUID
     source_id: uuid.UUID
     kind: Literal["collect", "import", "run"]
     status: Literal["queued", "running", "succeeded", "failed", "cancelled"]
     params: dict[str, Any]
+    attempts: int = Field(ge=0, description="How many times a worker has started it.")
     created_at: AwareDatetime
     started_at: AwareDatetime | None = None
     finished_at: AwareDatetime | None = None
     error: Untrusted | None = None
+    result: JobResult | None = Field(default=None, description="Set when the run succeeded.")
 
 
 class JobStatusUpdate(Model):

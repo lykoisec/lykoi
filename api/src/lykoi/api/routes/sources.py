@@ -3,6 +3,7 @@
 
 import asyncio
 import uuid
+from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, File, HTTPException, Response, UploadFile
@@ -264,6 +265,38 @@ def _supports(specifier: str, version: str) -> bool:
         return SpecifierSet(specifier).contains(Version(version), prereleases=True)
     except (InvalidSpecifier, InvalidVersion):
         return True
+
+
+@router.get("/v1/sources/{source_id}/runs")
+async def list_runs(
+    source_id: uuid.UUID,
+    principal: SourcesRead,
+    session: Session,
+    limit: Limit = 50,
+    cursor: Cursor = None,
+) -> Page[JobOut]:
+    """Runs of a source (collections, scans and imports), newest first, with what each did."""
+    await _get(session, source_id)
+    query = select(Job).where(Job.source_id == source_id)
+    after = decode(cursor, 2)
+    if after:
+        created, last_id = datetime.fromisoformat(after[0]), uuid.UUID(after[1])
+        query = query.where(
+            tuple_(Job.created_at, Job.id) < tuple_(literal(created), literal(last_id))
+        )
+    rows = list(
+        (
+            await session.scalars(
+                query.order_by(Job.created_at.desc(), Job.id.desc()).limit(limit + 1)
+            )
+        ).all()
+    )
+    more = len(rows) > limit
+    rows = rows[:limit]
+    return Page(
+        items=[_job_out(job) for job in rows],
+        next_cursor=encode([rows[-1].created_at.isoformat(), str(rows[-1].id)]) if more else None,
+    )
 
 
 @router.post("/v1/sources/{source_id}/runs", status_code=202)

@@ -4,12 +4,13 @@
 import asyncio
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Session
 
@@ -230,6 +231,36 @@ def test_run_now_queues_one_collection(api: Api) -> None:
     assert first.json()["kind"] == "collect" and first.json()["status"] == "queued"
     with _db(api) as session:
         assert session.scalar(select(Job.source_id)) == uuid.UUID(source["id"])
+
+
+def test_runs_are_listed_newest_first_with_what_they_did(api: Api) -> None:
+    source = api.call("POST", "/v1/sources", json=WAZUH).json()
+    first = api.call("POST", f"/v1/sources/{source['id']}/runs").json()
+    result = {
+        "records": 58,
+        "skipped": 0,
+        "entities": 17,
+        "findings_new": 45,
+        "findings_updated": 0,
+        "relationships": 13,
+    }
+    with _db(api) as session:
+        session.execute(
+            update(Job)
+            .where(Job.id == uuid.UUID(first["id"]))
+            .values(status="succeeded", result=result, created_at=datetime(2026, 11, 1, tzinfo=UTC))
+        )
+        session.commit()
+    second = api.call("POST", f"/v1/sources/{source['id']}/runs").json()
+
+    page = api.get(f"/v1/sources/{source['id']}/runs", limit=1)
+    rest = api.get(f"/v1/sources/{source['id']}/runs", limit=1, cursor=page["next_cursor"])
+
+    assert [r["id"] for r in page["items"]] == [second["id"]]
+    assert page["items"][0]["status"] == "queued" and page["items"][0]["result"] is None
+    assert [r["id"] for r in rest["items"]] == [first["id"]]
+    assert rest["items"][0]["result"] == result and rest["next_cursor"] is None
+    assert api.call("GET", f"/v1/sources/{uuid.uuid4()}/runs").status_code == 404
 
 
 # Entities and findings
