@@ -16,6 +16,10 @@ JsonDict = dict[str, Any]
 class WazuhError(RuntimeError):
     """Wazuh answered with an error. The message never contains credentials."""
 
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
+
 
 def _verify(config: WazuhConfig) -> ssl.SSLContext | bool:
     if not config.verify_tls:
@@ -60,7 +64,9 @@ class WazuhClient:
         )
         if response.status_code != 200:
             raise WazuhError(
-                f"Wazuh server API refused the credentials (HTTP {response.status_code})."
+                f"The Wazuh server API refused the user {self._config.manager_username!r} "
+                f"(HTTP {response.status_code}). Check the user name and password.",
+                response.status_code,
             )
         return response.text.strip()
 
@@ -77,7 +83,10 @@ class WazuhClient:
                 self._token = None  # expired: authenticate again once
                 continue
             if response.status_code != 200:
-                raise WazuhError(f"Wazuh server API {path} answered HTTP {response.status_code}.")
+                raise WazuhError(
+                    f"The Wazuh server API answered HTTP {response.status_code} on {path}.",
+                    response.status_code,
+                )
             body: JsonDict = response.json()
             if body.get("error", 0) not in (0, 2):  # 2: partial success, some items failed
                 raise WazuhError(f"Wazuh server API {path} reported error {body.get('error')}.")
@@ -123,7 +132,9 @@ class WazuhClient:
             )
             if response.status_code != 200:
                 raise WazuhError(
-                    f"Wazuh indexer search on {index} answered HTTP {response.status_code}."
+                    f"The Wazuh indexer answered HTTP {response.status_code} "
+                    f"on a search of {index}.",
+                    response.status_code,
                 )
             hits: list[JsonDict] = response.json().get("hits", {}).get("hits", [])
             for hit in hits:
@@ -139,7 +150,30 @@ class WazuhClient:
             f"{self._indexer}/",
             auth=(self._config.indexer_username, self._secrets.indexer_password.get_secret_value()),
         )
+        if response.status_code == 401:
+            raise WazuhError(
+                f"The Wazuh indexer refused the user {self._config.indexer_username!r} "
+                "(HTTP 401). Check the user name and password.",
+                401,
+            )
         if response.status_code != 200:
-            raise WazuhError(f"Wazuh indexer answered HTTP {response.status_code}.")
+            raise WazuhError(
+                f"The Wazuh indexer answered HTTP {response.status_code}.", response.status_code
+            )
         indexer = response.json().get("version", {}).get("number", "unknown")
         return str(api), str(indexer)
+
+    async def indexer_readable(self, index: str) -> None:
+        """Raise unless the indexer user can search ``index``."""
+        response = await self._http.post(
+            f"{self._indexer}/{index}/_search",
+            json={"size": 0},
+            params={"ignore_unavailable": "true", "allow_no_indices": "true"},
+            auth=(self._config.indexer_username, self._secrets.indexer_password.get_secret_value()),
+        )
+        if response.status_code != 200:
+            raise WazuhError(
+                f"The Wazuh indexer user {self._config.indexer_username!r} cannot read {index} "
+                f"(HTTP {response.status_code}).",
+                response.status_code,
+            )

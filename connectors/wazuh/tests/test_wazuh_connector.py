@@ -12,6 +12,8 @@ import pytest
 
 from lykoi.connectors.sdk import (
     ApiSource,
+    CheckFailed,
+    CheckResult,
     EntityKind,
     EntityRef,
     IngestMode,
@@ -226,9 +228,15 @@ class FakeWazuh:
         self.tokens_issued = 0
         self.expire_next = False
         self.searches: list[dict[str, Any]] = []
+        self.api_version = "v4.14.9"
+        self.search_status = 200
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
+        if path == "/" and request.url.port == 9200:
+            return httpx.Response(200, json={"version": {"number": "2.19.4"}})
+        if path == "/":
+            return httpx.Response(200, json={"data": {"api_version": self.api_version}})
         if path == "/security/user/authenticate":
             if (
                 request.headers.get("authorization")
@@ -241,7 +249,8 @@ class FakeWazuh:
             if self.expire_next:
                 self.expire_next = False
                 return httpx.Response(401)
-            offset, limit = int(request.url.params["offset"]), int(request.url.params["limit"])
+            offset = int(request.url.params.get("offset", 0))
+            limit = int(request.url.params["limit"])
             page = self.agents[offset : offset + limit]
             return httpx.Response(
                 200,
@@ -251,6 +260,8 @@ class FakeWazuh:
                 },
             )
         if path.endswith("/_search"):
+            if self.search_status != 200:
+                return httpx.Response(self.search_status)
             body = json.loads(request.content)
             self.searches.append(body)
             start = body.get("search_after", [0])[0]
@@ -319,3 +330,64 @@ def test_client_pages_through_indexer_searches_with_search_after() -> None:
 
     assert asyncio.run(run()) == list(range(1, 26))
     assert [s.get("search_after") for s in fake.searches] == [None, [10], [20]]
+
+
+# Connection checks (gap G20)
+
+
+def _check(handler: Any, secrets: dict[str, str] | None = None) -> CheckResult:
+    wazuh = WazuhConnector.build(CONFIG, {**SECRETS, **(secrets or {})})
+    wazuh.transport = httpx.MockTransport(handler)
+    return asyncio.run(wazuh.check())
+
+
+def _failure(handler: Any, secrets: dict[str, str] | None = None) -> CheckFailed:
+    with pytest.raises(CheckFailed) as error:
+        _check(handler, secrets)
+    return error.value
+
+
+def test_check_reports_the_versions() -> None:
+    result = _check(FakeWazuh())
+
+    assert result.source_version == "4.14.9"
+    assert result.detail == "Wazuh server API 4.14.9, indexer 2.19.4."
+
+
+def test_check_says_which_credentials_were_refused() -> None:
+    failure = _failure(FakeWazuh(), {"manager_password": "wrong-password"})
+
+    assert failure.code == "auth"
+    assert "lykoi-reader" in str(failure) and "wrong-password" not in str(failure)
+
+
+def test_check_reports_missing_read_permission() -> None:
+    fake = FakeWazuh()
+    fake.search_status = 403
+
+    failure = _failure(fake)
+
+    assert failure.code == "permission"
+    assert "wazuh-alerts-4.x-*" in str(failure)
+
+
+def test_check_tells_tls_failures_from_unreachable_hosts() -> None:
+    def tls(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError(
+            "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed", request=request
+        )
+
+    def down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("[Errno 111] Connection refused", request=request)
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    assert _failure(tls).code == "tls"
+    assert "wazuh.example:55000" in str(_failure(tls))
+    assert _failure(down).code == "unreachable"
+    assert _failure(slow).code == "unreachable"
+
+
+def test_check_flags_something_that_is_not_wazuh() -> None:
+    assert _failure(lambda request: httpx.Response(404, text="<html>")).code == "invalid_response"

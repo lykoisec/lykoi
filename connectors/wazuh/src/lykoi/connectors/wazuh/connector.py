@@ -6,15 +6,26 @@ API, and vulnerabilities and alerts from the Wazuh indexer. Tested against
 Wazuh 4.14; the vulnerability states index exists since 4.8.
 """
 
+import ssl
 from collections.abc import AsyncIterator, Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar, cast
 
+import httpx
 from pydantic import BaseModel
 
-from lykoi.connectors.sdk import ApiSource, ConnectorInfo, EntityRef, RawRecord, RelationshipRef
+from lykoi.connectors.sdk import (
+    ApiSource,
+    CheckCode,
+    CheckFailed,
+    CheckResult,
+    ConnectorInfo,
+    EntityRef,
+    RawRecord,
+    RelationshipRef,
+)
 from lykoi.connectors.wazuh import mapping
-from lykoi.connectors.wazuh.client import WazuhClient
+from lykoi.connectors.wazuh.client import WazuhClient, WazuhError
 from lykoi.connectors.wazuh.config import WazuhConfig, WazuhSecrets
 
 ALERTS_INDEX = "wazuh-alerts-4.x-*"
@@ -26,6 +37,22 @@ AGENT_FIELDS = ",".join(
     ]
 )
 _FAR_FUTURE = datetime(9000, 1, 1, tzinfo=UTC)
+
+
+def _host(error: httpx.RequestError) -> str:
+    try:
+        return error.request.url.netloc.decode()
+    except RuntimeError:  # no request attached
+        return "the source"
+
+
+def _tls_failure(error: BaseException) -> bool:
+    seen: BaseException | None = error
+    while seen is not None:
+        if isinstance(seen, ssl.SSLError) or "CERTIFICATE_VERIFY_FAILED" in str(seen):
+            return True
+        seen = seen.__cause__ or seen.__context__
+    return False
 
 
 def _parse_time(value: Any, default: datetime) -> datetime:
@@ -47,7 +74,13 @@ def _parse_time(value: Any, default: datetime) -> datetime:
 class WazuhConnector(ApiSource):
     """Reads from the Wazuh server API and indexer (Connect mode). Read-only."""
 
-    info = ConnectorInfo(name="wazuh", version="0.1.0", supported_source_versions=">=4.8,<5")
+    info = ConnectorInfo(
+        name="wazuh",
+        version="0.1.0",
+        supported_source_versions=">=4.8,<5",
+        display_name="Wazuh",
+        description="Agents, open ports, alerts, vulnerabilities and configuration checks.",
+    )
     config_model: ClassVar[type[BaseModel]] = WazuhConfig
     secrets_model: ClassVar[type[BaseModel]] = WazuhSecrets
 
@@ -55,16 +88,38 @@ class WazuhConnector(ApiSource):
     def settings(self) -> WazuhConfig:
         return cast(WazuhConfig, self.config)
 
-    def _client(self) -> WazuhClient:
-        return WazuhClient(self.settings, cast(WazuhSecrets, self.secrets))
+    transport: httpx.AsyncBaseTransport | None = None
+    """Tests replace the network with a fake transport."""
 
-    async def check(self) -> str:
-        async with self._client() as client:
-            api, indexer = await client.versions()
-        detail = f"Wazuh server API {api}, indexer {indexer}."
+    def _client(self) -> WazuhClient:
+        return WazuhClient(self.settings, cast(WazuhSecrets, self.secrets), self.transport)
+
+    async def check(self) -> CheckResult:
+        try:
+            async with self._client() as client:
+                api, indexer = await client.versions()
+                await client.manager_get("/agents", {"limit": 1, "select": "id"})
+                await client.indexer_readable(ALERTS_INDEX)
+                await client.indexer_readable(VULNERABILITIES_INDEX)
+        except WazuhError as error:
+            codes: dict[int, CheckCode] = {401: "auth", 403: "permission"}
+            code = codes.get(error.status or 0, "invalid_response")
+            raise CheckFailed(code, str(error)) from error
+        except httpx.TimeoutException as error:
+            raise CheckFailed("unreachable", f"No answer from {_host(error)} in time.") from error
+        except httpx.ConnectError as error:
+            if _tls_failure(error):
+                raise CheckFailed(
+                    "tls",
+                    f"The TLS certificate of {_host(error)} could not be verified. Paste the CA "
+                    "certificate, or turn off TLS verification in a lab.",
+                ) from error
+            raise CheckFailed("unreachable", f"Could not connect to {_host(error)}.") from error
+        version = api.removeprefix("v")
+        detail = f"Wazuh server API {version}, indexer {indexer}."
         if not self.settings.verify_tls:
             detail += " TLS certificates are not verified."
-        return detail
+        return CheckResult(detail=detail, source_version=version)
 
     async def collect(self, *, since: datetime | None = None) -> AsyncIterator[RawRecord]:
         now = datetime.now(UTC)
