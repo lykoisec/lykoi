@@ -16,7 +16,9 @@ from sqlalchemy.orm import Session
 from lykoi.api.app import create_app
 from lykoi.api.security import Scope, generate_token
 from lykoi.api.settings import Settings
+from lykoi.connectors.sdk import CheckFailed, CheckResult
 from lykoi.connectors.sdk.testing import load_recorded
+from lykoi.connectors.wazuh import WazuhConnector
 from lykoi.core.db.models import ApiToken, Job, Source
 from lykoi.core.ingest import ingest
 from lykoi.core.resolve import merge
@@ -113,6 +115,7 @@ def test_connectors_describe_their_settings(api: Api) -> None:
     (wazuh,) = [c for c in api.get("/v1/connectors") if c["name"] == "wazuh"]
 
     assert wazuh["modes"] == ["connect"]
+    assert wazuh["display_name"] == "Wazuh" and wazuh["description"]
     assert "manager_url" in wazuh["config_schema"]["properties"]
     assert set(wazuh["secrets_schema"]["required"]) == {"manager_password", "indexer_password"}
 
@@ -123,6 +126,7 @@ def test_creating_a_source_encrypts_its_credentials(api: Api) -> None:
 
     assert response.status_code == 201
     assert body["status"] == "unknown" and body["schedule_minutes"] == 15
+    assert body["secrets_stored"] is True
     assert "secrets" not in body and "manager-secret" not in response.text
     with _db(api) as session:
         stored = session.scalar(select(Source.secrets_encrypted))
@@ -171,8 +175,49 @@ def test_connection_test_reports_an_unreachable_source(api: Api) -> None:
     result = api.call("POST", f"/v1/sources/{source['id']}/test").json()
 
     assert result["ok"] is False
+    assert result["code"] == "unreachable"
+    assert result["supported_source_versions"] == ">=4.8,<5"
     assert result["detail"]
     assert "manager-secret" not in result["detail"]
+
+
+@pytest.mark.parametrize(
+    ("version", "ok", "code"),
+    [
+        ("4.14.9", True, "ok"),
+        ("4.7.5", False, "version_unsupported"),
+        ("5.0.0", False, "version_unsupported"),
+    ],
+)
+def test_connection_test_checks_the_source_version(
+    api: Api, monkeypatch: pytest.MonkeyPatch, version: str, ok: bool, code: str
+) -> None:
+    async def check(self: WazuhConnector) -> CheckResult:
+        return CheckResult(detail=f"Wazuh server API {version}.", source_version=version)
+
+    monkeypatch.setattr(WazuhConnector, "check", check)
+    source = api.call("POST", "/v1/sources", json=WAZUH).json()
+
+    result = api.call("POST", f"/v1/sources/{source['id']}/test").json()
+
+    assert (result["ok"], result["code"], result["source_version"]) == (ok, code, version)
+    if not ok:
+        assert "Lykoi supports Wazuh >=4.8,<5" in result["detail"]
+
+
+def test_connection_test_passes_on_the_connector_code(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def check(self: WazuhConnector) -> CheckResult:
+        raise CheckFailed("permission", "The Wazuh indexer user cannot read wazuh-alerts-4.x-*.")
+
+    monkeypatch.setattr(WazuhConnector, "check", check)
+    source = api.call("POST", "/v1/sources", json=WAZUH).json()
+
+    result = api.call("POST", f"/v1/sources/{source['id']}/test").json()
+
+    assert (result["ok"], result["code"]) == (False, "permission")
+    assert "cannot read" in result["detail"]
 
 
 def test_run_now_queues_one_collection(api: Api) -> None:

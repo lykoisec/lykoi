@@ -212,6 +212,8 @@ class PostureOut(Model):
 
 class ConnectorOut(Model):
     name: str
+    display_name: str = Field(description="Name to show people, for example Wazuh.")
+    description: str = Field(description="One line on what the connector brings in.")
     version: str
     supported_source_versions: str
     modes: list[IngestMode]
@@ -233,6 +235,10 @@ class SourceOut(Model):
     last_run_at: AwareDatetime | None = None
     last_success_at: AwareDatetime | None = None
     config: dict[str, Any] = Field(description="Connector settings. Never contains credentials.")
+    secrets_stored: bool = Field(
+        description="Whether credentials are stored. They are never returned: send new ones "
+        "to replace them."
+    )
 
 
 class SourceCreate(Model):
@@ -265,7 +271,31 @@ class SourceUpdate(Model):
 
 class ConnectionTest(Model):
     ok: bool
-    detail: Untrusted | None = None
+    code: Literal[
+        "ok",
+        "unreachable",
+        "tls",
+        "auth",
+        "permission",
+        "version_unsupported",
+        "invalid_response",
+        "error",
+        "not_applicable",
+    ] = Field(
+        description=(
+            "What happened: `unreachable` (no answer), `tls` (certificate not verified), "
+            "`auth` (credentials refused), `permission` (signed in but cannot read what Lykoi "
+            "needs), `version_unsupported`, `invalid_response` (not the expected tool), `error`, "
+            "or `not_applicable` (import sources have nothing to reach)."
+        )
+    )
+    detail: Untrusted | None = Field(default=None, description="What failed and how to fix it.")
+    source_version: Untrusted | None = Field(
+        default=None, description="The version the source reported."
+    )
+    supported_source_versions: str = Field(
+        description="Versions this connector supports, as a PEP 440 specifier."
+    )
 
 
 class JobOut(Model):

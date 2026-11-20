@@ -6,6 +6,8 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, File, HTTPException, Response, UploadFile
+from packaging.specifiers import InvalidSpecifier, SpecifierSet
+from packaging.version import InvalidVersion, Version
 from pydantic import ValidationError
 from sqlalchemy import func, literal, select, tuple_
 from sqlalchemy.exc import IntegrityError
@@ -24,7 +26,7 @@ from lykoi.api.schemas import (
     SourceOut,
     SourceUpdate,
 )
-from lykoi.connectors.sdk import ApiSource, IngestMode
+from lykoi.connectors.sdk import ApiSource, CheckCode, CheckFailed, IngestMode
 from lykoi.core import connectors, jobs
 from lykoi.core.db.models import Job, Source
 from lykoi.core.secrets import SecretKeyError, encrypt
@@ -51,6 +53,7 @@ def _out(source: Source) -> SourceOut:
             "last_run_at": source.last_run_at,
             "last_success_at": source.last_success_at,
             "config": source.config,
+            "secrets_stored": source.secrets_encrypted is not None,
         }
     )
 
@@ -98,6 +101,8 @@ async def list_connectors(principal: SourcesRead) -> list[ConnectorOut]:
     return [
         ConnectorOut(
             name=name,
+            display_name=cls.info.display_name or name,
+            description=cls.info.description,
             version=cls.info.version,
             supported_source_versions=cls.info.supported_source_versions,
             modes=sorted(cls.modes()),
@@ -202,22 +207,63 @@ async def delete_source(source_id: uuid.UUID, principal: SourcesWrite, session: 
 async def test_source(
     source_id: uuid.UUID, principal: SourcesWrite, session: Session
 ) -> ConnectionTest:
-    """Check that Lykoi can reach the source with its credentials."""
+    """Check that Lykoi can reach and read the source with its credentials.
+
+    Always answers 200: `ok` and `code` say what happened, `detail` how to fix it.
+    """
     source = await _get(session, source_id)
+    supported = ""
     try:
         connector = build(source)
+        supported = connector.info.supported_source_versions
         if not isinstance(connector, ApiSource):
             return ConnectionTest(
-                ok=True, detail="This source receives imports: there is nothing to reach."
+                ok=True,
+                code="not_applicable",
+                detail="This source receives imports: there is nothing to reach.",
+                supported_source_versions=supported,
             )
-        detail = await asyncio.wait_for(connector.check(), timeout=CHECK_TIMEOUT)
+        result = await asyncio.wait_for(connector.check(), timeout=CHECK_TIMEOUT)
+    except CheckFailed as error:
+        return _failed(error.code, str(error), supported)
     except (SourceError, SecretKeyError) as error:
-        return ConnectionTest(ok=False, detail=str(error))
+        return _failed("error", str(error), supported)
     except TimeoutError:
-        return ConnectionTest(ok=False, detail=f"No answer within {CHECK_TIMEOUT:.0f} seconds.")
+        return _failed("unreachable", f"No answer within {CHECK_TIMEOUT:.0f} seconds.", supported)
     except Exception as error:
-        return ConnectionTest(ok=False, detail=f"{type(error).__name__}: {error}"[:500])
-    return ConnectionTest(ok=True, detail=detail)
+        return _failed("error", f"{type(error).__name__}: {error}", supported)
+    if result.source_version and not _supports(supported, result.source_version):
+        return ConnectionTest(
+            ok=False,
+            code="version_unsupported",
+            detail=(
+                f"{result.detail} Lykoi supports {connector.info.display_name or source.connector} "
+                f"{supported}."
+            ),
+            source_version=result.source_version,
+            supported_source_versions=supported,
+        )
+    return ConnectionTest(
+        ok=True,
+        code="ok",
+        detail=result.detail,
+        source_version=result.source_version,
+        supported_source_versions=supported,
+    )
+
+
+def _failed(code: CheckCode, detail: str, supported: str) -> ConnectionTest:
+    return ConnectionTest(
+        ok=False, code=code, detail=detail[:500], supported_source_versions=supported
+    )
+
+
+def _supports(specifier: str, version: str) -> bool:
+    """Whether ``version`` is in ``specifier``. Unparseable versions pass."""
+    try:
+        return SpecifierSet(specifier).contains(Version(version), prereleases=True)
+    except (InvalidSpecifier, InvalidVersion):
+        return True
 
 
 @router.post("/v1/sources/{source_id}/runs", status_code=202)

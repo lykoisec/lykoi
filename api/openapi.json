@@ -113,6 +113,22 @@
       "ConnectionTest": {
         "additionalProperties": false,
         "properties": {
+          "code": {
+            "description": "What happened: `unreachable` (no answer), `tls` (certificate not verified), `auth` (credentials refused), `permission` (signed in but cannot read what Lykoi needs), `version_unsupported`, `invalid_response` (not the expected tool), `error`, or `not_applicable` (import sources have nothing to reach).",
+            "enum": [
+              "ok",
+              "unreachable",
+              "tls",
+              "auth",
+              "permission",
+              "version_unsupported",
+              "invalid_response",
+              "error",
+              "not_applicable"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
           "detail": {
             "anyOf": [
               {
@@ -123,15 +139,36 @@
                 "type": "null"
               }
             ],
+            "description": "What failed and how to fix it.",
             "title": "Detail"
           },
           "ok": {
             "title": "Ok",
             "type": "boolean"
+          },
+          "source_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-lykoi-untrusted": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version the source reported.",
+            "title": "Source Version"
+          },
+          "supported_source_versions": {
+            "description": "Versions this connector supports, as a PEP 440 specifier.",
+            "title": "Supported Source Versions",
+            "type": "string"
           }
         },
         "required": [
-          "ok"
+          "ok",
+          "code",
+          "supported_source_versions"
         ],
         "title": "ConnectionTest",
         "type": "object"
@@ -144,6 +181,16 @@
             "description": "JSON Schema of the connector's settings.",
             "title": "Config Schema",
             "type": "object"
+          },
+          "description": {
+            "description": "One line on what the connector brings in.",
+            "title": "Description",
+            "type": "string"
+          },
+          "display_name": {
+            "description": "Name to show people, for example Wazuh.",
+            "title": "Display Name",
+            "type": "string"
           },
           "modes": {
             "items": {
@@ -173,6 +220,8 @@
         },
         "required": [
           "name",
+          "display_name",
+          "description",
           "version",
           "supported_source_versions",
           "modes",
@@ -1885,6 +1934,11 @@
             "title": "Schedule Minutes",
             "type": "integer"
           },
+          "secrets_stored": {
+            "description": "Whether credentials are stored. They are never returned: send new ones to replace them.",
+            "title": "Secrets Stored",
+            "type": "boolean"
+          },
           "status": {
             "enum": [
               "unknown",
@@ -1915,7 +1969,8 @@
           "enabled",
           "status",
           "schedule_minutes",
-          "config"
+          "config",
+          "secrets_stored"
         ],
         "title": "SourceOut",
         "type": "object"
@@ -5362,7 +5417,7 @@
     },
     "/v1/sources/{source_id}/test": {
       "post": {
-        "description": "Check that Lykoi can reach the source with its credentials.",
+        "description": "Check that Lykoi can reach and read the source with its credentials.\n\nAlways answers 200: `ok` and `code` say what happened, `detail` how to fix it.",
         "operationId": "test_source_v1_sources__source_id__test_post",
         "parameters": [
           {
