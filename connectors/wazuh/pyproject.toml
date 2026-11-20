@@ -1,13 +1,18 @@
 [project]
 name = "lykoi-connector-wazuh"
-version = "0.0.0"
+version = "0.1.0"
 description = "Lykoi connector for Wazuh."
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.12"
 dependencies = [
+    "httpx>=0.28.1",
     "lykoi-connector-sdk",
+    "py-ocsf-models>=0.10.0",
     "pydantic>=2.14.3",
 ]
+
+[project.entry-points."lykoi.connectors"]
+wazuh = "lykoi.connectors.wazuh:WazuhConnector"
 
 [build-system]
 requires = ["hatchling>=1.27"]

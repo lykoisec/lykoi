@@ -82,6 +82,11 @@ files = [
 ]
 plugins = ["pydantic.mypy"]
 
+# py-ocsf-models ships no type information.
+[[tool.mypy.overrides]]
+module = ["py_ocsf_models.*"]
+ignore_missing_imports = true
+
 [tool.pydantic-mypy]
 init_forbid_extra = true
 init_typed = true

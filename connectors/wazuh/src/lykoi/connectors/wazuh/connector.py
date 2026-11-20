@@ -1,28 +1,132 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Wazuh connector. A placeholder until the entity model and OCSF mapping exist."""
+"""Wazuh connector (Connect mode). Read-only.
+
+Reads agents, listening ports and failed SCA checks from the Wazuh server
+API, and vulnerabilities and alerts from the Wazuh indexer. Tested against
+Wazuh 4.14; the vulnerability states index exists since 4.8.
+"""
 
 from collections.abc import AsyncIterator, Iterable
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
+from typing import Any, ClassVar, cast
 
 from pydantic import BaseModel
 
 from lykoi.connectors.sdk import ApiSource, ConnectorInfo, EntityRef, RawRecord, RelationshipRef
+from lykoi.connectors.wazuh import mapping
+from lykoi.connectors.wazuh.client import WazuhClient
+from lykoi.connectors.wazuh.config import WazuhConfig, WazuhSecrets
 
-_NOT_IMPLEMENTED = "The Wazuh connector is not implemented yet."
+ALERTS_INDEX = "wazuh-alerts-4.x-*"
+VULNERABILITIES_INDEX = "wazuh-states-vulnerabilities-*"
+AGENT_FIELDS = ",".join(
+    [
+        *("id", "name", "ip", "status", "version", "group", "lastKeepAlive", "dateAdd", "manager"),
+        *("os.name", "os.version", "os.platform", "os.arch"),
+    ]
+)
+_FAR_FUTURE = datetime(9000, 1, 1, tzinfo=UTC)
+
+
+def _parse_time(value: Any, default: datetime) -> datetime:
+    """Wazuh timestamps, which come as ``…Z``, ``…+00:00`` or ``…+0000``."""
+    if not value:
+        return default
+    text = str(value).replace("Z", "+00:00")
+    if len(text) > 5 and text[-5] in "+-" and text[-3] != ":":
+        text = f"{text[:-2]}:{text[-2:]}"
+    try:
+        moment = datetime.fromisoformat(text)
+    except ValueError:
+        return default
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return default if moment >= _FAR_FUTURE else moment  # the manager reports 9999-12-31
 
 
 class WazuhConnector(ApiSource):
-    """Reads from the Wazuh server API (Connect mode). Read-only."""
+    """Reads from the Wazuh server API and indexer (Connect mode). Read-only."""
 
-    # Provisional: confirm the supported range when the connector is built
-    # and tested against recorded data from each version.
-    info = ConnectorInfo(name="wazuh", version="0.0.0", supported_source_versions=">=4.8")
+    info = ConnectorInfo(name="wazuh", version="0.1.0", supported_source_versions=">=4.8,<5")
+    config_model: ClassVar[type[BaseModel]] = WazuhConfig
+    secrets_model: ClassVar[type[BaseModel]] = WazuhSecrets
 
-    def collect(self, *, since: datetime | None = None) -> AsyncIterator[RawRecord]:
-        raise NotImplementedError(_NOT_IMPLEMENTED)
+    @property
+    def settings(self) -> WazuhConfig:
+        return cast(WazuhConfig, self.config)
+
+    def _client(self) -> WazuhClient:
+        return WazuhClient(self.settings, cast(WazuhSecrets, self.secrets))
+
+    async def check(self) -> str:
+        async with self._client() as client:
+            api, indexer = await client.versions()
+        detail = f"Wazuh server API {api}, indexer {indexer}."
+        if not self.settings.verify_tls:
+            detail += " TLS certificates are not verified."
+        return detail
+
+    async def collect(self, *, since: datetime | None = None) -> AsyncIterator[RawRecord]:
+        now = datetime.now(UTC)
+        alerts_since = since or now - timedelta(hours=self.settings.initial_lookback_hours)
+        async with self._client() as client:
+            agents = [a async for a in client.manager_items("/agents", {"select": AGENT_FIELDS})]
+            for agent in agents:
+                yield self._record("agent", agent, _parse_time(agent.get("lastKeepAlive"), now))
+            for agent in agents:
+                async for record in self._agent_details(client, agent, now):
+                    yield record
+            async for hit in client.indexer_search(
+                VULNERABILITIES_INDEX,
+                {"match_all": {}},
+                [{"agent.id": "asc"}, {"vulnerability.id": "asc"}, {"package.name": "asc"}],
+            ):
+                source = hit["_source"]
+                detected = (source.get("vulnerability") or {}).get("detected_at")
+                yield self._record("vulnerability", source, _parse_time(detected, now))
+            alert_query = {
+                "bool": {
+                    "filter": [
+                        {"range": {"timestamp": {"gte": alerts_since.isoformat()}}},
+                        {"range": {"rule.level": {"gte": self.settings.min_alert_level}}},
+                    ]
+                }
+            }
+            async for hit in client.indexer_search(
+                ALERTS_INDEX, alert_query, [{"timestamp": "asc"}, {"id": "asc"}]
+            ):
+                source = hit["_source"]
+                yield self._record("alert", source, _parse_time(source.get("timestamp"), now))
+
+    async def _agent_details(
+        self, client: WazuhClient, agent: dict[str, Any], now: datetime
+    ) -> AsyncIterator[RawRecord]:
+        agent_id = str(agent.get("id"))
+        context = {"agent_id": agent_id, "agent_name": agent.get("name")}
+        if agent.get("status") == "never_connected":
+            return
+        async for port in client.manager_items(f"/syscollector/{agent_id}/ports"):
+            if port.get("state") in (None, "listening"):  # UDP has no state
+                yield self._record(
+                    "port",
+                    {**port, **context},
+                    _parse_time((port.get("scan") or {}).get("time"), now),
+                )
+        async for policy in client.manager_items(f"/sca/{agent_id}"):
+            policy_info = {"policy_id": policy.get("policy_id"), "name": policy.get("name")}
+            scanned = _parse_time(policy.get("end_scan"), now)
+            async for check in client.manager_items(
+                f"/sca/{agent_id}/checks/{policy.get('policy_id')}", {"result": "failed"}
+            ):
+                yield self._record(
+                    "sca_check", {**check, **context, "policy": policy_info}, scanned
+                )
+
+    def _record(self, kind: str, data: dict[str, Any], observed_at: datetime) -> RawRecord:
+        return RawRecord(source=self.info.name, kind=kind, observed_at=observed_at, data=data)
 
     def normalize(self, record: RawRecord) -> Iterable[BaseModel]:
-        raise NotImplementedError(_NOT_IMPLEMENTED)
+        return mapping.normalize(self.settings.instance_id, record)
 
     def entities(self, record: RawRecord) -> Iterable[EntityRef | RelationshipRef]:
-        raise NotImplementedError(_NOT_IMPLEMENTED)
+        return mapping.entities(self.settings.instance_id, record)

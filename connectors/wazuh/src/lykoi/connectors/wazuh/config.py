@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Settings and credentials for the Wazuh connector."""
+
+from urllib.parse import urlsplit
+
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, SecretStr
+
+
+class WazuhConfig(BaseModel):
+    """Where the Wazuh server API and indexer are, and what to collect. Not secret."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    manager_url: HttpUrl = Field(
+        description="Wazuh server API, for example https://wazuh.manager:55000."
+    )
+    indexer_url: HttpUrl = Field(
+        description="Wazuh indexer, for example https://wazuh.indexer:9200."
+    )
+    manager_username: str = Field(
+        min_length=1, description="API user. Read-only permissions are enough."
+    )
+    indexer_username: str = Field(
+        min_length=1, description="Indexer user with read access to wazuh-*."
+    )
+    instance: str | None = Field(
+        default=None,
+        max_length=200,
+        description=(
+            "Label for this Wazuh deployment, used in entity identifiers. Defaults to the "
+            "manager URL's host and port. Set it if two deployments could share a URL."
+        ),
+    )
+    ca_cert_pem: str | None = Field(
+        default=None, description="PEM of the CA that signed the TLS certificates."
+    )
+    verify_tls: bool = Field(
+        default=True,
+        description=(
+            "Turn off only for labs with self-signed certificates. Shown in the source status."
+        ),
+    )
+    min_alert_level: int = Field(
+        default=7, ge=0, le=16, description="Ignore alerts below this rule level."
+    )
+    initial_lookback_hours: int = Field(
+        default=24, ge=1, le=720, description="How far back the first collection reads alerts."
+    )
+    page_size: int = Field(default=500, ge=10, le=5000)
+
+    @property
+    def instance_id(self) -> str:
+        return self.instance or (urlsplit(str(self.manager_url)).netloc)
+
+
+class WazuhSecrets(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    manager_password: SecretStr
+    indexer_password: SecretStr

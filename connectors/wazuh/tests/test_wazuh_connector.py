@@ -1,28 +1,303 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The Wazuh connector is a placeholder: it declares itself and implements nothing."""
+"""The Wazuh connector against data recorded from a Wazuh 4.14.9 lab."""
 
+import asyncio
+import json
 from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
 
+import httpx
 import pytest
 
-from lykoi.connectors.sdk import ApiSource, IngestMode, RawRecord
+from lykoi.connectors.sdk import (
+    ApiSource,
+    EntityKind,
+    EntityRef,
+    IngestMode,
+    RawRecord,
+    RelationshipKind,
+    RelationshipRef,
+    Strength,
+)
+from lykoi.connectors.sdk.testing import load_recorded
 from lykoi.connectors.wazuh import WazuhConnector
+from lykoi.connectors.wazuh.client import WazuhClient, WazuhError
+from lykoi.connectors.wazuh.config import WazuhConfig, WazuhSecrets
+from lykoi.connectors.wazuh.connector import _parse_time
+from lykoi.connectors.wazuh.mapping import alert_severity
+
+FIXTURE = Path(__file__).parent / "fixtures" / "lab-4.14.9.jsonl"
+RECORDS = load_recorded(FIXTURE)
+
+CONFIG = {
+    "manager_url": "https://wazuh.example:55000",
+    "indexer_url": "https://wazuh.example:9200",
+    "manager_username": "lykoi-reader",
+    "indexer_username": "lykoi-reader",
+    "instance": "wazuh-lab",
+}
+SECRETS = {"manager_password": "manager-secret", "indexer_password": "indexer-secret"}
+
+
+def connector() -> WazuhConnector:
+    return WazuhConnector.build(CONFIG, SECRETS)
+
+
+def _of(kind: str) -> list[RawRecord]:
+    return [r for r in RECORDS if r.kind == kind]
+
+
+def _alert(rule_id: str) -> RawRecord:
+    return next(r for r in _of("alert") if str(r.data["rule"]["id"]) == rule_id)  # type: ignore[index, call-overload]
+
+
+def _entities(record: RawRecord) -> list[EntityRef]:
+    return [r for r in connector().entities(record) if isinstance(r, EntityRef)]
 
 
 def test_declares_itself() -> None:
     assert issubclass(WazuhConnector, ApiSource)
     assert WazuhConnector.modes() == {IngestMode.CONNECT}
     assert WazuhConnector.info.name == "wazuh"
-    assert WazuhConnector.info.supported_source_versions
 
 
-def test_every_step_is_not_implemented_yet() -> None:
-    connector = WazuhConnector()
-    record = RawRecord(source="wazuh", kind="alert", observed_at=datetime.now(UTC), data={})
+def test_settings_are_validated_and_secrets_hidden() -> None:
+    wazuh = connector()
 
-    with pytest.raises(NotImplementedError):
-        connector.collect()
-    with pytest.raises(NotImplementedError):
-        connector.normalize(record)
-    with pytest.raises(NotImplementedError):
-        connector.entities(record)
+    assert wazuh.settings.instance_id == "wazuh-lab"
+    assert "manager-secret" not in repr(wazuh.secrets)
+    with pytest.raises(ValueError):
+        WazuhConnector.build({**CONFIG, "manager_url": "not a url"}, SECRETS)
+    with pytest.raises(ValueError):
+        WazuhConnector.build(CONFIG, {"manager_password": "x"})
+
+
+def test_instance_defaults_to_the_manager_address() -> None:
+    config = {k: v for k, v in CONFIG.items() if k != "instance"}
+
+    assert WazuhConnector.build(config, SECRETS).settings.instance_id == "wazuh.example:55000"
+
+
+def test_the_fixture_covers_every_record_kind() -> None:
+    assert {r.kind for r in RECORDS} == {"agent", "port", "sca_check", "vulnerability", "alert"}
+
+
+def test_every_record_maps_without_errors() -> None:
+    wazuh = connector()
+    for record in RECORDS:
+        findings = [f.model_dump(mode="json", exclude_none=True) for f in wazuh.normalize(record)]
+        refs = list(wazuh.entities(record))
+
+        assert refs, record.kind
+        for finding in findings:
+            assert finding["finding_info"]["uid"] and finding["finding_info"]["title"]
+            assert finding["class_uid"] in (2003, 2004)
+            assert finding["time"] > 0
+
+
+def test_agents_become_hosts_with_their_ip() -> None:
+    noble = next(r for r in _of("agent") if r.data["name"] == "ubuntu-noble")
+    refs = list(connector().entities(noble))
+    host, ip, link = refs
+
+    assert isinstance(host, EntityRef) and host.kind is EntityKind.HOST
+    assert [(i.scheme, i.value, i.strength) for i in host.identifiers] == [
+        ("wazuh_agent", "wazuh-lab:002", Strength.STRONG),
+        ("hostname", "ubuntu-noble", Strength.WEAK),
+    ]
+    assert host.attributes["os"] == "Ubuntu 24.04.5 LTS"
+    assert isinstance(ip, EntityRef) and ip.identifiers[0].value == "192.168.139.128"
+    assert isinstance(link, RelationshipRef) and link.kind is RelationshipKind.HAS_IP
+    assert list(connector().normalize(noble)) == []
+
+
+def test_loopback_and_odd_addresses_do_not_become_ip_entities() -> None:
+    manager = next(r for r in _of("agent") if r.data["id"] == "000")
+
+    assert [r.kind for r in connector().entities(manager)] == [EntityKind.HOST]
+
+
+def test_ipv6_agent_addresses_are_normalised() -> None:
+    lab = next(r for r in _of("agent") if r.data["name"] == "ubuntu-lab")
+    ip = _entities(lab)[1]
+
+    assert ip.identifiers[0].value == "fd07:b51a:cc66:0:c8d5:55ff:feda:c58e"
+
+
+def test_listening_ports_become_services_exposed_by_the_host() -> None:
+    port = _of("port")[0]
+    host, service, link = connector().entities(port)
+
+    assert isinstance(host, EntityRef) and host.kind is EntityKind.HOST
+    assert isinstance(service, EntityRef) and service.kind is EntityKind.SERVICE
+    assert service.strong_identifiers[0].value.startswith("wazuh:wazuh-lab:")
+    assert isinstance(link, RelationshipRef) and link.kind is RelationshipKind.EXPOSES
+    assert list(connector().normalize(port)) == []
+
+
+def test_failed_sca_checks_are_compliance_findings() -> None:
+    check = _of("sca_check")[0]
+    (finding,) = connector().normalize(check)
+    body = finding.model_dump(mode="json", exclude_none=True)
+
+    assert body["class_uid"] == 2003
+    assert body["compliance"]["status_id"] == 3  # Fail
+    assert body["finding_info"]["uid"].startswith("sca:")
+    assert body["resources"][0]["uid"].startswith("wazuh-lab:")
+
+
+def test_vulnerabilities_are_detection_findings_with_the_cve() -> None:
+    record = _of("vulnerability")[0]
+    vuln: dict[str, Any] = record.data["vulnerability"]  # type: ignore[assignment]
+    (finding,) = connector().normalize(record)
+    body = finding.model_dump(mode="json", exclude_none=True)
+
+    assert body["class_uid"] == 2004
+    assert body["vulnerabilities"][0]["cve"]["uid"] == vuln["id"]
+    assert (
+        body["severity_id"] == {"Critical": 5, "High": 4, "Medium": 3, "Low": 2}[vuln["severity"]]
+    )
+    assert body["finding_info"]["title"].startswith(vuln["id"])
+    assert [r.role for r in _entities(record)] == ["affected"]
+
+
+def test_the_ssh_brute_force_success_alert() -> None:
+    record = _alert("40112")
+    (finding,) = connector().normalize(record)
+    body = finding.model_dump(mode="json", exclude_none=True)
+    refs = _entities(record)
+
+    assert body["severity_id"] == 4  # level 12: High
+    assert (
+        body["finding_info"]["title"] == "Multiple authentication failures followed by a success."
+    )
+    assert {"name": "data.srcip", "type_id": 2, "value": "203.0.113.45"} in body["observables"]
+    assert [(r.kind, r.role) for r in refs] == [
+        (EntityKind.HOST, "affected"),
+        (EntityKind.IP, "actor"),
+        (EntityKind.USER, "target"),
+    ]
+    assert refs[0].identifiers[0].value == "wazuh-lab:002"
+    assert refs[1].identifiers[0].value == "203.0.113.45"
+
+
+def test_alert_levels_map_to_ocsf_severity() -> None:
+    assert [alert_severity(level).value for level in (0, 3, 7, 10, 13, 16)] == [1, 2, 3, 4, 5, 5]
+
+
+def test_wazuh_timestamps_are_parsed() -> None:
+    fallback = datetime(2000, 1, 1, tzinfo=UTC)
+
+    assert _parse_time("2026-11-20T11:14:26.080+0000", fallback) == datetime(
+        2026, 11, 20, 11, 14, 26, 80000, tzinfo=UTC
+    )
+    assert _parse_time("2026-11-20T11:14:04+00:00", fallback).hour == 11
+    assert _parse_time("2026-11-04T21:26:22.389Z", fallback).day == 4
+    assert _parse_time("9999-12-31T23:59:59+00:00", fallback) == fallback
+    assert _parse_time(None, fallback) == fallback
+    assert _parse_time("yesterday", fallback) == fallback
+
+
+# The HTTP client, with a fake transport.
+
+
+class FakeWazuh:
+    def __init__(self, agents: int = 3) -> None:
+        self.agents = [{"id": f"{i:03d}", "name": f"host-{i}"} for i in range(agents)]
+        self.tokens_issued = 0
+        self.expire_next = False
+        self.searches: list[dict[str, Any]] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/security/user/authenticate":
+            if (
+                request.headers.get("authorization")
+                != httpx.BasicAuth("lykoi-reader", "manager-secret")._auth_header
+            ):
+                return httpx.Response(401)
+            self.tokens_issued += 1
+            return httpx.Response(200, text=f"token-{self.tokens_issued}")
+        if path == "/agents":
+            if self.expire_next:
+                self.expire_next = False
+                return httpx.Response(401)
+            offset, limit = int(request.url.params["offset"]), int(request.url.params["limit"])
+            page = self.agents[offset : offset + limit]
+            return httpx.Response(
+                200,
+                json={
+                    "data": {"affected_items": page, "total_affected_items": len(self.agents)},
+                    "error": 0,
+                },
+            )
+        if path.endswith("/_search"):
+            body = json.loads(request.content)
+            self.searches.append(body)
+            start = body.get("search_after", [0])[0]
+            last = min(start + body["size"], 25)
+            hits = [{"_source": {"n": n}, "sort": [n]} for n in range(start + 1, last + 1)]
+            return httpx.Response(200, json={"hits": {"hits": hits}})
+        return httpx.Response(404)
+
+
+def _client(fake: FakeWazuh, page_size: int = 10) -> WazuhClient:
+    config = WazuhConfig.model_validate({**CONFIG, "page_size": page_size})
+    return WazuhClient(
+        config, WazuhSecrets.model_validate(SECRETS), transport=httpx.MockTransport(fake)
+    )
+
+
+def test_client_pages_through_server_api_lists() -> None:
+    fake = FakeWazuh(agents=25)
+
+    async def run() -> list[dict[str, Any]]:
+        async with _client(fake) as client:
+            return [a async for a in client.manager_items("/agents")]
+
+    assert [a["id"] for a in asyncio.run(run())] == [f"{i:03d}" for i in range(25)]
+    assert fake.tokens_issued == 1
+
+
+def test_client_authenticates_again_when_the_token_expires() -> None:
+    fake = FakeWazuh()
+
+    async def run() -> None:
+        async with _client(fake) as client:
+            await client.manager_get("/agents", {"offset": 0, "limit": 10})
+            fake.expire_next = True
+            await client.manager_get("/agents", {"offset": 0, "limit": 10})
+
+    asyncio.run(run())
+    assert fake.tokens_issued == 2
+
+
+def test_client_reports_refused_credentials_without_leaking_them() -> None:
+    fake = FakeWazuh()
+    secrets = WazuhSecrets.model_validate({**SECRETS, "manager_password": "wrong-password"})
+    client = WazuhClient(
+        WazuhConfig.model_validate(CONFIG), secrets, transport=httpx.MockTransport(fake)
+    )
+
+    async def run() -> None:
+        async with client:
+            await client.manager_get("/agents")
+
+    with pytest.raises(WazuhError) as error:
+        asyncio.run(run())
+    assert "wrong-password" not in str(error.value)
+
+
+def test_client_pages_through_indexer_searches_with_search_after() -> None:
+    fake = FakeWazuh()
+
+    async def run() -> list[int]:
+        async with _client(fake) as client:
+            return [
+                h["_source"]["n"]
+                async for h in client.indexer_search("idx", {"match_all": {}}, [{"n": "asc"}])
+            ]
+
+    assert asyncio.run(run()) == list(range(1, 26))
+    assert [s.get("search_after") for s in fake.searches] == [None, [10], [20]]
