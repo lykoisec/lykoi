@@ -35,7 +35,7 @@ What Lykoi is **not**:
 | Jobs and queues | Task queue on PostgreSQL | NATS or Redpanda; Vector for raw logs |
 | Correlation | Own rule engine in Python; Sigma via `pySigma` where it fits | Temporal and sequence rules, light ML scoring |
 | MCP | Official MCP Python SDK, calling the API | Actions with confirmation |
-| Portal | To be decided (React or SvelteKit) | Chatbot module (paid edition, separate repo) |
+| Portal | React, Vite and React Aria, served by the API container (ADR 0007) | Chatbot module (paid edition, separate repo) |
 | Deploy | Docker Compose with demo data | Helm chart, signed images |
 
 Rule for a solo maintainer: **few moving parts**. Do not add a new service (broker, cache, search engine) unless a measured need exists. Propose it first.

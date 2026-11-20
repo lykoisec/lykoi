@@ -87,7 +87,7 @@ Built with the official MCP Python SDK as a client of the API. Read-only tools i
 
 ### CLI (`cli/`) and portal (`portal/`)
 
-Both are API clients. The portal follows `DESIGN.md`.
+Both are API clients. The portal follows `DESIGN.md`. It is a React single-page application built to static files and served by the API container, on the same origin as `/v1` ([ADR 0007](adr/0007-portal-stack.md)).
 
 The portal opens with a first-run assistant that asks, per tool, whether the user already runs it, and then either connects it or sets up the managed runner. Each source has its own page, built from Lykoi's data: status, last run, errors and contribution. Records link out to the tool's own interface at its own URL. Lykoi never embeds third-party interfaces (no iframes or proxied dashboards), because they would bypass its authentication, RBAC and audit.
 

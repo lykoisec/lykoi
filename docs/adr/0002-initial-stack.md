@@ -28,7 +28,7 @@ That gives the stack three constraints:
 | Jobs and queues | Task queue on PostgreSQL | NATS or Redpanda; Vector for raw logs | No broker to run until the volume needs one. |
 | Correlation | Own rule engine in Python; Sigma via `pySigma` where it fits | Temporal and sequence rules, light ML scoring | Sigma is the format the community already writes. Our own engine covers cross-domain rules that Sigma does not express. |
 | MCP | Official MCP Python SDK, calling the API | Actions with confirmation | Reuses the API's authentication, RBAC and audit, with no back door. |
-| Portal | To be decided (React or SvelteKit) | | It is only an API client, so the choice can wait until portal work starts. It will get its own ADR. |
+| Portal | To be decided (React or SvelteKit) | | It is only an API client, so the choice can wait until portal work starts. Decided in [ADR 0007](0007-portal-stack.md): React. |
 | Deploy | Docker Compose with demo data | Helm chart, signed images | Matches the "try it in 10 minutes" requirement. |
 
 Tooling:
@@ -47,4 +47,4 @@ New services (broker, cache, search engine) are added only when a measured need 
 - Python limits raw ingest throughput. The design targets (about 1,000 assets and 5 million events a day on one node) are expected to fit, and are to be validated. When they no longer fit, ClickHouse, a broker or Vector come in through their own ADRs.
 - PostgreSQL tables are not a graph database. Multi-hop attack paths (Phase 3) will need Apache AGE or Neo4j.
 - Third-party connectors can be published as separate `lykoi-connector-<source>` packages in the same namespace.
-- The portal framework remains an open decision.
+- The portal framework remains an open decision. [ADR 0007](0007-portal-stack.md) settles it.
