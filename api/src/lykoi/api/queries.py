@@ -87,6 +87,7 @@ def _finding_fields(finding: Finding, entity_ids: list[uuid.UUID]) -> dict[str, 
         "category_uid": finding.category_uid,
         "severity": SEVERITY_BY_ID.get(finding.severity_id, Severity.OTHER),
         "title": finding.title,
+        "problem_key": finding.problem_key,
         "status": finding.status,
         "entity_ids": entity_ids,
     }

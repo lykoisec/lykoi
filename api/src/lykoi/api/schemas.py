@@ -118,6 +118,8 @@ class MergeOut(Model):
 
 # Findings and incidents
 
+FindingStatus = Literal["new", "in_progress", "suppressed", "resolved"]
+
 
 class FindingOut(Model):
     id: uuid.UUID
@@ -128,12 +130,50 @@ class FindingOut(Model):
     category_uid: int = Field(description="OCSF category.")
     severity: Severity
     title: Untrusted
-    status: Literal["new", "in_progress", "suppressed", "resolved"]
+    problem_key: Untrusted = Field(description="The problem this finding is an instance of.")
+    status: FindingStatus
     entity_ids: list[uuid.UUID]
 
 
 class FindingDetail(FindingOut):
     ocsf: UntrustedObject = Field(description="The full OCSF record, as normalised.")
+
+
+class FindingGroupOut(Model):
+    """One problem (a CVE, a check or a rule) and every finding that reports it."""
+
+    key: Untrusted = Field(
+        description=(
+            "Stable problem key: `cve:<CVE>`, `<connector>:check:<standard>:<check>`, "
+            "`<connector>:rule:<rule>` or `<connector>:finding:<uid>`."
+        )
+    )
+    kind: Literal["vulnerability", "check", "rule", "finding"]
+    title: Untrusted
+    severity: Severity = Field(description="The worst severity among its findings.")
+    findings: int = Field(ge=1, description="Findings in this problem that match the filters.")
+    entities: int = Field(ge=0, description="Distinct affected entities.")
+    entities_by_kind: dict[EntityKind, int] = Field(description="Affected entities per kind.")
+    first_seen: AwareDatetime
+    last_seen: AwareDatetime
+    sources: list[str] = Field(description="Names of the sources that reported it.")
+
+
+class FindingGroupPage(Page[FindingGroupOut]):
+    total: int = Field(ge=0, description="Problems that match every filter.")
+    severity_counts: dict[Severity, int] = Field(
+        description="Problems per worst severity, with every filter except severity."
+    )
+
+
+class FindingGroupDetail(FindingGroupOut):
+    description: Untrusted | None = Field(
+        default=None, description="From the source, for the most recent finding."
+    )
+    remediation: Untrusted | None = Field(
+        default=None, description="From the source, for the most recent finding."
+    )
+    references: list[Untrusted] = Field(default_factory=list, description="Links from the source.")
 
 
 class IncidentOut(Model):

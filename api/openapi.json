@@ -425,6 +425,12 @@
             "type": "object",
             "x-lykoi-untrusted": true
           },
+          "problem_key": {
+            "description": "The problem this finding is an instance of.",
+            "title": "Problem Key",
+            "type": "string",
+            "x-lykoi-untrusted": true
+          },
           "severity": {
             "$ref": "#/components/schemas/Severity"
           },
@@ -471,11 +477,265 @@
           "category_uid",
           "severity",
           "title",
+          "problem_key",
           "status",
           "entity_ids",
           "ocsf"
         ],
         "title": "FindingDetail",
+        "type": "object"
+      },
+      "FindingGroupDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-lykoi-untrusted": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From the source, for the most recent finding.",
+            "title": "Description"
+          },
+          "entities": {
+            "description": "Distinct affected entities.",
+            "minimum": 0.0,
+            "title": "Entities",
+            "type": "integer"
+          },
+          "entities_by_kind": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Affected entities per kind.",
+            "propertyNames": {
+              "$ref": "#/components/schemas/EntityKind"
+            },
+            "title": "Entities By Kind",
+            "type": "object"
+          },
+          "findings": {
+            "description": "Findings in this problem that match the filters.",
+            "minimum": 1.0,
+            "title": "Findings",
+            "type": "integer"
+          },
+          "first_seen": {
+            "format": "date-time",
+            "title": "First Seen",
+            "type": "string"
+          },
+          "key": {
+            "description": "Stable problem key: `cve:<CVE>`, `<connector>:check:<standard>:<check>`, `<connector>:rule:<rule>` or `<connector>:finding:<uid>`.",
+            "title": "Key",
+            "type": "string",
+            "x-lykoi-untrusted": true
+          },
+          "kind": {
+            "enum": [
+              "vulnerability",
+              "check",
+              "rule",
+              "finding"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_seen": {
+            "format": "date-time",
+            "title": "Last Seen",
+            "type": "string"
+          },
+          "references": {
+            "description": "Links from the source.",
+            "items": {
+              "type": "string",
+              "x-lykoi-untrusted": true
+            },
+            "title": "References",
+            "type": "array"
+          },
+          "remediation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-lykoi-untrusted": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From the source, for the most recent finding.",
+            "title": "Remediation"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity",
+            "description": "The worst severity among its findings."
+          },
+          "sources": {
+            "description": "Names of the sources that reported it.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string",
+            "x-lykoi-untrusted": true
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "title",
+          "severity",
+          "findings",
+          "entities",
+          "entities_by_kind",
+          "first_seen",
+          "last_seen",
+          "sources"
+        ],
+        "title": "FindingGroupDetail",
+        "type": "object"
+      },
+      "FindingGroupOut": {
+        "additionalProperties": false,
+        "description": "One problem (a CVE, a check or a rule) and every finding that reports it.",
+        "properties": {
+          "entities": {
+            "description": "Distinct affected entities.",
+            "minimum": 0.0,
+            "title": "Entities",
+            "type": "integer"
+          },
+          "entities_by_kind": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Affected entities per kind.",
+            "propertyNames": {
+              "$ref": "#/components/schemas/EntityKind"
+            },
+            "title": "Entities By Kind",
+            "type": "object"
+          },
+          "findings": {
+            "description": "Findings in this problem that match the filters.",
+            "minimum": 1.0,
+            "title": "Findings",
+            "type": "integer"
+          },
+          "first_seen": {
+            "format": "date-time",
+            "title": "First Seen",
+            "type": "string"
+          },
+          "key": {
+            "description": "Stable problem key: `cve:<CVE>`, `<connector>:check:<standard>:<check>`, `<connector>:rule:<rule>` or `<connector>:finding:<uid>`.",
+            "title": "Key",
+            "type": "string",
+            "x-lykoi-untrusted": true
+          },
+          "kind": {
+            "enum": [
+              "vulnerability",
+              "check",
+              "rule",
+              "finding"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_seen": {
+            "format": "date-time",
+            "title": "Last Seen",
+            "type": "string"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity",
+            "description": "The worst severity among its findings."
+          },
+          "sources": {
+            "description": "Names of the sources that reported it.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string",
+            "x-lykoi-untrusted": true
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "title",
+          "severity",
+          "findings",
+          "entities",
+          "entities_by_kind",
+          "first_seen",
+          "last_seen",
+          "sources"
+        ],
+        "title": "FindingGroupOut",
+        "type": "object"
+      },
+      "FindingGroupPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FindingGroupOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "severity_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Problems per worst severity, with every filter except severity.",
+            "propertyNames": {
+              "$ref": "#/components/schemas/Severity"
+            },
+            "title": "Severity Counts",
+            "type": "object"
+          },
+          "total": {
+            "description": "Problems that match every filter.",
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "severity_counts"
+        ],
+        "title": "FindingGroupPage",
         "type": "object"
       },
       "FindingOut": {
@@ -509,6 +769,12 @@
             "title": "Last Seen",
             "type": "string"
           },
+          "problem_key": {
+            "description": "The problem this finding is an instance of.",
+            "title": "Problem Key",
+            "type": "string",
+            "x-lykoi-untrusted": true
+          },
           "severity": {
             "$ref": "#/components/schemas/Severity"
           },
@@ -555,6 +821,7 @@
           "category_uid",
           "severity",
           "title",
+          "problem_key",
           "status",
           "entity_ids"
         ],
@@ -2922,6 +3189,25 @@
             }
           },
           {
+            "description": "Only findings of this problem.",
+            "in": "query",
+            "name": "problem_key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only findings of this problem.",
+              "title": "Problem Key"
+            }
+          },
+          {
             "in": "query",
             "name": "since",
             "required": false,
@@ -3053,6 +3339,342 @@
           }
         ],
         "summary": "List Findings",
+        "tags": [
+          "findings"
+        ]
+      }
+    },
+    "/v1/findings/groups": {
+      "get": {
+        "description": "Problems (a CVE, a check or a rule), worst first, then by most entities affected.\n\nEach problem counts the findings and entities that match the filters.",
+        "operationId": "list_finding_groups_v1_findings_groups_get",
+        "parameters": [
+          {
+            "description": "Finding statuses to include. Default: open (new and in progress).",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "new",
+                      "in_progress",
+                      "suppressed",
+                      "resolved"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Finding statuses to include. Default: open (new and in progress).",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Worst severity of the problem.",
+            "in": "query",
+            "name": "severity",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/Severity"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Worst severity of the problem.",
+              "title": "Severity"
+            }
+          },
+          {
+            "description": "Only findings seen at or after this time.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only findings seen at or after this time.",
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Id"
+            }
+          },
+          {
+            "description": "Only problems affecting an entity of this kind.",
+            "in": "query",
+            "name": "entity_kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/EntityKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only problems affecting an entity of this kind.",
+              "title": "Entity Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "vulnerability",
+                    "check",
+                    "rule",
+                    "finding"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "description": "Text in the title, CVE or rule ID.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Text in the title, CVE or rule ID.",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Items per page.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Items per page.",
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "`next_cursor` from the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next_cursor` from the previous page.",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingGroupPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unprocessable Content"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not Implemented"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "LykoiSession": []
+          }
+        ],
+        "summary": "List Finding Groups",
+        "tags": [
+          "findings"
+        ]
+      }
+    },
+    "/v1/findings/groups/{key}": {
+      "get": {
+        "description": "One problem across every status, with the source's description and remediation.\n\nList its findings with `GET /v1/findings?problem_key=\u2026`.",
+        "operationId": "get_finding_group_v1_findings_groups__key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingGroupDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unprocessable Content"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not Implemented"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "LykoiSession": []
+          }
+        ],
+        "summary": "Get Finding Group",
         "tags": [
           "findings"
         ]

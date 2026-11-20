@@ -15,6 +15,7 @@ from lykoi.api.security import Scope
 
 SNAPSHOT = Path(__file__).resolve().parents[1] / "openapi.json"
 ID = str(uuid.uuid4())
+KEY = "cve:CVE-1999-0001"
 
 # (method, path, scope, extra request arguments)
 ROUTES: list[tuple[str, str, Scope, dict[str, Any]]] = [
@@ -24,6 +25,8 @@ ROUTES: list[tuple[str, str, Scope, dict[str, Any]]] = [
     ("POST", f"/v1/entities/{ID}/merges", Scope.INCIDENTS_WRITE, {"json": {"other_id": ID}}),
     ("POST", f"/v1/entity-merges/{ID}/undo", Scope.INCIDENTS_WRITE, {}),
     ("GET", "/v1/findings", Scope.FINDINGS_READ, {}),
+    ("GET", "/v1/findings/groups", Scope.FINDINGS_READ, {}),
+    ("GET", f"/v1/findings/groups/{KEY}", Scope.FINDINGS_READ, {}),
     ("GET", f"/v1/findings/{ID}", Scope.FINDINGS_READ, {}),
     ("GET", "/v1/incidents", Scope.INCIDENTS_READ, {}),
     ("GET", f"/v1/incidents/{ID}", Scope.INCIDENTS_READ, {}),
@@ -98,7 +101,7 @@ def test_every_route_is_covered_by_these_tests() -> None:
     }
     tested = {
         (method, path.replace(ID, "{" + _param(path) + "}") if ID in path else path)
-        for method, path, _, _ in ROUTES
+        for method, path in ((m, p.replace(KEY, "{key}")) for m, p, _, _ in ROUTES)
     }
 
     assert documented == tested
@@ -138,6 +141,11 @@ def test_fields_from_sources_are_marked_untrusted() -> None:
 
     for model, field in [
         ("FindingOut", "title"),
+        ("FindingOut", "problem_key"),
+        ("FindingGroupOut", "key"),
+        ("FindingGroupOut", "title"),
+        ("FindingGroupDetail", "description"),
+        ("FindingGroupDetail", "remediation"),
         ("FindingDetail", "ocsf"),
         ("IncidentOut", "title"),
         ("EntityDetail", "attributes"),

@@ -285,6 +285,93 @@ def test_findings_of_an_entity(lab: Api) -> None:
     assert [f["time"] for f in page] == sorted((f["time"] for f in page), reverse=True)
 
 
+# Findings grouped by problem
+
+
+def _all_groups(api: Api, **params: Any) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    cursor = None
+    while True:
+        page = api.get(
+            "/v1/findings/groups", limit=4, **params, **({"cursor": cursor} if cursor else {})
+        )
+        items += page["items"]
+        cursor = page["next_cursor"]
+        if cursor is None:
+            return items
+
+
+def test_findings_are_grouped_by_cve_check_and_rule(lab: Api) -> None:
+    page = lab.get("/v1/findings/groups", limit=500)
+    groups = {g["key"]: g for g in page["items"]}
+
+    cve = groups["cve:CVE-2026-85091"]
+    assert cve["kind"] == "vulnerability"
+    assert cve["title"] == "CVE-2026-85091"
+    assert (cve["findings"], cve["entities"], cve["entities_by_kind"]) == (2, 2, {"host": 2})
+    assert cve["sources"] == ["Lab Wazuh"]
+
+    noise = groups["wazuh:rule:510"]
+    assert noise["kind"] == "rule"
+    assert noise["findings"] == 3 and noise["entities"] == 2
+
+    brute = groups["wazuh:rule:40112"]
+    assert brute["severity"] == "high"
+    assert brute["entities"] == 1  # the host; the attacking IP and user are not "affected"
+
+    checks = [g for g in page["items"] if g["kind"] == "check"]
+    assert checks and all(g["key"].startswith("wazuh:check:") for g in checks)
+
+    findings = lab.get("/v1/findings", limit=500)["items"]
+    assert sum(g["findings"] for g in page["items"]) == len(findings)
+    assert page["total"] == len(page["items"])
+    assert sum(page["severity_counts"].values()) == page["total"]
+
+
+def test_groups_are_worst_first_then_most_entities_and_paginate(lab: Api) -> None:
+    every = lab.get("/v1/findings/groups", limit=500)["items"]
+    paged = _all_groups(lab)
+    order = ["unknown", "informational", "low", "medium", "high", "critical", "fatal"]
+    ranks = [(order.index(g["severity"]), g["entities"]) for g in every]
+
+    assert ranks == sorted(ranks, reverse=True)
+    assert [g["key"] for g in paged] == [g["key"] for g in every]
+    assert len({g["key"] for g in paged}) == len(paged)
+    assert lab.call("GET", "/v1/findings/groups", params={"cursor": "nope"}).status_code == 400
+
+
+def test_group_filters(lab: Api) -> None:
+    high = lab.get("/v1/findings/groups", severity="high", limit=500)
+    rules = lab.get("/v1/findings/groups", kind="rule", limit=500)["items"]
+    search = lab.get("/v1/findings/groups", q="cve-2026-850", limit=500)["items"]
+    resolved = lab.get("/v1/findings/groups", status="resolved", limit=500)
+    future = lab.get("/v1/findings/groups", since="2099-01-01T00:00:00Z")
+    users = lab.get("/v1/findings/groups", entity_kind="user", limit=500)["items"]
+
+    assert high["items"] and {g["severity"] for g in high["items"]} == {"high"}
+    assert high["total"] == len(high["items"]) == high["severity_counts"]["high"]
+    assert sum(high["severity_counts"].values()) > high["total"]  # counts ignore severity
+    assert rules and {g["kind"] for g in rules} == {"rule"}
+    assert [g["key"] for g in search] == ["cve:CVE-2026-85091"]
+    assert resolved["items"] == [] and resolved["total"] == 0
+    assert future["items"] == []
+    assert users == []  # users are targets in this lab, never affected
+
+
+def test_a_problem_shows_its_description_and_findings(lab: Api) -> None:
+    detail = lab.get("/v1/findings/groups/cve:CVE-2026-85091")
+    findings = lab.get("/v1/findings", problem_key="cve:CVE-2026-85091")["items"]
+    check = next(g for g in lab.get("/v1/findings/groups", kind="check", limit=500)["items"])
+
+    assert detail["key"] == "cve:CVE-2026-85091" and detail["findings"] == 2
+    assert detail["description"]
+    assert all(r.startswith("http") for r in detail["references"])
+    assert len(findings) == 2
+    assert {f["problem_key"] for f in findings} == {"cve:CVE-2026-85091"}
+    assert lab.get(f"/v1/findings/groups/{check['key']}")["remediation"]
+    assert lab.call("GET", "/v1/findings/groups/cve:CVE-1999-0001").status_code == 404
+
+
 # Tokens and audit
 
 
