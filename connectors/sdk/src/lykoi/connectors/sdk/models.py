@@ -80,6 +80,7 @@ IdentifierScheme = Literal[
     "ad_sid",
     "entra_object_id",
     "ip",
+    "source_object",
     # Weak
     "hostname",
     "fqdn",
@@ -101,6 +102,7 @@ STRENGTH: dict[str, Strength] = {
     "ad_sid": Strength.STRONG,
     "entra_object_id": Strength.STRONG,
     "ip": Strength.STRONG,
+    "source_object": Strength.STRONG,
     "hostname": Strength.WEAK,
     "fqdn": Strength.WEAK,
     "mac": Strength.WEAK,
@@ -143,11 +145,18 @@ class Identifier(_Frozen):
         return STRENGTH[self.scheme]
 
 
+FindingRole = Literal["affected", "actor", "target"]
+
+
 class EntityRef(_Frozen):
     """An entity as a source sees it. The core resolves it to a stored entity.
 
     Connectors never decide which stored entity a reference means: they only
     report what the source knows (ADR 0004).
+
+    Identifier scheme ``source_object`` is for things that only exist inside
+    one source and have no global ID, such as a listening port on a Wazuh
+    agent: its value is ``<connector>:<instance>:<the source's own ID>``.
     """
 
     kind: EntityKind
@@ -157,6 +166,11 @@ class EntityRef(_Frozen):
 
     attributes: dict[str, JsonValue] = Field(default_factory=dict)
     """Extra facts from the source (OS, region, image tag…). Untrusted."""
+
+    role: FindingRole = "affected"
+    """The entity's part in the findings of the same record: ``affected`` (the
+    asset the finding is about), ``actor`` (who or what acted, such as an
+    attacking IP) or ``target``."""
 
     @property
     def strong_identifiers(self) -> tuple[Identifier, ...]:

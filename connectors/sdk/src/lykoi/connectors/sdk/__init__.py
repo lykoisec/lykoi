@@ -11,6 +11,7 @@ from lykoi.connectors.sdk.connector import (
     Connector,
     FileSource,
     ManagedSource,
+    NoSettings,
     RunnerSpec,
 )
 from lykoi.connectors.sdk.models import (
@@ -18,6 +19,7 @@ from lykoi.connectors.sdk.models import (
     ConnectorInfo,
     EntityKind,
     EntityRef,
+    FindingRole,
     Identifier,
     IdentifierScheme,
     IngestMode,
@@ -35,10 +37,12 @@ __all__ = [
     "EntityKind",
     "EntityRef",
     "FileSource",
+    "FindingRole",
     "Identifier",
     "IdentifierScheme",
     "IngestMode",
     "ManagedSource",
+    "NoSettings",
     "RawRecord",
     "RelationshipKind",
     "RelationshipRef",

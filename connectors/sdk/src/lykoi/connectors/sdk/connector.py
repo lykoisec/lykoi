@@ -14,12 +14,12 @@ For example, a Prowler connector can be a ``FileSource`` and a
 """
 
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator, Iterable, Iterator
+from collections.abc import AsyncIterator, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import BinaryIO, ClassVar
+from typing import Any, BinaryIO, ClassVar, Self
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from lykoi.connectors.sdk.models import (
     ConnectorInfo,
@@ -28,6 +28,12 @@ from lykoi.connectors.sdk.models import (
     RawRecord,
     RelationshipRef,
 )
+
+
+class NoSettings(BaseModel):
+    """For connectors without configuration or secrets."""
+
+    model_config = ConfigDict(extra="forbid")
 
 
 class Connector(ABC):
@@ -44,6 +50,23 @@ class Connector(ABC):
 
     info: ClassVar[ConnectorInfo]
     """Name, version and supported source versions. Every subclass sets it."""
+
+    config_model: ClassVar[type[BaseModel]] = NoSettings
+    """Pydantic model for the source's settings (URLs, options). Not secret."""
+
+    secrets_model: ClassVar[type[BaseModel]] = NoSettings
+    """Pydantic model for credentials. Lykoi stores them encrypted."""
+
+    def __init__(self, config: BaseModel | None = None, secrets: BaseModel | None = None) -> None:
+        self.config = config if config is not None else self.config_model()
+        self.secrets = secrets if secrets is not None else self.secrets_model()
+
+    @classmethod
+    def build(cls, config: Mapping[str, Any], secrets: Mapping[str, Any] | None = None) -> Self:
+        """Validate raw settings with the connector's models and create it."""
+        return cls(
+            cls.config_model.model_validate(config), cls.secrets_model.model_validate(secrets or {})
+        )
 
     @abstractmethod
     def normalize(self, record: RawRecord) -> Iterable[BaseModel]:
@@ -72,6 +95,14 @@ class Connector(ABC):
 
 class ApiSource(Connector):
     """Connect mode: Lykoi reads the tool's API."""
+
+    async def check(self) -> str:
+        """Check that the source is reachable with these settings.
+
+        Return a short human-readable detail (for example the source version).
+        Raise an exception with a clear message if it is not reachable.
+        """
+        raise NotImplementedError(f"{self.info.name} has no connection check")
 
     @abstractmethod
     def collect(self, *, since: datetime | None = None) -> AsyncIterator[RawRecord]:
