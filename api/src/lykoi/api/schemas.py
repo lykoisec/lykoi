@@ -12,7 +12,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr
 
 from lykoi.connectors.sdk import EntityKind, IngestMode, RelationshipKind, Strength
 
@@ -259,6 +259,28 @@ class ImportOut(Model):
 
 
 # Tokens and audit
+
+
+class Me(Model):
+    """The caller's own token."""
+
+    token_id: uuid.UUID
+    name: str
+    kind: Literal["user", "runner"]
+    scopes: list[str]
+    source_id: uuid.UUID | None = None
+    expires_at: AwareDatetime | None = Field(default=None, description="When the token expires.")
+    session_ends_at: AwareDatetime | None = Field(
+        default=None,
+        description="With a portal session: when it ends if it is not used again.",
+    )
+
+
+class SessionCreate(Model):
+    token: SecretStr = Field(
+        description="A user token (`lykoi_…`). Exchanged for a session cookie and not kept.",
+        json_schema_extra={"writeOnly": True},
+    )
 
 
 class TokenOut(Model):

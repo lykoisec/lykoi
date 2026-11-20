@@ -400,6 +400,23 @@ class ApiToken(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class ApiSession(Base):
+    """A portal session opened with a user token (ADR 0008). Only the cookie's hash is stored."""
+
+    __tablename__ = "api_sessions"
+    __table_args__ = (CheckConstraint("octet_length(secret_hash) = 32", name="hash_length"),)
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    token_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("api_tokens.id", ondelete="CASCADE"), index=True
+    )
+    secret_hash: Mapped[bytes] = mapped_column(LargeBinary, unique=True)
+    created_at: Mapped[datetime] = _now()
+    last_used_at: Mapped[datetime] = _now()
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class AuditEntry(Base):
     """One API call. Never stores request or response bodies (ADR 0005)."""
 

@@ -64,6 +64,8 @@ ROUTES: list[tuple[str, str, Scope, dict[str, Any]]] = [
 ]
 
 
+NO_SCOPE = {"/v1/me", "/v1/sessions", "/v1/sessions/current"}
+
 NOT_BUILT = {
     ("POST", f"/v1/entities/{ID}/merges"),
     ("POST", f"/v1/entity-merges/{ID}/undo"),
@@ -90,7 +92,8 @@ def test_every_route_is_covered_by_these_tests() -> None:
     documented = {
         (method.upper(), path)
         for path, operations in schema()["paths"].items()
-        if path.startswith("/v1/") and path != "/v1/me"
+        # Identity and sign-in routes need a token but no scope: see test_api_sessions.py.
+        if path.startswith("/v1/") and path not in NO_SCOPE
         for method in operations
     }
     tested = {
@@ -120,7 +123,13 @@ def test_every_v1_operation_requires_a_token() -> None:
         if not path.startswith("/v1/"):
             continue
         for method, operation in operations.items():
-            assert operation.get("security") == [{"HTTPBearer": []}], f"{method} {path}"
+            if (method, path) == ("post", "/v1/sessions"):
+                # Signing in is the one public route: the token travels in the body.
+                assert operation["security"] == [], f"{method} {path}"
+                continue
+            assert operation.get("security") == [{"HTTPBearer": []}, {"LykoiSession": []}], (
+                f"{method} {path}"
+            )
             assert "401" in operation["responses"], f"{method} {path}"
 
 

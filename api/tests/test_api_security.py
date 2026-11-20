@@ -51,8 +51,11 @@ def test_me_describes_the_token(client: TestClient, make_token: MakeToken) -> No
     assert response.status_code == 200
     body = response.json()
     assert body["kind"] == "user"
+    assert body["name"] == "test"
     assert body["scopes"] == ["audit:read", "entities:read"]
     assert body["source_id"] is None
+    assert body["expires_at"] is None
+    assert body["session_ends_at"] is None
 
 
 def test_runner_tokens_carry_their_source(client: TestClient, make_token: MakeToken) -> None:

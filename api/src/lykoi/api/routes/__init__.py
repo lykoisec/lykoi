@@ -17,10 +17,22 @@ from lykoi.api.routes import (
     me,
     posture,
     runner,
+    sessions,
     sources,
     tokens,
 )
 
 router = APIRouter(responses=ERROR_RESPONSES)
-for module in (entities, findings, incidents, posture, sources, runner, tokens, audit_log, me):
+for module in (
+    entities,
+    findings,
+    incidents,
+    posture,
+    sources,
+    runner,
+    tokens,
+    audit_log,
+    me,
+    sessions,
+):
     router.include_router(module.router)

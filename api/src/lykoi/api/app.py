@@ -51,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.sessionmaker = sessionmaker_for(engine) if engine else None
+    app.state.settings = settings
 
     problems.install(app)
     audit.install(app)

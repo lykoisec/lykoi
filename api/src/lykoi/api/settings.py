@@ -3,7 +3,7 @@
 
 from functools import lru_cache
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from lykoi.core.db import normalise_url
@@ -14,6 +14,15 @@ class Settings(BaseSettings):
 
     database_url: str
     """PostgreSQL URL. ``postgresql://`` is accepted and uses the psycopg driver."""
+
+    session_idle_minutes: int = Field(default=120, ge=5)
+    """A portal session ends after this long without use (ADR 0008)."""
+
+    session_max_hours: int = Field(default=12, ge=1)
+    """A portal session ends this long after sign-in, used or not."""
+
+    session_cookie_secure: bool = True
+    """Mark the session cookie ``Secure``. Only turn off for a lab reached over plain HTTP."""
 
     @field_validator("database_url")
     @classmethod
