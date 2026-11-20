@@ -17,7 +17,7 @@ from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, BinaryIO, ClassVar, Self
+from typing import Any, BinaryIO, ClassVar, Literal, Self
 
 from pydantic import BaseModel, ConfigDict
 
@@ -93,14 +93,49 @@ class Connector(ABC):
         return frozenset(found)
 
 
+CheckCode = Literal[
+    "unreachable", "tls", "auth", "permission", "version_unsupported", "invalid_response", "error"
+]
+"""Why a connection check failed.
+
+- ``unreachable``: no answer (DNS, refused, timeout).
+- ``tls``: the certificate could not be verified.
+- ``auth``: the credentials were refused.
+- ``permission``: signed in, but not allowed to read what Lykoi needs.
+- ``version_unsupported``: the source runs a version outside ``supported_source_versions``.
+- ``invalid_response``: it answered, but not like the expected tool.
+- ``error``: anything else.
+"""
+
+
+@dataclass(frozen=True)
+class CheckResult:
+    """A successful connection check."""
+
+    detail: str
+    """Short and human-readable, for example ``"Wazuh server API 4.14.9, indexer 2.19.4."``."""
+
+    source_version: str | None = None
+    """The tool's version, compared with ``ConnectorInfo.supported_source_versions``."""
+
+
+class CheckFailed(Exception):
+    """A connection check failed, with a code the portal can act on."""
+
+    def __init__(self, code: CheckCode, message: str) -> None:
+        super().__init__(message)
+        self.code: CheckCode = code
+
+
 class ApiSource(Connector):
     """Connect mode: Lykoi reads the tool's API."""
 
-    async def check(self) -> str:
-        """Check that the source is reachable with these settings.
+    async def check(self) -> CheckResult:
+        """Check that the source is reachable and readable with these settings.
 
-        Return a short human-readable detail (for example the source version).
-        Raise an exception with a clear message if it is not reachable.
+        Return the source version and a short detail. Raise :class:`CheckFailed`
+        with the matching code and a message that says what to fix. Messages are
+        shown to people: never put credentials in them.
         """
         raise NotImplementedError(f"{self.info.name} has no connection check")
 

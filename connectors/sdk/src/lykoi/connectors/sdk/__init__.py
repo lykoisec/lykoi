@@ -8,6 +8,9 @@ See ``connector.py`` for the contract and ADR 0003 and 0004 for the reasons.
 
 from lykoi.connectors.sdk.connector import (
     ApiSource,
+    CheckCode,
+    CheckFailed,
+    CheckResult,
     Connector,
     FileSource,
     ManagedSource,
@@ -32,6 +35,9 @@ from lykoi.connectors.sdk.models import (
 __all__ = [
     "STRENGTH",
     "ApiSource",
+    "CheckCode",
+    "CheckFailed",
+    "CheckResult",
     "Connector",
     "ConnectorInfo",
     "EntityKind",

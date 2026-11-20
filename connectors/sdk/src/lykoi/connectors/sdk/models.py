@@ -222,3 +222,9 @@ class ConnectorInfo(_Frozen):
     supported_source_versions: str
     """Versions of the source tool the connector supports, as a PEP 440 specifier
     (for example ``">=4.8,<5"``)."""
+
+    display_name: str = ""
+    """Name to show people, for example ``"Wazuh"``. Defaults to ``name``."""
+
+    description: str = ""
+    """One line on what the connector brings into Lykoi."""
