@@ -173,6 +173,13 @@ def test_the_ssh_brute_force_success_alert() -> None:
         body["finding_info"]["title"] == "Multiple authentication failures followed by a success."
     )
     assert {"name": "data.srcip", "type_id": 2, "value": "203.0.113.45"} in body["observables"]
+    # The rule is the OCSF analytic, so the core groups every alert of it into one problem.
+    assert body["finding_info"]["analytic"] == {
+        "uid": "40112",
+        "name": "Multiple authentication failures followed by a success.",
+        "type": "Rule",
+        "type_id": 1,
+    }
     assert [(r.kind, r.role) for r in refs] == [
         (EntityKind.HOST, "affected"),
         (EntityKind.IP, "actor"),

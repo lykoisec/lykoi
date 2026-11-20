@@ -29,6 +29,7 @@ from py_ocsf_models.events.findings.detection_finding_type_id import DetectionFi
 from py_ocsf_models.events.findings.severity_id import SeverityID
 from py_ocsf_models.events.findings.status_id import StatusID
 from py_ocsf_models.objects.affected_software_package import AffectedSoftwarePackage
+from py_ocsf_models.objects.analytic import Analytic
 from py_ocsf_models.objects.check import Check
 from py_ocsf_models.objects.compliance import Compliance
 from py_ocsf_models.objects.compliance_status import StatusID as ComplianceStatusID
@@ -54,6 +55,10 @@ from lykoi.connectors.sdk import (
 )
 
 Ref = EntityRef | RelationshipRef
+
+
+# OCSF analytic type_id 1: Rule.
+ANALYTIC_RULE = 1
 
 
 def _data(record: RawRecord) -> dict[str, Any]:
@@ -360,6 +365,14 @@ def _alert_finding(instance: str, record: RawRecord) -> DetectionFinding:
             uid=f"alert:{data.get('id')}",
             title=_str(rule.get("description")) or f"Wazuh rule {rule.get('id')}",
             types=[_str(g) for g in rule.get("groups") or []] or None,
+            analytic=Analytic(
+                uid=_str(rule.get("id")),
+                name=_str(rule.get("description")) or f"Wazuh rule {rule.get('id')}",
+                type="Rule",
+                type_id=ANALYTIC_RULE,
+            )
+            if rule.get("id") is not None
+            else None,
         ),
         message=_str(rule.get("description")) or None,
         raw_data=_str(data.get("full_log")) or None,
