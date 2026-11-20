@@ -43,6 +43,13 @@ One independent Python package per source, all implementing the common interface
 
 Connectors are read-only. Response actions live behind a separate, explicitly permissioned interface (see "Response actions").
 
+### Ingest and the worker (`core/`)
+
+- Connectors are discovered through the `lykoi.connectors` Python entry point, so the core never imports one.
+- The **worker** (`python -m lykoi.core.worker`) queues a collection for each enabled Connect source when it is due, claims jobs from the PostgreSQL queue with `SKIP LOCKED`, and records each run's outcome and summary on the source. A collection reads from the start of the last successful one, minus a five-minute overlap.
+- **Ingest** resolves each record's entities (ADR 0004), stores relationships, and stores findings deduplicated per source by their OCSF `finding_info.uid`, linked to the entities with their role. A record that fails to map is skipped and counted; it never stops a sync.
+- Source credentials are encrypted at rest with `LYKOI_SECRET_KEY` and never returned by the API.
+
 ### Runners (`runners/`)
 
 One container per scanner, built on the tool's upstream image with a pinned version. A runner is an API client with its own scoped token: it polls the PostgreSQL task queue for jobs, runs the tool with typed parameters, and pushes the results through the Import endpoint. Lykoi never starts containers itself and never gets the Docker socket. Runners are deployed with Docker Compose now, and as Kubernetes CronJobs with the Helm chart later. Cloud credentials are ambient where possible (instance profile, workload identity); otherwise read-only, encrypted, and handed only to the runner that needs them.

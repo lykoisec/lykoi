@@ -107,7 +107,7 @@ Each component is its own package in a uv workspace. Imports live under the `lyk
 
 ## Connectors
 
-Connectors implement the interface in `lykoi.connectors.sdk`: `collect`, `normalize` and `entities`.
+Connectors implement the interfaces in `lykoi.connectors.sdk`: `normalize` and `entities`, plus one class per ingest mode (`ApiSource`, `FileSource`, `ManagedSource`). They declare their settings and secrets as pydantic models, and register themselves as a `lykoi.connectors` entry point in their `pyproject.toml`. `connectors/wazuh/` is the reference.
 
 - Keep a connector under about 300 lines.
 - Test against recorded data (fixtures in the connector's `tests/`), never against live services in CI. Remove anything sensitive from fixtures.
