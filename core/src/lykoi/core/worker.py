@@ -71,6 +71,7 @@ async def run_once(factory: async_sessionmaker[AsyncSession], worker_id: str) ->
 
 async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per request is too much
     url = os.environ.get("LYKOI_DATABASE_URL")
     if not url:
         raise SystemExit("Set LYKOI_DATABASE_URL to the PostgreSQL URL.")

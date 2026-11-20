@@ -182,6 +182,17 @@ def test_the_ssh_brute_force_success_alert() -> None:
     assert refs[1].identifiers[0].value == "203.0.113.45"
 
 
+def test_alert_query_filters_level_time_and_ignored_rules() -> None:
+    since = datetime(2026, 11, 20, tzinfo=UTC)
+    plain = connector().alert_query(since)
+    quiet = WazuhConnector.build({**CONFIG, "ignore_rule_ids": ["510"]}, SECRETS).alert_query(since)
+
+    assert {"range": {"rule.level": {"gte": 7}}} in plain["bool"]["filter"]
+    assert {"range": {"timestamp": {"gte": "2026-11-20T00:00:00+00:00"}}} in plain["bool"]["filter"]
+    assert "must_not" not in plain["bool"]
+    assert quiet["bool"]["must_not"] == [{"terms": {"rule.id": ["510"]}}]
+
+
 def test_alert_levels_map_to_ocsf_severity() -> None:
     assert [alert_severity(level).value for level in (0, 3, 7, 10, 13, 16)] == [1, 2, 3, 4, 5, 5]
 

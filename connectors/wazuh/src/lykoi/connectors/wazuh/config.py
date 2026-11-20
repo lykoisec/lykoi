@@ -43,6 +43,11 @@ class WazuhConfig(BaseModel):
     min_alert_level: int = Field(
         default=7, ge=0, le=16, description="Ignore alerts below this rule level."
     )
+    ignore_rule_ids: list[str] = Field(
+        default_factory=list,
+        max_length=500,
+        description="Alert rules to skip, for noise that is known and accepted (for example 510).",
+    )
     initial_lookback_hours: int = Field(
         default=24, ge=1, le=720, description="How far back the first collection reads alerts."
     )

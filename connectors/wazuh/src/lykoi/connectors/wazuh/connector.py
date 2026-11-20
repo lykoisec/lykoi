@@ -84,19 +84,25 @@ class WazuhConnector(ApiSource):
                 source = hit["_source"]
                 detected = (source.get("vulnerability") or {}).get("detected_at")
                 yield self._record("vulnerability", source, _parse_time(detected, now))
-            alert_query = {
-                "bool": {
-                    "filter": [
-                        {"range": {"timestamp": {"gte": alerts_since.isoformat()}}},
-                        {"range": {"rule.level": {"gte": self.settings.min_alert_level}}},
-                    ]
-                }
-            }
             async for hit in client.indexer_search(
-                ALERTS_INDEX, alert_query, [{"timestamp": "asc"}, {"id": "asc"}]
+                ALERTS_INDEX, self.alert_query(alerts_since), [{"timestamp": "asc"}, {"id": "asc"}]
             ):
                 source = hit["_source"]
                 yield self._record("alert", source, _parse_time(source.get("timestamp"), now))
+
+    def alert_query(self, since: datetime) -> dict[str, Any]:
+        """Alerts since ``since`` at or above the minimum level, without ignored rules."""
+        query: dict[str, Any] = {
+            "bool": {
+                "filter": [
+                    {"range": {"timestamp": {"gte": since.isoformat()}}},
+                    {"range": {"rule.level": {"gte": self.settings.min_alert_level}}},
+                ]
+            }
+        }
+        if self.settings.ignore_rule_ids:
+            query["bool"]["must_not"] = [{"terms": {"rule.id": self.settings.ignore_rule_ids}}]
+        return query
 
     async def _agent_details(
         self, client: WazuhClient, agent: dict[str, Any], now: datetime
