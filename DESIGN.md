@@ -17,7 +17,7 @@ Main theme **Night** (portal, brand). **Day** for the website and documentation.
 | line | #2A303B | #E2DDD3 | Borders and dividers |
 | ink | #E8EAED | #1C1B19 | Main text |
 | ink-muted | #9AA3AF | #5E5A52 | Secondary text |
-| amber | #F5A524 | #F5A524 | Accent: logo eyes, primary action, focus |
+| amber | #F5A524 | #F5A524 | Accent: logo eyes, portal top bar, primary action, focus |
 | amber-ink | #F5A524 | #9A5B00 | Amber as text or link |
 | on-amber | #1A1204 | #1A1204 | Text on amber fill |
 | teal | #5EC8C0 | #1A7068 | Secondary: information, active connectors |
@@ -26,6 +26,7 @@ Main theme **Night** (portal, brand). **Day** for the website and documentation.
 | sev-medium | #F5D547 | #F5D547 | Medium severity |
 | sev-low | #5AA9FF | #5AA9FF | Low severity |
 | on-signal | #14110A | #14110A | Text on severity pills |
+| danger | #FF5C5C | #B42318 | Errors and destructive actions: text, icon and border only, never a fill |
 
 - **Type:** Space Grotesk (400, 500, 600) for all text; JetBrains Mono (400, 600) only for technical values. Both from Google Fonts.
 - **Scale:** display-xl 64/60, display 40/44, h1 28/34, h2 22/28, h3 18/24 (600, tracking −0.02 em); body 16/26 (web), body-sm 14/22 (dense portal), caption 12/16 (500); code 14/22.
@@ -65,7 +66,7 @@ Technical, direct, approachable; occasional humour. In running text, "Lykoi"; in
 
 Our palette (near-black background with one bright accent) is a default pattern of AI-generated interfaces. We earn it with discipline:
 
-1. Amber on **one** element per screen (the primary action or focus), plus the logo eyes. Never as section fill, gradient, glow or neon.
+1. Amber only where it means "Lykoi" or "act here": the logo eyes, the portal's top bar, the primary action and focus. The portal's top bar is the **only** amber fill besides buttons; there is still **one** amber primary action per screen. Never as any other section fill, gradient, glow or neon, and never place severity pills on or against the top bar (amber and `sev-high` are close).
 2. No decorative gradients (and never purple-blue), glassmorphism, coloured shadows or glows.
 3. No UPPERCASE tracked labels, no eyebrows above every heading. Labels in sentence case, one step smaller than body.
 4. No middle-dot chains (`A · B · C`), arrows glued to links (`See more →`) or decorative status dots. Use lists, columns or real dividers.
@@ -95,6 +96,7 @@ Our palette (near-black background with one bright accent) is a default pattern 
 This is what makes Lykoi different from a generic landing page. Every data screen follows these rules:
 
 - **Severity always as word plus colour** (pill "Critical"), never colour alone. Severity colours are never decorative.
+- **Errors and destructive actions use `danger`**, never a severity token. It has the same value as `sev-critical` and is told apart by shape: severity is a filled pill with its word; `danger` is only text, an icon or a border (form errors, sources in error, error toasts, outlined destructive buttons such as "Delete source"). Never fill a surface or a button with `danger`.
 - **Never truncate** numbers, amounts, IPs or anything the user compares.
 - Hashes, long hostnames, paths and ARNs: truncate **in the middle** (`srv-web-prod…-eu-west-1`), with the full value in a tooltip and the detail view, plus a copy button.
 - Dates: relative in lists ("3 min ago"), absolute with time zone in tooltip and detail (ISO 8601, UTC).
@@ -127,7 +129,7 @@ Lucide, stroke style. 1.5 px stroke next to regular text, 2 px next to semibold.
 ## Accessibility
 
 - Text contrast of at least 4.5:1 in both themes (the tokens above comply; do not invent new greys).
-- `:focus-visible` on every interactive element: 2 px focus ring with 2 px offset, instant.
+- `:focus-visible` on every interactive element: 2 px focus ring with 2 px offset, instant. On the amber top bar the ring is `on-amber`, because an amber ring is invisible there.
 - Hit areas of at least 40×40 px in the portal and 44×44 px on touch, without overlap.
 - Fully keyboard usable. Real buttons and links, never a `div` with `onClick`.
 
