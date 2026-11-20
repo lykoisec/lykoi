@@ -52,7 +52,7 @@ Connectors are read-only. Response actions live behind a separate, explicitly pe
 
 ### Runners (`runners/`)
 
-One container per scanner, built on the tool's upstream image with a pinned version. A runner is an API client with its own scoped token: it polls the PostgreSQL task queue for jobs, runs the tool with typed parameters, and pushes the results through the Import endpoint. Lykoi never starts containers itself and never gets the Docker socket. Runners are deployed with Docker Compose now, and as Kubernetes CronJobs with the Helm chart later. Cloud credentials are ambient where possible (instance profile, workload identity); otherwise read-only, encrypted, and handed only to the runner that needs them.
+One container per scanner, built on the tool's upstream image with a pinned version. A runner is an API client with its own scoped token, created at install and bound to its connector ([ADR 0006](adr/0006-runner-tokens-per-connector.md)): it polls the PostgreSQL task queue for jobs, runs the tool with typed parameters, and pushes the results through the Import endpoint. Lykoi never starts containers itself and never gets the Docker socket. Runners are deployed with Docker Compose now, and as Kubernetes CronJobs with the Helm chart later. Cloud credentials are ambient where possible (instance profile, workload identity); otherwise read-only, encrypted, and handed only to the runner that needs them.
 
 ### Data model
 
@@ -75,7 +75,7 @@ Defined in [ADR 0004](adr/0004-entity-model-and-resolution.md). The schema lives
 
 FastAPI under `/v1`, following [ADR 0005](adr/0005-api-conventions.md):
 
-- Bearer tokens (`lykoi_…`) stored only as hashes, with scopes per route. Runner tokens are bound to one source.
+- Bearer tokens (`lykoi_…`) stored only as hashes, with scopes per route. Runner tokens are bound to one connector and created at install ([ADR 0006](adr/0006-runner-tokens-per-connector.md)).
 - Every call is audited (token, route, resource, status), never bodies. If the audit entry cannot be written, the request is refused.
 - Errors are RFC 9457 problem documents. Lists use cursor pagination.
 - Fields that carry text from sources are marked `x-lykoi-untrusted` in the schema.

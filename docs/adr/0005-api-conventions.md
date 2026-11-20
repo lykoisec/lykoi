@@ -4,7 +4,7 @@ Date: 2026-11-19
 
 ## Status
 
-Accepted
+Accepted. The `runner` scope is partially superseded by [ADR 0006](0006-runner-tokens-per-connector.md): runner tokens are bound to a connector, not a source.
 
 ## Context
 
@@ -30,7 +30,7 @@ The portal, the CLI, the MCP server and the runners are all clients of one REST 
   | `sources:read`, `sources:write` | Viewing and configuring sources, starting runs, uploading imports |
   | `tokens:admin` | Creating and revoking tokens |
   | `audit:read` | Reading the audit log |
-  | `runner` | Only for runner tokens, which are bound to one source: fetch that source's jobs and push its results |
+  | `runner` | Only for runner tokens, which are bound to one connector ([ADR 0006](0006-runner-tokens-per-connector.md)): fetch jobs for that connector's sources and push their results |
 
 - Response actions (v0.3) will add their own scopes. Reading never implies acting.
 - A missing or invalid token gets `401`. A valid token without the scope gets `403`.

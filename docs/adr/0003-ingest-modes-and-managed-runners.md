@@ -4,7 +4,7 @@ Date: 2026-11-19
 
 ## Status
 
-Accepted
+Accepted. Runner tokens are partially superseded by [ADR 0006](0006-runner-tokens-per-connector.md): they are bound to a connector, not a source, and created at install.
 
 ## Context
 
