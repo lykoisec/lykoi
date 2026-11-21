@@ -27,6 +27,10 @@ Main theme **Night** (portal, brand). **Day** for the website and documentation.
 | sev-low | #5AA9FF | #5AA9FF | Low severity |
 | on-signal | #14110A | #14110A | Text on severity pills |
 | danger | #FF5C5C | #B42318 | Errors and destructive actions: text, icon and border only, never a fill |
+| focus | = amber | = amber | Focus ring (on the amber top bar: on-amber) |
+| shadow-float | 0 8px 24px rgb(0 0 0 / 0.45) | 0 8px 24px rgb(28 27 25 / 0.12) | Floating layers only, always with a 1 px `line` border |
+| backdrop | rgb(14 17 22 / 0.72) | rgb(28 27 25 / 0.40) | Behind modal dialogs |
+| on-amber-line | rgb(26 18 4 / 0.24) | rgb(26 18 4 / 0.24) | Borders and dividers on the amber top bar |
 
 - **Type:** Space Grotesk (400, 500, 600) for all text; JetBrains Mono (400, 600) only for technical values. Both from Google Fonts.
 - **Scale:** display-xl 64/60, display 40/44, h1 28/34, h2 22/28, h3 18/24 (600, tracking −0.02 em); body 16/26 (web), body-sm 14/22 (dense portal), caption 12/16 (500); code 14/22.
