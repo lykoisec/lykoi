@@ -33,7 +33,27 @@ export const routes: RouteObject[] = [
           { ...planned("/", "Overview") },
           planned("/setup", "Setup"),
           planned("/incidents/*", "Incidents"),
-          planned("/findings/*", "Findings"),
+          {
+            path: "/findings",
+            lazy: async () => ({
+              Component: (await import("../pages/findings/Findings")).Findings,
+            }),
+            handle: { crumb: "Findings" },
+          },
+          {
+            path: "/findings/groups/*",
+            lazy: async () => ({
+              Component: (await import("../pages/findings/ProblemPage")).ProblemPage,
+            }),
+            handle: { crumb: "Findings" },
+          },
+          {
+            path: "/findings/:findingId",
+            lazy: async () => ({
+              Component: (await import("../pages/findings/FindingPage")).FindingPage,
+            }),
+            handle: { crumb: "Findings" },
+          },
           planned("/entities/*", "Inventory"),
           planned("/sources/*", "Sources"),
           planned("/settings/tokens/*", "Tokens"),

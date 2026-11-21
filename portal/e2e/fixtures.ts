@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+/** Demo-shaped API responses for the screen tests. Invented data, like the demo itself. */
+
+export const NOW = new Date("2026-11-21T12:00:00Z");
+export const HOSTILE = "<img src=x onerror=alert(1)>";
+const SOURCE = "00000000-0000-4000-8000-0000000000a1";
+const HOST = "00000000-0000-4000-8000-0000000000b1";
+const IP = "00000000-0000-4000-8000-0000000000b2";
+const LONG = "00000000-0000-4000-8000-0000000000b3";
+
+export const SOURCES = [{ id: SOURCE, name: "Wazuh (demo)", connector: "wazuh", status: "ok" }];
+
+export const GROUPS = [
+  {
+    key: "cve:CVE-2023-38408",
+    kind: "vulnerability",
+    title: "CVE-2023-38408",
+    severity: "critical",
+    findings: 1,
+    entities: 1,
+    entities_by_kind: { host: 1 },
+    first_seen: "2026-11-17T09:00:00Z",
+    last_seen: "2026-11-17T09:00:00Z",
+    sources: ["Wazuh (demo)"],
+  },
+  {
+    key: "wazuh:rule:40112",
+    kind: "rule",
+    title: "Multiple authentication failures followed by a success.",
+    severity: "high",
+    findings: 1,
+    entities: 1,
+    entities_by_kind: { host: 1 },
+    first_seen: "2026-11-21T09:46:52Z",
+    last_seen: "2026-11-21T09:46:52Z",
+    sources: ["Wazuh (demo)"],
+  },
+  {
+    key: "wazuh:rule:100200",
+    kind: "rule",
+    title: `Web request with a suspicious user agent: ${HOSTILE}`,
+    severity: "high",
+    findings: 1,
+    entities: 1,
+    entities_by_kind: { host: 1 },
+    first_seen: "2026-11-21T09:26:00Z",
+    last_seen: "2026-11-21T09:26:00Z",
+    sources: ["Wazuh (demo)"],
+  },
+  {
+    key: "wazuh:check:cis_ubuntu24-04:28500",
+    kind: "check",
+    title: "Ensure SSH root login is disabled.",
+    severity: "medium",
+    findings: 31,
+    entities: 31,
+    entities_by_kind: { host: 31 },
+    first_seen: "2026-11-21T06:00:00Z",
+    last_seen: "2026-11-21T06:00:00Z",
+    sources: ["Wazuh (demo)"],
+  },
+  {
+    key: "wazuh:rule:510",
+    kind: "rule",
+    title: "Host-based anomaly detection event (rootcheck).",
+    severity: "medium",
+    findings: 5978,
+    entities: 46,
+    entities_by_kind: { host: 46 },
+    first_seen: "2026-11-14T13:00:00Z",
+    last_seen: "2026-11-21T11:31:00Z",
+    sources: ["Wazuh (demo)"],
+  },
+];
+
+export const SEVERITY_COUNTS = {
+  unknown: 0,
+  informational: 0,
+  low: 1,
+  medium: 21,
+  high: 12,
+  critical: 1,
+  fatal: 0,
+};
+
+export function groupDetail(key: string) {
+  const group = GROUPS.find((g) => g.key === key);
+  return group
+    ? {
+        ...group,
+        description:
+          key === "wazuh:rule:100200"
+            ? null
+            : "What the source says this problem is, in its own words.",
+        remediation: key.includes("check") ? "Set PermitRootLogin no in sshd_config." : null,
+        references: key.startsWith("cve:")
+          ? [`https://nvd.nist.gov/vuln/detail/${key.slice(4)}`]
+          : [],
+      }
+    : null;
+}
+
+const ENTITIES = {
+  host: { id: HOST, kind: "host", display_name: "web-prod-03", role: "affected" },
+  ip: { id: IP, kind: "ip", display_name: "203.0.113.45", role: "actor" },
+  long: {
+    id: LONG,
+    kind: "host",
+    display_name: "srv-batch-reporting-nightly-reconciliation-worker-007-eu-west-1",
+    role: "affected",
+  },
+};
+
+export const FINDING_ID = "00000000-0000-4000-8000-0000000000c1";
+
+export function findingsFor(key: string) {
+  const group = GROUPS.find((g) => g.key === key);
+  if (!group) return [];
+  return [
+    {
+      id: FINDING_ID,
+      time: group.last_seen,
+      last_seen: group.last_seen,
+      source_id: SOURCE,
+      source_name: "Wazuh (demo)",
+      class_uid: 2004,
+      category_uid: 2,
+      severity: group.severity,
+      title: group.title,
+      problem_key: key,
+      status: "new",
+      entity_ids: [HOST, IP],
+      entities: key === "wazuh:rule:100200" ? [ENTITIES.ip, ENTITIES.host] : [ENTITIES.long],
+    },
+  ];
+}
+
+export function findingDetail(id: string) {
+  if (id !== FINDING_ID) return null;
+  const [finding] = findingsFor("wazuh:rule:100200");
+  return {
+    ...finding,
+    ocsf: {
+      class_uid: 2004,
+      severity_id: 4,
+      time: 1795269204931,
+      finding_info: { uid: "alert:1795100005.39595", title: finding?.title },
+      raw_data: `203.0.113.45 - - "GET /login HTTP/1.1" 200 512 "-" "${HOSTILE}"`,
+      metadata: { product: { name: "Wazuh" }, version: "1.5.0" },
+    },
+  };
+}

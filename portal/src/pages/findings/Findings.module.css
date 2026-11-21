@@ -1,0 +1,144 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.page {
+  padding: var(--space-8);
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.lead {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+.filters {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.divider {
+  width: 1px;
+  height: 24px;
+  margin: 0 var(--space-2);
+  background: var(--line);
+}
+
+.search {
+  align-self: stretch;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.search input {
+  width: min(300px, 100%);
+  height: 36px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+}
+
+.search input::placeholder {
+  color: var(--ink-muted);
+}
+
+.table {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr) 170px 110px 150px;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+}
+
+.head {
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+  color: var(--ink-muted);
+  font: var(--text-caption);
+}
+
+.link {
+  min-height: 64px;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.link:focus-visible {
+  outline-offset: -2px;
+}
+
+.selected {
+  background: var(--surface);
+  box-shadow: inset 2px 0 0 var(--ink);
+}
+
+.problem,
+.seen {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.title {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub {
+  overflow: hidden;
+  color: var(--ink-muted);
+  font: var(--text-caption);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub code {
+  font-size: 12px;
+}
+
+.number {
+  text-align: right;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .link:hover {
+    background: var(--surface);
+  }
+}

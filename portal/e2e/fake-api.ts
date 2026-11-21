@@ -2,6 +2,15 @@
 /** A small fake of the /v1 API for shell tests, with a session that signs in and out. */
 import type { Page, Route } from "@playwright/test";
 
+import {
+  findingDetail,
+  findingsFor,
+  GROUPS,
+  groupDetail,
+  SEVERITY_COUNTS,
+  SOURCES,
+} from "./fixtures";
+
 export const TOKEN = "lykoi_test-token-for-the-fake-api";
 export const RUNNER = "lykoi_runner-token-for-the-fake-api";
 
@@ -84,13 +93,40 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
     if (path === "/v1/sources") {
       const failing = options.failingSources ?? 0;
       return json(route, 200, {
-        items: Array.from({ length: failing }, (_, n) => ({
-          id: `s${n}`,
-          name: `Source ${n}`,
-          status: "error",
-        })),
+        items: [
+          ...SOURCES,
+          ...Array.from({ length: failing }, (_, n) => ({
+            id: `s${n}`,
+            name: `Source ${n}`,
+            status: "error",
+          })),
+        ],
         next_cursor: null,
       });
+    }
+    const search = new URL(request.url()).searchParams;
+    const notFound = { type: "about:blank", status: 404, title: "Not Found" };
+    if (path === "/v1/findings/groups") {
+      const severities = search.getAll("severity");
+      const items = GROUPS.filter((g) => !severities.length || severities.includes(g.severity));
+      return json(route, 200, {
+        items,
+        next_cursor: null,
+        total: items.length,
+        severity_counts: SEVERITY_COUNTS,
+      });
+    }
+    if (path.startsWith("/v1/findings/groups/")) {
+      const detail = groupDetail(decodeURIComponent(path.slice("/v1/findings/groups/".length)));
+      return detail ? json(route, 200, detail) : json(route, 404, notFound);
+    }
+    if (path === "/v1/findings") {
+      const items = findingsFor(search.get("problem_key") ?? "");
+      return json(route, 200, { items, next_cursor: null, total: items.length });
+    }
+    if (path.startsWith("/v1/findings/")) {
+      const detail = findingDetail(path.slice("/v1/findings/".length));
+      return detail ? json(route, 200, detail) : json(route, 404, notFound);
     }
     return json(route, 404, { type: "about:blank", status: 404, title: "Not Found" });
   });
