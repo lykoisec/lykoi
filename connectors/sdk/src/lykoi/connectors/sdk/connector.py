@@ -130,6 +130,11 @@ class CheckFailed(Exception):
 class ApiSource(Connector):
     """Connect mode: Lykoi reads the tool's API."""
 
+    full_state: ClassVar[bool] = False
+    """True if every collection reads the whole state of the source (all vulnerabilities,
+    all failing checks), so state findings it no longer reports can be resolved
+    (ADR 0010). Leave False if collections can be partial."""
+
     async def check(self) -> CheckResult:
         """Check that the source is reachable and readable with these settings.
 

@@ -88,6 +88,9 @@ class WazuhConnector(ApiSource):
     def settings(self) -> WazuhConfig:
         return cast(WazuhConfig, self.config)
 
+    # Every collection reads all agents' failing SCA checks and all vulnerabilities.
+    full_state: ClassVar[bool] = True
+
     transport: httpx.AsyncBaseTransport | None = None
     """Tests replace the network with a fake transport."""
 
