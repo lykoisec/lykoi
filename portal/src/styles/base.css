@@ -58,11 +58,16 @@ a {
   font-variant-numeric: tabular-nums;
 }
 
+/* Read by screen readers, never painted. */
 .visually-hidden {
-  position: absolute;
+  position: absolute !important;
   width: 1px;
   height: 1px;
+  margin: -1px;
+  padding: 0;
   overflow: hidden;
+  border: 0;
+  clip: rect(0 0 0 0);
   clip-path: inset(50%);
   white-space: nowrap;
 }

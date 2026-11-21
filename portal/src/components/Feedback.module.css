@@ -40,6 +40,15 @@
   border-radius: var(--radius-md);
 }
 
+.info {
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+.info .alertIcon {
+  color: var(--ink-muted) !important;
+}
+
 .alertIcon {
   flex: none;
   margin-top: 2px;

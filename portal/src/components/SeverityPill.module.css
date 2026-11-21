@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 
 .pill {
+  justify-self: start; /* never stretch in a grid cell */
+  width: max-content;
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);

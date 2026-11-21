@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { CircleAlert, CircleCheck, X } from "lucide-react";
+import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 
@@ -95,14 +95,21 @@ export function InlineAlert({
   title,
   children,
   action,
+  tone = "danger",
 }: {
   title: string;
   children?: ReactNode;
   action?: ReactNode;
+  /** "info" for a state to know about that is not a problem, such as a merge. */
+  tone?: "danger" | "info";
 }) {
+  const Icon = tone === "info" ? Info : CircleAlert;
   return (
-    <div className={styles.alert} role="alert">
-      <CircleAlert aria-hidden size={18} strokeWidth={1.5} className={styles.alertIcon} />
+    <div
+      className={`${styles.alert} ${tone === "info" ? styles.info : ""}`}
+      role={tone === "info" ? "status" : "alert"}
+    >
+      <Icon aria-hidden size={18} strokeWidth={1.5} className={styles.alertIcon} />
       <div className={styles.alertText}>
         <span className={styles.alertTitle}>{title}</span>
         {children && <span className={styles.alertBody}>{children}</span>}

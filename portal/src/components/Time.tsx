@@ -12,20 +12,28 @@ export function Time({
   value,
   absolute = false,
   inline = false,
+  lower = false,
   now,
 }: {
   value: string | Date;
   absolute?: boolean;
   /** Inside a link or button: not focusable on its own, the exact time is in the title. */
   inline?: boolean;
+  /** Mid-sentence: "first seen just now", not "first seen Just now". */
+  lower?: boolean;
   now?: Date;
 }) {
   const iso = isoUtc(value);
+  const relative = relativeTime(value, now);
+  const label =
+    lower && /^(Just|Yesterday|In )/.test(relative)
+      ? relative.charAt(0).toLowerCase() + relative.slice(1)
+      : relative;
   const tooltip = useId();
   if (inline) {
     return (
       <time dateTime={iso} title={iso} className="tabular">
-        {relativeTime(value, now)}
+        {label}
       </time>
     );
   }
@@ -40,7 +48,7 @@ export function Time({
     // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
     <span className={styles.relative} tabIndex={0} aria-describedby={tooltip}>
       <time dateTime={iso} className="tabular">
-        {relativeTime(value, now)}
+        {label}
       </time>
       <span role="tooltip" id={tooltip} className={styles.tooltip}>
         {iso}
