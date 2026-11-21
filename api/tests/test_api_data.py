@@ -20,9 +20,8 @@ from lykoi.api.settings import Settings
 from lykoi.connectors.sdk import CheckFailed, CheckResult
 from lykoi.connectors.sdk.testing import load_recorded
 from lykoi.connectors.wazuh import WazuhConnector
-from lykoi.core.db.models import ApiToken, Job, Source
+from lykoi.core.db.models import ApiToken, EntityIdentifier, Job, Source
 from lykoi.core.ingest import ingest
-from lykoi.core.resolve import merge
 from lykoi.core.sources import build
 
 FIXTURE = (
@@ -311,27 +310,95 @@ def test_entity_detail_shows_identifiers_relationships_and_sources(lab: Api) -> 
     assert detail["risk"] == [] and detail["risk_score"] == 0
 
 
-def test_a_merged_entity_answers_with_its_survivor(lab: Api) -> None:
+def _state(api: Api, entity_id: str) -> dict[str, Any]:
+    """What an entity looks like, to compare before a merge and after undoing it."""
+    detail = api.get(f"/v1/entities/{entity_id}")
+    findings = api.get(f"/v1/entities/{entity_id}/findings", limit=500)["items"]
+    return {
+        "id": detail["id"],
+        "identifiers": sorted((i["scheme"], i["value"]) for i in detail["identifiers"]),
+        "relationships": sorted(
+            (r["kind"], r["direction"], r["entity"]["id"]) for r in detail["relationships"]
+        ),
+        "findings": sorted(f["id"] for f in findings),
+    }
+
+
+def test_merging_by_hand_and_undoing_restores_both_entities(lab: Api) -> None:
     hosts = {e["display_name"]: e["id"] for e in lab.get("/v1/entities", kind="host")["items"]}
+    noble, other = hosts["ubuntu-noble"], hosts["ubuntu-lab"]
+    before = {noble: _state(lab, noble), other: _state(lab, other)}
 
-    async def fold() -> None:
-        engine = create_async_engine(lab.url)
-        async with async_sessionmaker(engine)() as session:
-            await merge(
-                session,
-                uuid.UUID(hosts["ubuntu-noble"]),
-                uuid.UUID(hosts["ubuntu-lab"]),
-                reason="manual",
+    merged = lab.call("POST", f"/v1/entities/{noble}/merges", json={"other_id": other})
+
+    assert merged.status_code == 201, merged.text
+    record = merged.json()
+    assert (record["survivor_id"], record["merged_id"], record["reason"]) == (
+        noble,
+        other,
+        "manual",
+    )
+    assert record["merged_name"] == "ubuntu-lab" and record["token_id"]
+    assert lab.get(f"/v1/entities/{other}")["id"] == noble
+    assert other not in [e["id"] for e in lab.get("/v1/entities", kind="host")["items"]]
+    combined = _state(lab, noble)
+    assert set(combined["findings"]) == set(before[noble]["findings"]) | set(
+        before[other]["findings"]
+    )
+    assert [m["id"] for m in lab.get(f"/v1/entities/{other}/merges")] == [record["id"]]
+
+    undone = lab.call("POST", f"/v1/entity-merges/{record['id']}/undo")
+
+    assert undone.status_code == 200, undone.text
+    assert undone.json()["undone_at"] is not None
+    assert _state(lab, noble) == before[noble]
+    assert _state(lab, other) == before[other]
+    assert lab.call("POST", f"/v1/entity-merges/{record['id']}/undo").status_code == 409
+
+
+def test_merges_that_make_no_sense_are_refused(lab: Api) -> None:
+    host = lab.get("/v1/entities", kind="host")["items"][0]["id"]
+    ip = lab.get("/v1/entities", kind="ip")["items"][0]["id"]
+
+    assert lab.call("POST", f"/v1/entities/{host}/merges", json={"other_id": ip}).status_code == 409
+    assert (
+        lab.call("POST", f"/v1/entities/{host}/merges", json={"other_id": host}).status_code == 409
+    )
+    missing = str(uuid.uuid4())
+    assert (
+        lab.call("POST", f"/v1/entities/{missing}/merges", json={"other_id": host}).status_code
+        == 404
+    )
+    assert lab.call("POST", f"/v1/entity-merges/{missing}/undo").status_code == 404
+
+
+def test_shared_weak_identifiers_are_suggested_until_dismissed(lab: Api) -> None:
+    hosts = lab.get("/v1/entities", kind="host")["items"]
+    first, second = hosts[0]["id"], hosts[1]["id"]
+    with _db(lab) as session:
+        for entity_id in (first, second):
+            session.add(
+                EntityIdentifier(
+                    entity_id=uuid.UUID(entity_id),
+                    scheme="mac",
+                    value="02:42:ac:11:00:02",
+                    strength="weak",
+                    first_seen=datetime(2026, 11, 1, tzinfo=UTC),
+                    last_seen=datetime(2026, 11, 1, tzinfo=UTC),
+                )
             )
-            await session.commit()
-        await engine.dispose()
+        session.commit()
 
-    asyncio.run(fold())
+    suggestions = lab.get(f"/v1/entities/{first}/merge-suggestions")
 
-    assert lab.get(f"/v1/entities/{hosts['ubuntu-lab']}")["id"] == hosts["ubuntu-noble"]
-    assert hosts["ubuntu-lab"] not in [
-        e["id"] for e in lab.get("/v1/entities", kind="host")["items"]
+    assert [s["entity"]["id"] for s in suggestions] == [second]
+    assert suggestions[0]["shared"] == [
+        {"scheme": "mac", "value": "02:42:ac:11:00:02", "strength": "weak"}
     ]
+    dismissed = lab.call("POST", f"/v1/entities/{second}/merge-suggestions/{first}/dismiss")
+    assert dismissed.status_code == 204
+    assert lab.get(f"/v1/entities/{first}/merge-suggestions") == []
+    assert lab.get(f"/v1/entities/{second}/merge-suggestions") == []
 
 
 def test_findings_are_filtered_and_detailed(lab: Api) -> None:

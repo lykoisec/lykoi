@@ -16,13 +16,22 @@ from lykoi.api.security import Scope
 SNAPSHOT = Path(__file__).resolve().parents[1] / "openapi.json"
 ID = str(uuid.uuid4())
 KEY = "cve:CVE-1999-0001"
+OTHER = str(uuid.uuid4())
 
 # (method, path, scope, extra request arguments)
 ROUTES: list[tuple[str, str, Scope, dict[str, Any]]] = [
     ("GET", "/v1/entities", Scope.ENTITIES_READ, {}),
     ("GET", f"/v1/entities/{ID}", Scope.ENTITIES_READ, {}),
     ("GET", f"/v1/entities/{ID}/findings", Scope.FINDINGS_READ, {}),
+    ("GET", f"/v1/entities/{ID}/merges", Scope.ENTITIES_READ, {}),
     ("POST", f"/v1/entities/{ID}/merges", Scope.INCIDENTS_WRITE, {"json": {"other_id": ID}}),
+    ("GET", f"/v1/entities/{ID}/merge-suggestions", Scope.ENTITIES_READ, {}),
+    (
+        "POST",
+        f"/v1/entities/{ID}/merge-suggestions/{OTHER}/dismiss",
+        Scope.INCIDENTS_WRITE,
+        {},
+    ),
     ("POST", f"/v1/entity-merges/{ID}/undo", Scope.INCIDENTS_WRITE, {}),
     ("GET", "/v1/findings", Scope.FINDINGS_READ, {}),
     ("GET", "/v1/findings/groups", Scope.FINDINGS_READ, {}),
@@ -71,8 +80,6 @@ ROUTES: list[tuple[str, str, Scope, dict[str, Any]]] = [
 NO_SCOPE = {"/v1/me", "/v1/sessions", "/v1/sessions/current"}
 
 NOT_BUILT = {
-    ("POST", f"/v1/entities/{ID}/merges"),
-    ("POST", f"/v1/entity-merges/{ID}/undo"),
     ("GET", "/v1/incidents"),
     ("GET", f"/v1/incidents/{ID}"),
     ("PATCH", f"/v1/incidents/{ID}"),
@@ -102,7 +109,9 @@ def test_every_route_is_covered_by_these_tests() -> None:
     }
     tested = {
         (method, path.replace(ID, "{" + _param(path) + "}") if ID in path else path)
-        for method, path in ((m, p.replace(KEY, "{key}")) for m, p, _, _ in ROUTES)
+        for method, path in (
+            (m, p.replace(KEY, "{key}").replace(OTHER, "{other_id}")) for m, p, _, _ in ROUTES
+        )
     }
 
     assert documented == tested

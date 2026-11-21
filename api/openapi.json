@@ -1549,7 +1549,20 @@
             "title": "Merged Id",
             "type": "string"
           },
+          "merged_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-lykoi-untrusted": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merged Name"
+          },
           "reason": {
+            "description": "`identifier`: both held the same strong identifier. `manual`: a person.",
             "enum": [
               "identifier",
               "manual"
@@ -1557,10 +1570,47 @@
             "title": "Reason",
             "type": "string"
           },
+          "scheme": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The shared strong identifier, if any.",
+            "title": "Scheme"
+          },
           "survivor_id": {
             "format": "uuid",
             "title": "Survivor Id",
             "type": "string"
+          },
+          "survivor_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-lykoi-untrusted": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Survivor Name"
+          },
+          "token_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who merged by hand.",
+            "title": "Token Id"
           },
           "undone_at": {
             "anyOf": [
@@ -1573,6 +1623,18 @@
               }
             ],
             "title": "Undone At"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-lykoi-untrusted": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
           }
         },
         "required": [
@@ -1599,6 +1661,29 @@
           "other_id"
         ],
         "title": "MergeRequest",
+        "type": "object"
+      },
+      "MergeSuggestion": {
+        "additionalProperties": false,
+        "description": "Another entity of the same kind sharing weak identifiers. A person decides (ADR 0004).",
+        "properties": {
+          "entity": {
+            "$ref": "#/components/schemas/EntitySummary"
+          },
+          "shared": {
+            "description": "The weak identifiers both hold.",
+            "items": {
+              "$ref": "#/components/schemas/IdentifierOut"
+            },
+            "title": "Shared",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entity",
+          "shared"
+        ],
+        "title": "MergeSuggestion",
         "type": "object"
       },
       "Page_AuditOut_": {
@@ -3298,9 +3383,276 @@
         ]
       }
     },
-    "/v1/entities/{entity_id}/merges": {
+    "/v1/entities/{entity_id}/merge-suggestions": {
+      "get": {
+        "description": "Entities of the same kind that share a weak identifier with this one (gap G8).\n\nWeak identifiers never merge on their own (ADR 0004): a person decides. Dismissed\npairs are not suggested again.",
+        "operationId": "list_merge_suggestions_v1_entities__entity_id__merge_suggestions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entity_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MergeSuggestion"
+                  },
+                  "title": "Response List Merge Suggestions V1 Entities  Entity Id  Merge Suggestions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unprocessable Content"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not Implemented"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "LykoiSession": []
+          }
+        ],
+        "summary": "List Merge Suggestions",
+        "tags": [
+          "entities"
+        ]
+      }
+    },
+    "/v1/entities/{entity_id}/merge-suggestions/{other_id}/dismiss": {
       "post": {
-        "description": "Merge another entity into this one by hand. Recorded and reversible.",
+        "description": "Say these two are not the same thing: the suggestion stops appearing for both.",
+        "operationId": "dismiss_merge_suggestion_v1_entities__entity_id__merge_suggestions__other_id__dismiss_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entity_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entity Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "other_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Other Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unprocessable Content"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not Implemented"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "LykoiSession": []
+          }
+        ],
+        "summary": "Dismiss Merge Suggestion",
+        "tags": [
+          "entities"
+        ]
+      }
+    },
+    "/v1/entities/{entity_id}/merges": {
+      "get": {
+        "description": "Merges this entity took part in, newest first, including undone ones (gap G9).",
+        "operationId": "list_merges_v1_entities__entity_id__merges_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entity_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MergeOut"
+                  },
+                  "title": "Response List Merges V1 Entities  Entity Id  Merges Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unprocessable Content"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not Implemented"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "LykoiSession": []
+          }
+        ],
+        "summary": "List Merges",
+        "tags": [
+          "entities"
+        ]
+      },
+      "post": {
+        "description": "Merge another entity of the same kind into this one by hand. Recorded and reversible.",
         "operationId": "merge_entities_v1_entities__entity_id__merges_post",
         "parameters": [
           {
@@ -3396,7 +3748,7 @@
     },
     "/v1/entity-merges/{merge_id}/undo": {
       "post": {
-        "description": "Split a merged entity back out.",
+        "description": "Split a merged entity back out: what the merge moved goes back.\n\nData that arrived after the merge stays with the survivor. If both held the\nsame strong identifier, it stays with the survivor, and a source that still\nreports it will merge them again.",
         "operationId": "undo_merge_v1_entity_merges__merge_id__undo_post",
         "parameters": [
           {

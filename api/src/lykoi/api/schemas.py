@@ -113,10 +113,24 @@ class MergeRequest(Model):
 class MergeOut(Model):
     id: uuid.UUID
     survivor_id: uuid.UUID
+    survivor_name: Untrusted | None = None
     merged_id: uuid.UUID
-    reason: Literal["identifier", "manual"]
+    merged_name: Untrusted | None = None
+    reason: Literal["identifier", "manual"] = Field(
+        description="`identifier`: both held the same strong identifier. `manual`: a person."
+    )
+    scheme: str | None = Field(default=None, description="The shared strong identifier, if any.")
+    value: Untrusted | None = None
+    token_id: uuid.UUID | None = Field(default=None, description="Who merged by hand.")
     merged_at: AwareDatetime
     undone_at: AwareDatetime | None = None
+
+
+class MergeSuggestion(Model):
+    """Another entity of the same kind sharing weak identifiers. A person decides (ADR 0004)."""
+
+    entity: EntitySummary
+    shared: list[IdentifierOut] = Field(description="The weak identifiers both hold.")
 
 
 # Findings and incidents

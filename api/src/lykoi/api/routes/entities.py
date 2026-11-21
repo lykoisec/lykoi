@@ -5,12 +5,13 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query
-from sqlalchemy import and_, exists, or_, select
+from fastapi import APIRouter, HTTPException, Query, Response
+from sqlalchemy import and_, exists, func, or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from lykoi.api.db import Session
 from lykoi.api.pagination import count_of, decode, encode
-from lykoi.api.problems import not_implemented
 from lykoi.api.queries import entity_summaries, finding_links, finding_out, risk_score
 from lykoi.api.routes.common import Count, Cursor, EntitiesRead, FindingsRead, IncidentsWrite, Limit
 from lykoi.api.schemas import (
@@ -20,6 +21,7 @@ from lykoi.api.schemas import (
     IdentifierOut,
     MergeOut,
     MergeRequest,
+    MergeSuggestion,
     Page,
     RelationshipOut,
     RiskContributionOut,
@@ -28,12 +30,14 @@ from lykoi.connectors.sdk import EntityKind
 from lykoi.core.db.models import (
     Entity,
     EntityIdentifier,
+    EntityMerge,
     Finding,
     FindingEntity,
+    MergeDismissal,
     Relationship,
     RiskContribution,
 )
-from lykoi.core.resolve import canonical
+from lykoi.core.resolve import MergeError, canonical, merge_by_hand, undo
 
 router = APIRouter(tags=["entities"])
 
@@ -233,15 +237,164 @@ async def list_entity_findings(
     )
 
 
+async def _merge_out(session: AsyncSession, record: EntityMerge) -> MergeOut:
+    names = dict(
+        (
+            await session.execute(
+                select(Entity.id, Entity.display_name).where(
+                    Entity.id.in_((record.survivor_id, record.merged_id))
+                )
+            )
+        ).all()
+    )
+    return MergeOut(
+        id=record.id,
+        survivor_id=record.survivor_id,
+        survivor_name=names.get(record.survivor_id),
+        merged_id=record.merged_id,
+        merged_name=names.get(record.merged_id),
+        reason="manual" if record.reason == "manual" else "identifier",
+        scheme=record.scheme,
+        value=record.value,
+        token_id=record.token_id,
+        merged_at=record.merged_at,
+        undone_at=record.undone_at,
+    )
+
+
+@router.get("/v1/entities/{entity_id}/merges")
+async def list_merges(
+    entity_id: uuid.UUID, principal: EntitiesRead, session: Session
+) -> list[MergeOut]:
+    """Merges this entity took part in, newest first, including undone ones (gap G9)."""
+    if await session.get(Entity, entity_id) is None:
+        raise HTTPException(404, "There is no entity with that ID.")
+    records = (
+        await session.scalars(
+            select(EntityMerge)
+            .where(or_(EntityMerge.survivor_id == entity_id, EntityMerge.merged_id == entity_id))
+            .order_by(EntityMerge.merged_at.desc(), EntityMerge.id.desc())
+            .limit(200)
+        )
+    ).all()
+    return [await _merge_out(session, record) for record in records]
+
+
 @router.post("/v1/entities/{entity_id}/merges", status_code=201)
 async def merge_entities(
-    entity_id: uuid.UUID, body: MergeRequest, principal: IncidentsWrite
+    entity_id: uuid.UUID, body: MergeRequest, principal: IncidentsWrite, session: Session
 ) -> MergeOut:
-    """Merge another entity into this one by hand. Recorded and reversible."""
-    raise not_implemented()
+    """Merge another entity of the same kind into this one by hand. Recorded and reversible."""
+    try:
+        merge_id = await merge_by_hand(
+            session, entity_id, body.other_id, token_id=principal.token_id
+        )
+    except LookupError as error:
+        raise HTTPException(404, "There is no entity with that ID.") from error
+    except MergeError as error:
+        raise HTTPException(409, str(error)) from error
+    await session.commit()
+    record = await session.get(EntityMerge, merge_id)
+    if record is None:  # pragma: no cover
+        raise HTTPException(500, "The merge was not recorded.")
+    return await _merge_out(session, record)
 
 
 @router.post("/v1/entity-merges/{merge_id}/undo")
-async def undo_merge(merge_id: uuid.UUID, principal: IncidentsWrite) -> MergeOut:
-    """Split a merged entity back out."""
-    raise not_implemented()
+async def undo_merge(merge_id: uuid.UUID, principal: IncidentsWrite, session: Session) -> MergeOut:
+    """Split a merged entity back out: what the merge moved goes back.
+
+    Data that arrived after the merge stays with the survivor. If both held the
+    same strong identifier, it stays with the survivor, and a source that still
+    reports it will merge them again.
+    """
+    try:
+        record = await undo(session, merge_id)
+    except LookupError as error:
+        raise HTTPException(404, "There is no merge with that ID.") from error
+    except MergeError as error:
+        raise HTTPException(409, str(error)) from error
+    await session.commit()
+    return await _merge_out(session, record)
+
+
+SUGGESTION_LIMIT = 20
+
+
+@router.get("/v1/entities/{entity_id}/merge-suggestions")
+async def list_merge_suggestions(
+    entity_id: uuid.UUID, principal: EntitiesRead, session: Session
+) -> list[MergeSuggestion]:
+    """Entities of the same kind that share a weak identifier with this one (gap G8).
+
+    Weak identifiers never merge on their own (ADR 0004): a person decides. Dismissed
+    pairs are not suggested again.
+    """
+    entity = await session.get(Entity, entity_id)
+    if entity is None:
+        raise HTTPException(404, "There is no entity with that ID.")
+    entity_id = await canonical(session, entity_id)
+    mine = (
+        select(EntityIdentifier.scheme, EntityIdentifier.value)
+        .where(EntityIdentifier.entity_id == entity_id, EntityIdentifier.strength == "weak")
+        .subquery()
+    )
+    dismissed = select(MergeDismissal).where(
+        or_(
+            and_(MergeDismissal.entity_a == entity_id, MergeDismissal.entity_b == Entity.id),
+            and_(MergeDismissal.entity_b == entity_id, MergeDismissal.entity_a == Entity.id),
+        )
+    )
+    rows = (
+        await session.execute(
+            select(Entity.id, EntityIdentifier.scheme, EntityIdentifier.value)
+            .join(EntityIdentifier, EntityIdentifier.entity_id == Entity.id)
+            .join(
+                mine,
+                and_(
+                    mine.c.scheme == EntityIdentifier.scheme, mine.c.value == EntityIdentifier.value
+                ),
+            )
+            .where(
+                Entity.id != entity_id,
+                Entity.kind == entity.kind,
+                Entity.merged_into.is_(None),
+                EntityIdentifier.strength == "weak",
+                ~dismissed.exists(),
+            )
+            .order_by(Entity.last_seen.desc(), Entity.id, EntityIdentifier.scheme)
+        )
+    ).all()
+    shared: dict[uuid.UUID, list[IdentifierOut]] = {}
+    for other_id, scheme, value in rows:
+        if other_id not in shared and len(shared) == SUGGESTION_LIMIT:
+            continue
+        shared.setdefault(other_id, []).append(
+            IdentifierOut.model_validate({"scheme": scheme, "value": value, "strength": "weak"})
+        )
+    summaries = await entity_summaries(session, shared)
+    return [
+        MergeSuggestion(entity=summaries[other_id], shared=identifiers)
+        for other_id, identifiers in shared.items()
+    ]
+
+
+@router.post("/v1/entities/{entity_id}/merge-suggestions/{other_id}/dismiss", status_code=204)
+async def dismiss_merge_suggestion(
+    entity_id: uuid.UUID, other_id: uuid.UUID, principal: IncidentsWrite, session: Session
+) -> Response:
+    """Say these two are not the same thing: the suggestion stops appearing for both."""
+    first, second = await canonical(session, entity_id), await canonical(session, other_id)
+    found = await session.scalar(
+        select(func.count()).select_from(Entity).where(Entity.id.in_((first, second)))
+    )
+    if found != 2 or first == second:
+        raise HTTPException(404, "There is no pair of distinct entities with those IDs.")
+    a, b = sorted((first, second))
+    await session.execute(
+        pg_insert(MergeDismissal)
+        .values(entity_a=a, entity_b=b, token_id=principal.token_id)
+        .on_conflict_do_nothing()
+    )
+    await session.commit()
+    return Response(status_code=204)
