@@ -2,6 +2,7 @@
 """Read the audit log (ADR 0005)."""
 
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter
 from pydantic import AwareDatetime
@@ -21,6 +22,7 @@ async def list_audit(
     principal: AuditRead,
     session: Session,
     token_id: uuid.UUID | None = None,
+    outcome: Literal["allowed", "denied", "error"] | None = None,
     since: AwareDatetime | None = None,
     until: AwareDatetime | None = None,
     count: Count = False,
@@ -31,6 +33,8 @@ async def list_audit(
     query = select(AuditEntry)
     if token_id is not None:
         query = query.where(AuditEntry.token_id == token_id)
+    if outcome is not None:
+        query = query.where(AuditEntry.outcome == outcome)
     if since is not None:
         query = query.where(AuditEntry.at >= since)
     if until is not None:

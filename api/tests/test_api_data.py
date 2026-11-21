@@ -683,3 +683,5 @@ def test_the_audit_log_lists_calls_newest_first(api: Api) -> None:
     ]
     assert entries[0]["id"] > entries[1]["id"]
     assert {e["token_name"] for e in entries} == {"tests"}
+    denied = api.get("/v1/audit", outcome="allowed", limit=50)["items"]
+    assert denied and {e["outcome"] for e in denied} == {"allowed"}

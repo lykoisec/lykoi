@@ -1972,6 +1972,7 @@ export interface operations {
         parameters: {
             query?: {
                 token_id?: string | null;
+                outcome?: ("allowed" | "denied" | "error") | null;
                 since?: string | null;
                 until?: string | null;
                 /** @description Also return `total`: the items that match the filters. */
