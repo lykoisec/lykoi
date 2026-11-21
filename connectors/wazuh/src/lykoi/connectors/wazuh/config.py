@@ -12,18 +12,21 @@ class WazuhConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     manager_url: HttpUrl = Field(
-        description="Wazuh server API, for example https://wazuh.manager:55000."
+        title="Wazuh API URL",
+        description="Wazuh server API, for example https://wazuh.manager:55000.",
     )
     indexer_url: HttpUrl = Field(
-        description="Wazuh indexer, for example https://wazuh.indexer:9200."
+        title="Wazuh indexer URL",
+        description="Wazuh indexer, for example https://wazuh.indexer:9200.",
     )
     manager_username: str = Field(
-        min_length=1, description="API user. Read-only permissions are enough."
+        title="API user", min_length=1, description="API user. Read-only permissions are enough."
     )
     indexer_username: str = Field(
-        min_length=1, description="Indexer user with read access to wazuh-*."
+        title="Indexer user", min_length=1, description="Indexer user with read access to wazuh-*."
     )
     instance: str | None = Field(
+        title="Deployment label",
         default=None,
         max_length=200,
         description=(
@@ -32,26 +35,40 @@ class WazuhConfig(BaseModel):
         ),
     )
     ca_cert_pem: str | None = Field(
-        default=None, description="PEM of the CA that signed the TLS certificates."
+        title="CA certificate (PEM)",
+        default=None,
+        description="PEM of the CA that signed the TLS certificates.",
     )
     verify_tls: bool = Field(
+        title="Verify the TLS certificate",
         default=True,
         description=(
             "Turn off only for labs with self-signed certificates. Shown in the source status."
         ),
     )
     min_alert_level: int = Field(
-        default=7, ge=0, le=16, description="Ignore alerts below this rule level."
+        title="Lowest alert level",
+        default=7,
+        ge=0,
+        le=16,
+        description="Ignore alerts below this rule level.",
     )
     ignore_rule_ids: list[str] = Field(
+        title="Rules to ignore",
         default_factory=list,
         max_length=500,
         description="Alert rules to skip, for noise that is known and accepted (for example 510).",
     )
     initial_lookback_hours: int = Field(
-        default=24, ge=1, le=720, description="How far back the first collection reads alerts."
+        title="First collection reads back (hours)",
+        default=24,
+        ge=1,
+        le=720,
+        description="How far back the first collection reads alerts.",
     )
-    page_size: int = Field(default=500, ge=10, le=5000)
+    page_size: int = Field(
+        default=500, ge=10, le=5000, title="Page size", description="Items per API request."
+    )
 
     @property
     def instance_id(self) -> str:
@@ -61,5 +78,5 @@ class WazuhConfig(BaseModel):
 class WazuhSecrets(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    manager_password: SecretStr
-    indexer_password: SecretStr
+    manager_password: SecretStr = Field(title="API password")
+    indexer_password: SecretStr = Field(title="Indexer password")
