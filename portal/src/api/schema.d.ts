@@ -988,6 +988,11 @@ export interface components {
              * @description The problem this finding is an instance of.
              */
             problem_key: string;
+            /**
+             * Resolved At
+             * @description When a collection stopped seeing it.
+             */
+            resolved_at?: string | null;
             severity: components["schemas"]["Severity"];
             /**
              * Source Id
@@ -999,6 +1004,12 @@ export interface components {
              * @description None once the source is deleted.
              */
             source_name?: string | null;
+            /**
+             * State
+             * @description A state (a vulnerability present, a check failing) rather than an event.
+             * @default false
+             */
+            state: boolean;
             /**
              * Status
              * @enum {string}
@@ -1200,6 +1211,11 @@ export interface components {
              * @description The problem this finding is an instance of.
              */
             problem_key: string;
+            /**
+             * Resolved At
+             * @description When a collection stopped seeing it.
+             */
+            resolved_at?: string | null;
             severity: components["schemas"]["Severity"];
             /**
              * Source Id
@@ -1211,6 +1227,12 @@ export interface components {
              * @description None once the source is deleted.
              */
             source_name?: string | null;
+            /**
+             * State
+             * @description A state (a vulnerability present, a check failing) rather than an event.
+             * @default false
+             */
+            state: boolean;
             /**
              * Status
              * @enum {string}
@@ -1432,6 +1454,12 @@ export interface components {
             records: number;
             /** Relationships */
             relationships: number;
+            /**
+             * Resolved
+             * @description State findings this run no longer saw, now resolved.
+             * @default 0
+             */
+            resolved: number;
             /**
              * Skipped
              * @description Records that could not be mapped and were skipped.

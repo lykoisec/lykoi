@@ -171,6 +171,13 @@ class FindingOut(Model):
     title: Untrusted
     problem_key: Untrusted = Field(description="The problem this finding is an instance of.")
     status: FindingStatus
+    state: bool = Field(
+        default=False,
+        description="A state (a vulnerability present, a check failing) rather than an event.",
+    )
+    resolved_at: AwareDatetime | None = Field(
+        default=None, description="When a collection stopped seeing it."
+    )
     source_name: str | None = Field(default=None, description="None once the source is deleted.")
     entity_ids: list[uuid.UUID]
     entities: list[FindingEntityOut] = Field(description="The linked entities, with their role.")
@@ -348,6 +355,9 @@ class JobResult(Model):
     findings_new: int = Field(ge=0)
     findings_updated: int = Field(ge=0)
     relationships: int = Field(ge=0)
+    resolved: int = Field(
+        default=0, ge=0, description="State findings this run no longer saw, now resolved."
+    )
 
 
 class JobOut(Model):

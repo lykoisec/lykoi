@@ -23,6 +23,7 @@ from lykoi.core import jobs
 from lykoi.core.db import normalise_url
 from lykoi.core.db.models import Job, Source
 from lykoi.core.ingest import ingest
+from lykoi.core.resolution import resolve_missing
 from lykoi.core.sources import SourceError, build, record_run
 
 log = logging.getLogger("lykoi.worker")
@@ -44,7 +45,13 @@ async def run_collect(factory: async_sessionmaker[AsyncSession], job: Job) -> No
             if not isinstance(connector, ApiSource):
                 raise SourceError(f"The {source.connector} connector cannot collect from an API.")
             since = source.last_success_at - OVERLAP if source.last_success_at else None
-            stats = await ingest(session, source.id, connector, connector.collect(since=since))
+            stats = await ingest(
+                session, source.id, connector, connector.collect(since=since), collected_at=started
+            )
+            if connector.full_state:
+                stats.resolved = await resolve_missing(
+                    session, source_id, collected_since=started, job_id=job.id
+                )
         except Exception as error:
             await session.rollback()
             detail = str(error) if isinstance(error, SourceError) else f"Collection failed: {error}"

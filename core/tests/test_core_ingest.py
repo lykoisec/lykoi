@@ -35,6 +35,7 @@ from lykoi.core.db.models import (
     Source,
 )
 from lykoi.core.ingest import ingest
+from lykoi.core.resolution import resolve_missing
 from lykoi.core.resolve import canonical, resolve, undo
 
 FIXTURE = (
@@ -409,6 +410,7 @@ def test_the_worker_collects_and_records_the_run(
         "findings_new": 0,
         "findings_updated": 0,
         "relationships": 0,
+        "resolved": 0,
     }
 
 
@@ -429,3 +431,53 @@ def test_a_failing_collection_is_reported_on_the_source(
     assert source is not None and source.status == "error"
     assert source.status_detail == "The missing connector is not installed."
     assert source.last_success_at is None
+
+
+def test_state_findings_a_full_collection_no_longer_sees_are_resolved_and_reopen(
+    fresh_database_url: str,
+) -> None:
+    records = load_recorded(FIXTURE)
+    patched = next(r for r in records if r.kind == "vulnerability")
+    without = [r for r in records if r is not patched]
+    first, second, third = (NOW + timedelta(minutes=n) for n in (0, 15, 30))
+
+    async def scenario(session: AsyncSession) -> dict[str, Any]:
+        source = await _source(session)
+        job = uuid.uuid4()
+        await ingest(session, source, _wazuh(), records, collected_at=first)
+        await ingest(session, source, _wazuh(), without, collected_at=second)
+        resolved = await resolve_missing(session, source, collected_since=second, job_id=job)
+        statuses = dict(
+            (key, status)
+            for key, status in await session.execute(
+                select(Finding.dedup_key, Finding.status).where(Finding.state.is_(True))
+            )
+        )
+        alerts_open = await session.scalar(
+            select(func.count())
+            .select_from(Finding)
+            .where(Finding.state.is_(False), Finding.status != "new")
+        )
+        await ingest(session, source, _wazuh(), records, collected_at=third)
+        reopened = await session.scalar(
+            select(func.count()).select_from(Finding).where(Finding.status == "resolved")
+        )
+        job_of = await session.scalar(
+            select(Finding.resolved_job_id).where(Finding.resolved_job_id.is_not(None))
+        )
+        return {
+            "resolved": resolved,
+            "statuses": statuses,
+            "alerts_touched": alerts_open,
+            "reopened_left": reopened,
+            "job": job_of == job or job_of is None,
+        }
+
+    result = run(fresh_database_url, scenario)
+    vulnerability = [k for k in result["statuses"] if k.startswith("vuln:")]
+
+    assert result["resolved"] == 1
+    assert sorted(result["statuses"].values()).count("resolved") == 1
+    assert len(vulnerability) == 6
+    assert result["alerts_touched"] == 0  # events are never resolved by absence
+    assert result["reopened_left"] == 0  # seen again: open again

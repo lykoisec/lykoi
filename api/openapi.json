@@ -562,6 +562,19 @@
             "type": "string",
             "x-lykoi-untrusted": true
           },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a collection stopped seeing it.",
+            "title": "Resolved At"
+          },
           "severity": {
             "$ref": "#/components/schemas/Severity"
           },
@@ -589,6 +602,12 @@
             ],
             "description": "None once the source is deleted.",
             "title": "Source Name"
+          },
+          "state": {
+            "default": false,
+            "description": "A state (a vulnerability present, a check failing) rather than an event.",
+            "title": "State",
+            "type": "boolean"
           },
           "status": {
             "enum": [
@@ -969,6 +988,19 @@
             "type": "string",
             "x-lykoi-untrusted": true
           },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a collection stopped seeing it.",
+            "title": "Resolved At"
+          },
           "severity": {
             "$ref": "#/components/schemas/Severity"
           },
@@ -996,6 +1028,12 @@
             ],
             "description": "None once the source is deleted.",
             "title": "Source Name"
+          },
+          "state": {
+            "default": false,
+            "description": "A state (a vulnerability present, a check failing) rather than an event.",
+            "title": "State",
+            "type": "boolean"
           },
           "status": {
             "enum": [
@@ -1474,6 +1512,13 @@
           "relationships": {
             "minimum": 0.0,
             "title": "Relationships",
+            "type": "integer"
+          },
+          "resolved": {
+            "default": 0,
+            "description": "State findings this run no longer saw, now resolved.",
+            "minimum": 0.0,
+            "title": "Resolved",
             "type": "integer"
           },
           "skipped": {

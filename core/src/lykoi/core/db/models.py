@@ -219,6 +219,7 @@ class Finding(Base):
         # Finds a finding by its source key whatever its time (state-like findings).
         Index("ix_findings_source_dedup", "source_id", "dedup_key"),
         Index("ix_findings_problem_key", "problem_key"),
+        Index("ix_findings_source_state_status", "source_id", "state", "status"),
         {"postgresql_partition_by": "RANGE (time)"},
     )
 
@@ -241,6 +242,12 @@ class Finding(Base):
     status: Mapped[str] = mapped_column(Text, server_default="new")
     ocsf: Mapped[dict[str, Any]] = mapped_column(JSONB)
     last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # State findings (a vulnerability present, a check failing) end when a full collection
+    # no longer sees them; events (alerts) never do (ADR 0010).
+    state: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    last_collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_job_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     ingested_at: Mapped[datetime] = _now()
 
 

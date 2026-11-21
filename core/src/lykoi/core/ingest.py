@@ -16,13 +16,14 @@ from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import func, insert, select, text, update
+from sqlalchemy import and_, case, func, insert, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lykoi.connectors.sdk import Connector, EntityRef, RawRecord, RelationshipRef
 from lykoi.core.db.models import Finding, FindingEntity, Relationship
 from lykoi.core.problems import problem_columns
+from lykoi.core.resolution import is_state
 from lykoi.core.resolve import resolve
 
 log = logging.getLogger(__name__)
@@ -40,6 +41,7 @@ class IngestStats:
     findings_updated: int = 0
     relationships: int = 0
     entities: set[uuid.UUID] = field(default_factory=set)
+    resolved: int = 0
 
     def as_dict(self) -> dict[str, int]:
         """What a run did, stored with its job (gap G10)."""
@@ -50,12 +52,14 @@ class IngestStats:
             "findings_new": self.findings_new,
             "findings_updated": self.findings_updated,
             "relationships": self.relationships,
+            "resolved": self.resolved,
         }
 
     def summary(self) -> str:
         return (
             f"{self.records} records, {len(self.entities)} entities, "
             f"{self.findings_new} new and {self.findings_updated} updated findings"
+            + (f", {self.resolved} resolved" if self.resolved else "")
             + (f", {self.skipped} records skipped" if self.skipped else "")
         )
 
@@ -65,6 +69,7 @@ class _Context:
     session: AsyncSession
     source_id: uuid.UUID
     stats: IngestStats
+    collected_at: datetime
     resolved: dict[tuple[str, ...], uuid.UUID] = field(default_factory=dict)
     partitions: set[str] = field(default_factory=set)
 
@@ -122,6 +127,8 @@ async def _finding(
         "severity_id": int(body["severity_id"]),
         "title": str(info.get("title") or dedup_key)[:1000],
         **problem_columns(body, connector, dedup_key),
+        "state": is_state(body),
+        "last_collected_at": ctx.collected_at,
         "ocsf": body,
     }
 
@@ -137,7 +144,19 @@ async def _finding(
         await ctx.session.execute(
             update(Finding)
             .where(Finding.id == finding_id, Finding.time == finding_time)
-            .values(**values, last_seen=func.greatest(Finding.last_seen, time))
+            .values(
+                **values,
+                last_seen=func.greatest(Finding.last_seen, time),
+                # A state finding seen again after it was resolved is open again.
+                status=case(
+                    (and_(Finding.status == "resolved", Finding.state), "new"),
+                    else_=Finding.status,
+                ),
+                resolved_at=case(
+                    (and_(Finding.status == "resolved", Finding.state), None),
+                    else_=Finding.resolved_at,
+                ),
+            )
         )
         ctx.stats.findings_updated += 1
     else:
@@ -192,9 +211,15 @@ async def ingest(
     source_id: uuid.UUID,
     connector: Connector,
     records: AsyncIterable[RawRecord] | Iterable[RawRecord],
+    *,
+    collected_at: datetime | None = None,
 ) -> IngestStats:
-    """Store every record. Commits every ``COMMIT_EVERY`` records and at the end."""
-    ctx = _Context(session, source_id, IngestStats())
+    """Store every record. Commits every ``COMMIT_EVERY`` records and at the end.
+
+    ``collected_at`` marks every state finding seen, so the ones not seen can be
+    resolved after a full collection (lykoi.core.resolution).
+    """
+    ctx = _Context(session, source_id, IngestStats(), collected_at or datetime.now(UTC))
 
     async def handle(record: RawRecord) -> None:
         ctx.stats.records += 1

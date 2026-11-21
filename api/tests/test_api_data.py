@@ -267,6 +267,7 @@ def test_runs_are_listed_newest_first_with_what_they_did(api: Api) -> None:
         "findings_new": 45,
         "findings_updated": 0,
         "relationships": 13,
+        "resolved": 0,
     }
     with _db(api) as session:
         session.execute(

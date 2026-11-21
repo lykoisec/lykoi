@@ -148,6 +148,8 @@ def _finding_fields(finding: Finding, links: Links) -> dict[str, Any]:
         "title": finding.title,
         "problem_key": finding.problem_key,
         "status": finding.status,
+        "state": finding.state,
+        "resolved_at": finding.resolved_at,
         "entity_ids": list(dict.fromkeys(e.id for e in entities)),
         "entities": entities,
     }
