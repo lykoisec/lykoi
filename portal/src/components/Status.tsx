@@ -38,8 +38,18 @@ const STATUS: Record<StatusKind, { word: string; icon: LucideIcon; tone: string 
 };
 
 /** Icon plus word, never colour alone. Teal only for working connections (components board). */
-export function Status({ kind, detail }: { kind: StatusKind; detail?: string }) {
-  const { word, icon: Icon, tone } = STATUS[kind];
+export function Status({
+  kind,
+  detail,
+  word: label,
+}: {
+  kind: StatusKind;
+  detail?: string;
+  /** Another word for the same state, such as "Succeeded" for a run. */
+  word?: string;
+}) {
+  const { word: standard, icon: Icon, tone } = STATUS[kind];
+  const word = label ?? standard;
   return (
     <span className={`${styles.status} ${styles[tone]}`}>
       <Icon aria-hidden size={16} strokeWidth={1.5} className={styles.icon} />

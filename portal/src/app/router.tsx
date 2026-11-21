@@ -30,8 +30,16 @@ export const routes: RouteObject[] = [
       {
         element: <Shell />,
         children: [
-          { ...planned("/", "Overview") },
-          planned("/setup", "Setup"),
+          {
+            path: "/",
+            lazy: async () => ({ Component: (await import("../pages/Home")).Home }),
+            handle: { crumb: "Overview" },
+          },
+          {
+            path: "/setup",
+            lazy: async () => ({ Component: (await import("../pages/sources/Setup")).Setup }),
+            handle: { crumb: "Set up" },
+          },
           planned("/incidents/*", "Incidents"),
           {
             path: "/findings",
@@ -68,7 +76,30 @@ export const routes: RouteObject[] = [
             }),
             handle: { crumb: "Inventory" },
           },
-          planned("/sources/*", "Sources"),
+          {
+            path: "/sources",
+            lazy: async () => ({ Component: (await import("../pages/sources/Sources")).Sources }),
+            handle: { crumb: "Sources" },
+          },
+          {
+            path: "/sources/new/:connector",
+            lazy: async () => ({ Component: (await import("../pages/sources/Setup")).Setup }),
+            handle: { crumb: "Sources" },
+          },
+          {
+            path: "/sources/:sourceId",
+            lazy: async () => ({
+              Component: (await import("../pages/sources/SourcePage")).SourcePage,
+            }),
+            handle: { crumb: "Sources" },
+          },
+          {
+            path: "/sources/:sourceId/settings",
+            lazy: async () => ({
+              Component: (await import("../pages/sources/SourceSettings")).SourceSettings,
+            }),
+            handle: { crumb: "Sources" },
+          },
           planned("/settings/tokens/*", "Tokens"),
           planned("/settings/audit", "Audit log"),
           {

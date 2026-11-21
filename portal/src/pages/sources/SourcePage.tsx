@@ -1,0 +1,258 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+/** One source (portal spec 4.12): status, runs, what it adds and its configuration. */
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { Link, useParams } from "react-router";
+
+import { api, ApiError, unwrap, type Schemas } from "../../api/client";
+import { hasScope, useMe } from "../../app/session";
+import { LoadError, Loading, LoadMore } from "../../components/BlockState";
+import { Button } from "../../components/Button";
+import { InlineAlert } from "../../components/Feedback";
+import { Status, type StatusKind } from "../../components/Status";
+import { Time } from "../../components/Time";
+import { formatNumber, plural } from "../../lib/format";
+import { NotFound } from "../NotFound";
+import { MODE_WORD, sourceStatus, useCollectNow, useConnectors, useOpenFindings } from "./data";
+import { display, fieldsOf } from "./schemaForm";
+import styles from "./Sources.module.css";
+
+type Job = Schemas["JobOut"];
+
+const JOB_STATUS: Record<Job["status"], { kind: StatusKind; word: string }> = {
+  queued: { kind: "not-set-up", word: "Queued" },
+  running: { kind: "running", word: "Running" },
+  succeeded: { kind: "imported", word: "Succeeded" },
+  failed: { kind: "error", word: "Failed" },
+  cancelled: { kind: "skipped", word: "Cancelled" },
+};
+
+function duration(job: Job): string {
+  if (!job.started_at || !job.finished_at) return "";
+  const seconds = Math.max(
+    0,
+    (new Date(job.finished_at).getTime() - new Date(job.started_at).getTime()) / 1000,
+  );
+  return seconds < 60 ? `${Math.round(seconds)} s` : `${Math.round(seconds / 60)} min`;
+}
+
+export function SourcePage() {
+  const id = useParams().sourceId ?? "";
+  const me = useMe().data;
+  const canWrite = hasScope(me, "sources:write");
+  const source = useQuery({
+    queryKey: ["sources", id],
+    queryFn: async () =>
+      unwrap(await api.GET("/v1/sources/{source_id}", { params: { path: { source_id: id } } })),
+    refetchInterval: 15_000,
+  });
+  const connectors = useConnectors();
+  const collect = useCollectNow(id);
+  const open = useOpenFindings(id, hasScope(me, "findings:read"));
+  const entities = useQuery({
+    queryKey: ["sources", id, "entities"],
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/v1/entities", {
+          params: { query: { source_id: id, limit: 1, count: true } },
+        }),
+      ).total ?? 0,
+    enabled: hasScope(me, "entities:read"),
+  });
+  const runs = useInfiniteQuery({
+    queryKey: ["sources", id, "runs"],
+    queryFn: async ({ pageParam }) =>
+      unwrap(
+        await api.GET("/v1/sources/{source_id}/runs", {
+          params: { path: { source_id: id }, query: { limit: 20, cursor: pageParam } },
+        }),
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    refetchInterval: 15_000,
+  });
+
+  if (source.isPending) {
+    return (
+      <div className={styles.page}>
+        <Loading label="Loading the source" rows={5} />
+      </div>
+    );
+  }
+  if (source.isError) {
+    if (source.error instanceof ApiError && source.error.status === 404) return <NotFound />;
+    return (
+      <div className={styles.page}>
+        <LoadError what="the source" error={source.error} onRetry={() => void source.refetch()} />
+      </div>
+    );
+  }
+  const data = source.data;
+  const connector = connectors.data?.find((c) => c.name === data.connector);
+  const tool = connector?.display_name ?? data.connector;
+  const status = sourceStatus(data);
+  const jobs = runs.data?.pages.flatMap((page) => page.items) ?? [];
+  const lastSuccess = data.last_success_at;
+
+  return (
+    <div className={styles.page}>
+      <Link to="/sources" className={styles.back}>
+        Back to sources
+      </Link>
+      <header className={styles.headerRow}>
+        <div className={styles.titleBlock}>
+          <p className={styles.muted}>
+            {tool}, {MODE_WORD[data.mode]}
+          </p>
+          <h1>{data.name}</h1>
+          <Status kind={status.kind} />
+        </div>
+        <div className={styles.formActions}>
+          {canWrite && data.mode === "connect" && (
+            <Button
+              variant="primary"
+              onPress={() => collect.mutate()}
+              isWorking={collect.isPending}
+              workingLabel="Queuing"
+            >
+              Collect now
+            </Button>
+          )}
+          {canWrite && (
+            <Link to={`/sources/${id}/settings`} className={styles.secondaryLink}>
+              Settings
+            </Link>
+          )}
+        </div>
+      </header>
+
+      {data.status === "error" && (
+        <InlineAlert
+          title={`${tool} stopped answering as expected`}
+          action={
+            canWrite && (
+              <Link to={`/sources/${id}/settings`} className={styles.secondaryLink}>
+                Fix the connection
+              </Link>
+            )
+          }
+        >
+          {data.status_detail ?? "The last run failed."}{" "}
+          {lastSuccess ? (
+            <>
+              Nothing new has arrived since the last good run, <Time value={lastSuccess} lower />.
+            </>
+          ) : (
+            "No run has succeeded yet."
+          )}
+        </InlineAlert>
+      )}
+
+      <div className={styles.facts}>
+        <div>
+          <span className={styles.label}>Open findings</span>
+          <span className={styles.big}>
+            {open.data !== undefined ? formatNumber(open.data) : "Not shown"}
+          </span>
+        </div>
+        <div>
+          <span className={styles.label}>Entities it names</span>
+          <span className={styles.big}>
+            {entities.data !== undefined ? formatNumber(entities.data) : "Not shown"}
+          </span>
+        </div>
+        <div>
+          <span className={styles.label}>Collects</span>
+          <span className={styles.big}>
+            {data.enabled ? `Every ${plural(data.schedule_minutes, "minute")}` : "Paused"}
+          </span>
+        </div>
+        <div>
+          <span className={styles.label}>Last good run</span>
+          <span className={styles.big}>{lastSuccess ? <Time value={lastSuccess} /> : "Never"}</span>
+        </div>
+      </div>
+
+      <section aria-labelledby="runs" className={styles.section}>
+        <h2 id="runs">Runs</h2>
+        {runs.isPending && <Loading label="Loading runs" rows={3} />}
+        {runs.isSuccess && jobs.length === 0 && <p className={styles.muted}>No run yet.</p>}
+        {jobs.length > 0 && (
+          <>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th scope="col">Result</th>
+                  <th scope="col">Started</th>
+                  <th scope="col">Duration</th>
+                  <th scope="col">Records</th>
+                  <th scope="col">Note</th>
+                </tr>
+              </thead>
+              <tbody>
+                {jobs.map((job) => (
+                  <tr key={job.id}>
+                    <td>
+                      <Status
+                        kind={JOB_STATUS[job.status].kind}
+                        word={JOB_STATUS[job.status].word}
+                      />
+                    </td>
+                    <td>
+                      <Time value={job.started_at ?? job.created_at} />
+                    </td>
+                    <td className="tabular">{duration(job)}</td>
+                    <td className="tabular">
+                      {job.result ? formatNumber(job.result.records) : ""}
+                    </td>
+                    <td className={styles.note}>
+                      {job.error ??
+                        (job.result
+                          ? `${plural(job.result.findings_new, "new finding")}, ${formatNumber(job.result.findings_updated)} updated, ${plural(job.result.entities, "entity", "entities")}`
+                          : JOB_STATUS[job.status].word)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <LoadMore
+              shown={jobs.length}
+              hasMore={Boolean(runs.hasNextPage)}
+              isLoading={runs.isFetchingNextPage}
+              onLoadMore={() => void runs.fetchNextPage()}
+              page={20}
+            />
+          </>
+        )}
+      </section>
+
+      {connector && (
+        <section aria-labelledby="configuration" className={styles.section}>
+          <h2 id="configuration">Configuration</h2>
+          <dl className={styles.config}>
+            {fieldsOf(connector.config_schema)
+              .filter(
+                (field) =>
+                  data.config[field.name] !== undefined && data.config[field.name] !== null,
+              )
+              .map((field) => (
+                <div key={field.name}>
+                  <dt>{field.title}</dt>
+                  <dd className={field.type === "boolean" ? "" : styles.mono}>
+                    {field.type === "boolean"
+                      ? data.config[field.name]
+                        ? "Yes"
+                        : "No"
+                      : display(field, data.config[field.name])}
+                  </dd>
+                </div>
+              ))}
+            <div>
+              <dt>Credentials</dt>
+              <dd>{data.secrets_stored ? "Stored, never shown" : "None stored"}</dd>
+            </div>
+          </dl>
+        </section>
+      )}
+    </div>
+  );
+}
