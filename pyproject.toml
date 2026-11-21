@@ -10,6 +10,7 @@ dependencies = [
     "lykoi-api",
     "lykoi-cli",
     "lykoi-connector-sdk",
+    "lykoi-connector-prowler",
     "lykoi-connector-trivy",
     "lykoi-connector-wazuh",
     "lykoi-core",
@@ -32,6 +33,7 @@ members = [
     "api",
     "core",
     "connectors/sdk",
+    "connectors/prowler",
     "connectors/trivy",
     "connectors/wazuh",
     "mcp",
@@ -42,6 +44,7 @@ members = [
 lykoi-api = { workspace = true }
 lykoi-cli = { workspace = true }
 lykoi-connector-sdk = { workspace = true }
+lykoi-connector-prowler = { workspace = true }
 lykoi-connector-trivy = { workspace = true }
 lykoi-connector-wazuh = { workspace = true }
 lykoi-core = { workspace = true }
@@ -54,7 +57,9 @@ src = [
     "api/src",
     "core/src",
     "connectors/sdk/src",
+    "connectors/prowler/src",
     "connectors/trivy/src",
+    "connectors/prowler/src",
     "connectors/trivy/src",
     "connectors/wazuh/src",
     "mcp/src",
@@ -81,6 +86,7 @@ mypy_path = [
     "api/src",
     "core/src",
     "connectors/sdk/src",
+    "connectors/prowler/src",
     "connectors/trivy/src",
     "connectors/wazuh/src",
     "mcp/src",
@@ -90,6 +96,7 @@ files = [
     "api/src",
     "core/src",
     "connectors/sdk/src",
+    "connectors/prowler/src",
     "connectors/trivy/src",
     "connectors/wazuh/src",
     "mcp/src",
@@ -99,6 +106,7 @@ files = [
     "api/tests",
     "core/tests",
     "connectors/sdk/tests",
+    "connectors/prowler/tests",
     "connectors/trivy/tests",
     "connectors/wazuh/tests",
 ]
@@ -121,6 +129,7 @@ testpaths = [
     "api/tests",
     "core/tests",
     "connectors/sdk/tests",
+    "connectors/prowler/tests",
     "connectors/trivy/tests",
     "connectors/wazuh/tests",
 ]

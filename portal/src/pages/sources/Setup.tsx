@@ -16,7 +16,10 @@ import { sourceStatus, useConnectors, useSources } from "./data";
 import styles from "./Sources.module.css";
 
 /** Tools on the way (ROADMAP F2, F3, F7): said plainly until their connectors exist. */
-const COMING = ["Prowler (cloud posture)", "OpenCTI (threat intelligence)"];
+const COMING: Record<string, string> = {
+  prowler: "Prowler (cloud posture)",
+  opencti: "OpenCTI (threat intelligence)",
+};
 
 export function Setup() {
   const me = useMe().data;
@@ -53,6 +56,10 @@ export function Setup() {
   const list = (connectors.data ?? []).filter((c) => !only || c.name === only);
   const ready = (sources.data?.items ?? []).some((s) => s.status === "ok");
   const open = expanded ?? list[0]?.name ?? null;
+  const installed = new Set((connectors.data ?? []).map((c) => c.name));
+  const coming = Object.entries(COMING)
+    .filter(([name]) => !installed.has(name))
+    .map(([, words]) => words);
 
   return (
     <div className={`${styles.page} ${styles.narrow}`}>
@@ -120,7 +127,8 @@ export function Setup() {
 
       {!only && (
         <p className={styles.muted}>
-          On the way: {COMING.join(", ")}. You can change all of this later in Sources.
+          {coming.length > 0 && `On the way: ${coming.join(", ")}. `}You can change all of this
+          later in Sources.
         </p>
       )}
     </div>

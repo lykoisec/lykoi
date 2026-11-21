@@ -1,0 +1,261 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Parse Prowler json-ocsf reports and map them to Lykoi (ADR 0012)."""
+
+from collections.abc import Iterable, Iterator
+from datetime import UTC, datetime
+from typing import Any, BinaryIO, ClassVar
+
+from py_ocsf_models.events.findings.activity_id import ActivityID
+from py_ocsf_models.events.findings.compliance_finding import ComplianceFinding
+from py_ocsf_models.events.findings.compliance_finding_type_id import ComplianceFindingTypeID
+from py_ocsf_models.events.findings.severity_id import SeverityID
+from py_ocsf_models.events.findings.status_id import StatusID
+from py_ocsf_models.objects.check import Check
+from py_ocsf_models.objects.compliance import Compliance
+from py_ocsf_models.objects.compliance_status import StatusID as ComplianceStatusID
+from py_ocsf_models.objects.finding_info import FindingInformation
+from py_ocsf_models.objects.metadata import Metadata
+from py_ocsf_models.objects.product import Product
+from py_ocsf_models.objects.remediation import Remediation
+from py_ocsf_models.objects.resource_details import ResourceDetails
+from pydantic import BaseModel, JsonValue
+
+from lykoi.connectors.sdk import (
+    ConnectorInfo,
+    EntityKind,
+    EntityRef,
+    FileSource,
+    Identifier,
+    IdentifierScheme,
+    RawRecord,
+    RelationshipKind,
+    RelationshipRef,
+    iter_json_array,
+)
+
+SUPPORTED = {"aws", "kubernetes"}
+SEVERITY = {
+    "critical": SeverityID.Critical,
+    "high": SeverityID.High,
+    "medium": SeverityID.Medium,
+    "low": SeverityID.Low,
+    "informational": SeverityID.Informational,
+}
+
+
+def _str(value: Any) -> str:
+    return "" if value is None else str(value).strip()
+
+
+def _provider(result: dict[str, Any]) -> str:
+    unmapped = result.get("unmapped") or {}
+    cloud = result.get("cloud") or {}
+    return _str(unmapped.get("provider") or cloud.get("provider")).lower()
+
+
+def _time(result: dict[str, Any]) -> datetime:
+    text = _str(result.get("time_dt") or (result.get("finding_info") or {}).get("created_time_dt"))
+    try:
+        moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return datetime.now(UTC)
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)  # Prowler writes UTC
+
+
+def _keep(result: dict[str, Any], provider: str) -> dict[str, JsonValue]:
+    """What Lykoi keeps of one result: never the resource's data (specs, tags)."""
+    info = result.get("finding_info") or {}
+    cloud = result.get("cloud") or {}
+    unmapped = result.get("unmapped") or {}
+    resource = (result.get("resources") or [{}])[0] or {}
+    remediation = result.get("remediation") or {}
+    compliance = unmapped.get("compliance") or {}
+    return {
+        "provider": provider,
+        "uid": _str(info.get("uid")),
+        "check": _str((result.get("metadata") or {}).get("event_code"))
+        or _str((info.get("analytic") or {}).get("uid")),
+        "title": _str(info.get("title")),
+        "desc": _str(info.get("desc")),
+        "status_detail": _str(result.get("status_detail") or result.get("message")),
+        "severity": _str(result.get("severity")).lower(),
+        "risk": _str(result.get("risk_details")),
+        "account": _str((cloud.get("account") or {}).get("uid") or unmapped.get("provider_uid")),
+        "account_name": _str((cloud.get("account") or {}).get("name")),
+        "region": _str(resource.get("region") or cloud.get("region")),
+        "resource": {
+            "uid": _str(resource.get("uid")),
+            "name": _str(resource.get("name")),
+            "type": _str(resource.get("type")),
+            "namespace": _str(resource.get("namespace")),
+            "service": _str((resource.get("group") or {}).get("name")),
+        },
+        "remediation": _str(remediation.get("desc")),
+        "references": list[JsonValue]([_str(r) for r in remediation.get("references") or []][:20]),
+        "compliance": {
+            _str(framework): list[JsonValue]([_str(r) for r in requirements or []][:50])
+            for framework, requirements in list(compliance.items())[:100]
+            if isinstance(requirements, list)
+        },
+    }
+
+
+class ProwlerConnector(FileSource):
+    info: ClassVar[ConnectorInfo] = ConnectorInfo(
+        name="prowler",
+        version="0.1.0",
+        supported_source_versions=">=5.0,<6",
+        display_name="Prowler",
+        description="Cloud and Kubernetes posture checks, from Prowler json-ocsf reports.",
+    )
+    file_command: ClassVar[str] = (
+        "prowler aws --output-formats json-ocsf --output-directory . --output-filename report"
+    )
+
+    def parse(self, stream: BinaryIO) -> Iterator[RawRecord]:
+        """A ``fail`` or ``pass`` record per result; MANUAL results are skipped.
+
+        The report is untrusted: it is read as JSON only, one result at a time,
+        and refused (ValueError) if it is not a Prowler report Lykoi supports.
+        """
+        for result in iter_json_array(stream):
+            if not isinstance(result, dict):
+                raise ValueError("This is not a Prowler json-ocsf report.")
+            product = _str(((result.get("metadata") or {}).get("product") or {}).get("name"))
+            if product.lower() != "prowler" or not (result.get("finding_info") or {}).get("uid"):
+                raise ValueError("This is not a Prowler json-ocsf report.")
+            provider = _provider(result)
+            if provider == "iac":
+                raise ValueError(
+                    "Infrastructure as code reports are not supported yet: Lykoi tracks "
+                    "deployed things. Upload a report of an AWS account or a Kubernetes cluster."
+                )
+            if provider not in SUPPORTED:
+                raise ValueError(
+                    f"Prowler reports for {provider or 'this provider'} are not supported yet. "
+                    "Lykoi reads AWS and Kubernetes reports."
+                )
+            status = _str(result.get("status_code")).upper()
+            if status not in ("FAIL", "PASS"):
+                continue  # MANUAL: a person has to check it, nothing to store
+            yield RawRecord(
+                source="prowler",
+                kind=status.lower(),
+                observed_at=_time(result),
+                data=_keep(result, provider),
+            )
+
+    def resolves(self, record: RawRecord) -> Iterable[str]:
+        """A PASS resolves the FAIL of the same check on the same resource (ADR 0012)."""
+        uid = _str(record.data.get("uid"))
+        return [uid] if record.kind == "pass" and uid else []
+
+    def entities(self, record: RawRecord) -> Iterable[EntityRef | RelationshipRef]:
+        if record.kind != "fail":
+            return []
+        data: dict[str, Any] = record.data
+        account = self._account(data)
+        if account is None:
+            return []
+        refs: list[EntityRef | RelationshipRef] = [account]
+        resource = self._resource(data)
+        if resource is not None:
+            refs.append(resource)
+            refs.append(
+                RelationshipRef(
+                    kind=RelationshipKind.BELONGS_TO, source_entity=resource, target_entity=account
+                )
+            )
+        return refs
+
+    @staticmethod
+    def _account(data: dict[str, Any]) -> EntityRef | None:
+        uid = _str(data.get("account"))
+        if not uid:
+            return None
+        scheme: IdentifierScheme = (
+            "aws_account_id" if data.get("provider") == "aws" else "k8s_cluster"
+        )
+        return EntityRef(
+            kind=EntityKind.CLOUD_ACCOUNT,
+            identifiers=(Identifier(scheme=scheme, value=uid),),
+            display_name=_str(data.get("account_name")) or uid,
+        )
+
+    @staticmethod
+    def _resource(data: dict[str, Any]) -> EntityRef | None:
+        resource = data.get("resource") or {}
+        uid, name = _str(resource.get("uid")), _str(resource.get("name"))
+        scheme: IdentifierScheme
+        if data.get("provider") == "aws":
+            if not uid.startswith("arn:"):
+                return None  # account-level checks name no resource of their own
+            scheme = "aws_arn"
+        else:
+            if not uid:
+                return None
+            scheme = "k8s_uid"
+        namespace = _str(resource.get("namespace"))
+        shown = f"{namespace}/{name}" if namespace and name else name or uid
+        return EntityRef(
+            kind=EntityKind.CLOUD_RESOURCE,
+            identifiers=(Identifier(scheme=scheme, value=uid),),
+            display_name=shown,
+        )
+
+    def normalize(self, record: RawRecord) -> Iterable[BaseModel]:
+        if record.kind != "fail":
+            return []
+        data: dict[str, Any] = record.data
+        resource = data.get("resource") or {}
+        check = _str(data.get("check"))
+        frameworks: dict[str, list[str]] = data.get("compliance") or {}
+        title = _str(data.get("title")) or check
+        return [
+            ComplianceFinding(
+                metadata=Metadata(
+                    product=Product(vendor_name="Prowler", name="Prowler"), log_provider="prowler"
+                ),
+                activity_id=ActivityID.Create,
+                type_uid=ComplianceFindingTypeID.Create,
+                severity_id=SEVERITY.get(_str(data.get("severity")), SeverityID.Unknown),
+                status_id=StatusID.New,
+                time=int(record.observed_at.timestamp() * 1000),
+                time_dt=record.observed_at,
+                finding_info=FindingInformation(
+                    uid=_str(data.get("uid"))[:500],
+                    title=title[:1000],
+                    desc=_str(data.get("desc")) or None,
+                ),
+                message=_str(data.get("status_detail")) or None,
+                compliance=Compliance(
+                    control=check,
+                    status_id=ComplianceStatusID.Fail,
+                    # The check is the problem, never one framework (ADR 0012).
+                    checks=[Check(uid=check, name=title, status_id=ComplianceStatusID.Fail)],
+                    standards=sorted(frameworks) or None,
+                    requirements=[
+                        f"{framework} {requirement}"
+                        for framework, requirements in sorted(frameworks.items())
+                        for requirement in requirements
+                    ][:200]
+                    or None,
+                ),
+                remediation=Remediation(
+                    desc=_str(data.get("remediation")),
+                    references=data.get("references") or None,
+                )
+                if data.get("remediation")
+                else None,
+                resources=[
+                    ResourceDetails(
+                        uid=_str(resource.get("uid")) or None,
+                        name=_str(resource.get("name")) or None,
+                        type=_str(resource.get("type")) or None,
+                        namespace=_str(resource.get("namespace")) or None,
+                        region=_str(data.get("region")) or None,
+                    )
+                ],
+                unmapped={"risk_details": _str(data.get("risk"))} if data.get("risk") else None,
+            )
+        ]

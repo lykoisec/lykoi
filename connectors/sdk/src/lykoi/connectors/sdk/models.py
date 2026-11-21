@@ -81,6 +81,8 @@ IdentifierScheme = Literal[
     "entra_object_id",
     "ip",
     "source_object",
+    "k8s_cluster",
+    "k8s_uid",
     # Weak
     "hostname",
     "fqdn",
@@ -103,6 +105,8 @@ STRENGTH: dict[str, Strength] = {
     "entra_object_id": Strength.STRONG,
     "ip": Strength.STRONG,
     "source_object": Strength.STRONG,
+    "k8s_cluster": Strength.STRONG,  # the context name: unique across clusters (ADR 0012)
+    "k8s_uid": Strength.STRONG,  # a Kubernetes object's UID
     "hostname": Strength.WEAK,
     "fqdn": Strength.WEAK,
     "mac": Strength.WEAK,

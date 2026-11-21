@@ -1,0 +1,24 @@
+[project]
+name = "lykoi-connector-prowler"
+version = "0.1.0"
+description = "Lykoi connector for Prowler reports."
+license = "AGPL-3.0-or-later"
+requires-python = ">=3.12"
+dependencies = [
+    "lykoi-connector-sdk",
+    "py-ocsf-models>=0.10.0",
+    "pydantic>=2.14.3",
+]
+
+[project.entry-points."lykoi.connectors"]
+prowler = "lykoi.connectors.prowler:ProwlerConnector"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lykoi"]
+
+[tool.uv.sources]
+lykoi-connector-sdk = { workspace = true }

@@ -1,0 +1,194 @@
+[
+ {
+  "message": "Instance has very low backup retention period.",
+  "metadata": {
+   "event_code": "AWS-0077",
+   "product": {
+    "name": "Prowler",
+    "uid": "prowler",
+    "vendor_name": "Prowler",
+    "version": "5.51.0"
+   },
+   "profiles": [
+    "cloud",
+    "datetime"
+   ],
+   "version": "1.5.0"
+  },
+  "severity_id": 3,
+  "severity": "Medium",
+  "status": "New",
+  "status_code": "FAIL",
+  "status_detail": "Instance has very low backup retention period.",
+  "status_id": 1,
+  "unmapped": {
+   "related_url": "",
+   "categories": [],
+   "depends_on": [],
+   "related_to": [],
+   "additional_urls": [
+    "https://hub.prowler.com/check/AWS-0077"
+   ],
+   "notes": "",
+   "compliance": {},
+   "scan_id": "01a1ff8f-91d7-7161-8ca4-ea0272083815",
+   "provider_uid": "iac",
+   "provider": "iac"
+  },
+  "activity_name": "Create",
+  "activity_id": 1,
+  "finding_info": {
+   "analytic": {
+    "category": "terraform",
+    "name": "RDS Cluster and RDS instance should have backup retention longer than default 1 day",
+    "type": "Rule",
+    "type_id": 1,
+    "uid": "AWS-0077"
+   },
+   "created_time": 1795288961,
+   "created_time_dt": "2026-11-21T19:22:41.495559",
+   "desc": "RDS backup retention for clusters defaults to 1 day, this may not be enough to identify and respond to an issue. Backup retention periods should be set to a period that is a balance on cost and limiting risk.\n",
+   "title": "RDS Cluster and RDS instance should have backup retention longer than default 1 day",
+   "types": [
+    "Infrastructure as Code"
+   ],
+   "uid": "prowler-iac-AWS-0077-iac-branch-main.tf-25:35"
+  },
+  "resources": [
+   {
+    "region": "branch",
+    "data": {},
+    "group": {
+     "name": "terraform"
+    },
+    "labels": [],
+    "name": "main.tf",
+    "type": "iac",
+    "uid": "main.tf"
+   }
+  ],
+  "category_name": "Findings",
+  "category_uid": 2,
+  "class_name": "Detection Finding",
+  "class_uid": 2004,
+  "cloud": {
+   "account": {
+    "name": "iac",
+    "type": "Other",
+    "type_id": 99,
+    "uid": "iac",
+    "labels": []
+   },
+   "org": {},
+   "provider": "iac",
+   "region": "branch"
+  },
+  "remediation": {
+   "desc": "Explicitly set the retention period to greater than the default",
+   "references": [
+    "https://hub.prowler.com/check/AWS-0077"
+   ]
+  },
+  "risk_details": "This provider has not defined a risk for this check.",
+  "time": 1795288961,
+  "time_dt": "2026-11-21T19:22:41.495559",
+  "type_uid": 200401,
+  "type_name": "Detection Finding: Create"
+ },
+ {
+  "message": "Instance does not have storage encryption enabled.",
+  "metadata": {
+   "event_code": "AWS-0080",
+   "product": {
+    "name": "Prowler",
+    "uid": "prowler",
+    "vendor_name": "Prowler",
+    "version": "5.51.0"
+   },
+   "profiles": [
+    "cloud",
+    "datetime"
+   ],
+   "version": "1.5.0"
+  },
+  "severity_id": 4,
+  "severity": "High",
+  "status": "New",
+  "status_code": "FAIL",
+  "status_detail": "Instance does not have storage encryption enabled.",
+  "status_id": 1,
+  "unmapped": {
+   "related_url": "",
+   "categories": [],
+   "depends_on": [],
+   "related_to": [],
+   "additional_urls": [
+    "https://hub.prowler.com/check/AWS-0080"
+   ],
+   "notes": "",
+   "compliance": {},
+   "scan_id": "01a1ff8f-91d7-7161-8ca4-ea0272083815",
+   "provider_uid": "iac",
+   "provider": "iac"
+  },
+  "activity_name": "Create",
+  "activity_id": 1,
+  "finding_info": {
+   "analytic": {
+    "category": "terraform",
+    "name": "RDS encryption has not been enabled at a DB Instance level.",
+    "type": "Rule",
+    "type_id": 1,
+    "uid": "AWS-0080"
+   },
+   "created_time": 1795288961,
+   "created_time_dt": "2026-11-21T19:22:41.495559",
+   "desc": "Encryption should be enabled for an RDS Database instances.\nWhen enabling encryption by setting the kms_key_id.\n",
+   "title": "RDS encryption has not been enabled at a DB Instance level.",
+   "types": [
+    "Infrastructure as Code"
+   ],
+   "uid": "prowler-iac-AWS-0080-iac-branch-main.tf-33:33"
+  },
+  "resources": [
+   {
+    "region": "branch",
+    "data": {},
+    "group": {
+     "name": "terraform"
+    },
+    "labels": [],
+    "name": "main.tf",
+    "type": "iac",
+    "uid": "main.tf"
+   }
+  ],
+  "category_name": "Findings",
+  "category_uid": 2,
+  "class_name": "Detection Finding",
+  "class_uid": 2004,
+  "cloud": {
+   "account": {
+    "name": "iac",
+    "type": "Other",
+    "type_id": 99,
+    "uid": "iac",
+    "labels": []
+   },
+   "org": {},
+   "provider": "iac",
+   "region": "branch"
+  },
+  "remediation": {
+   "desc": "Enable encryption for RDS instances",
+   "references": [
+    "https://hub.prowler.com/check/AWS-0080"
+   ]
+  },
+  "risk_details": "This provider has not defined a risk for this check.",
+  "time": 1795288961,
+  "time_dt": "2026-11-21T19:22:41.495559",
+  "type_uid": 200401,
+  "type_name": "Detection Finding: Create"
+ }
+]

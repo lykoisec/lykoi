@@ -42,6 +42,12 @@ RECORDED = {
         },
         {"manager_password": "x", "indexer_password": "y"},
     ),
+    "prowler-kubernetes-kind": (
+        "prowler",
+        ROOT / "connectors" / "prowler" / "tests" / "fixtures" / "kubernetes-kind.ocsf.json",
+        {},
+        None,
+    ),
     "trivy-python-3.12-slim-trixie": (
         "trivy",
         ROOT / "connectors" / "trivy" / "tests" / "fixtures" / "python-3.12-slim-trixie.json",

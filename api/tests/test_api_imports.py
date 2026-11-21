@@ -23,6 +23,7 @@ from lykoi.core.worker import run_once
 from .conftest import MakeToken
 
 REPORT = Path(__file__).parents[2] / "connectors/trivy/tests/fixtures/python-3.12-slim-trixie.json"
+PROWLER = Path(__file__).parents[2] / "connectors/prowler/tests/fixtures/kubernetes-kind.ocsf.json"
 
 WAZUH = {
     "manager_url": "https://wazuh.example:55000",
@@ -234,3 +235,31 @@ def test_a_lost_file_fails_the_import(api: Api) -> None:
     done = api.client.get(f"/v1/imports/{response.json()['id']}", headers=api.headers).json()
 
     assert done["status"] == "failed" and "Upload it again" in done["error"]
+
+
+def test_a_prowler_pass_resolves_its_fail_and_a_new_fail_reopens_it(api: Api) -> None:
+    source = api.source("prowler")
+    results: list[dict[str, Any]] = json.loads(PROWLER.read_text())
+    assert api.imported(source, PROWLER.read_bytes())["status"] == "done"
+    assert api.open_findings(source) == 48
+
+    # The privileged pod is fixed: the next scan reports that check as PASS.
+    fixed = [dict(r) for r in results]
+    target = next(
+        r
+        for r in fixed
+        if r["metadata"]["event_code"] == "core_minimize_privileged_containers"
+        and r["resources"][0].get("namespace") == "shop"
+    )
+    target["status_code"] = "PASS"
+    filtered = [target]  # a filtered scan: one check only, nothing else is touched
+    api.imported(source, json.dumps(filtered).encode())
+    assert api.open_findings(source) == 47
+
+    target["status_code"] = "FAIL"
+    api.imported(source, json.dumps(filtered).encode())
+    assert api.open_findings(source) == 48
+    clusters = api.client.get(
+        "/v1/entities", params={"kind": "cloud_account"}, headers=api.headers
+    ).json()["items"]
+    assert [c["display_name"] for c in clusters] == ["kind-lykoi-prowler"]
