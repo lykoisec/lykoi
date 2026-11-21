@@ -23,6 +23,7 @@ from lykoi.connectors.sdk.testing import load_recorded
 from lykoi.connectors.wazuh import WazuhConnector
 from lykoi.core.db.models import ApiToken, EntityIdentifier, Job, Source
 from lykoi.core.ingest import ingest
+from lykoi.core.secrets import decrypt
 from lykoi.core.sources import build
 
 FIXTURE = (
@@ -160,6 +161,29 @@ def test_updating_listing_and_deleting_sources(api: Api) -> None:
     assert [s["name"] for s in api.get("/v1/sources")["items"]] == ["Lab Wazuh"]
     assert api.call("DELETE", f"/v1/sources/{source['id']}").status_code == 204
     assert api.call("GET", f"/v1/sources/{source['id']}").status_code == 404
+
+
+def test_updating_one_credential_keeps_the_others(api: Api) -> None:
+    source = api.call("POST", "/v1/sources", json=WAZUH).json()
+
+    updated = api.call(
+        "PATCH",
+        f"/v1/sources/{source['id']}",
+        json={"secrets": {"manager_password": "rotated-secret"}},
+    )
+
+    assert updated.status_code == 200, updated.text
+    with _db(api) as session:
+        stored = session.scalar(select(Source.secrets_encrypted))
+    assert stored is not None
+    assert decrypt(stored) == {
+        "manager_password": "rotated-secret",
+        "indexer_password": "indexer-secret",
+    }
+    unknown = api.call(
+        "PATCH", f"/v1/sources/{source['id']}", json={"secrets": {"api_key": "nope"}}
+    )
+    assert unknown.status_code == 422
 
 
 def test_deleting_a_source_keeps_its_findings(lab: Api) -> None:

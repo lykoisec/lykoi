@@ -304,7 +304,7 @@ class SourceUpdate(Model):
     config: dict[str, Any] | None = None
     secrets: dict[str, str] | None = Field(
         default=None,
-        description="Replaces all stored credentials.",
+        description="Credentials to replace, by name. Those not sent keep their stored value.",
         json_schema_extra={"writeOnly": True},
     )
     schedule_minutes: int | None = Field(default=None, ge=5, le=1440)

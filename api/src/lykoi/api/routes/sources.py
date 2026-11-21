@@ -30,7 +30,7 @@ from lykoi.api.schemas import (
 from lykoi.connectors.sdk import ApiSource, CheckCode, CheckFailed, IngestMode
 from lykoi.core import connectors, jobs
 from lykoi.core.db.models import Job, Source
-from lykoi.core.secrets import SecretKeyError, encrypt
+from lykoi.core.secrets import SecretKeyError, decrypt, encrypt
 from lykoi.core.sources import SourceError, build
 
 router = APIRouter(tags=["sources"])
@@ -180,16 +180,24 @@ async def get_source(source_id: uuid.UUID, principal: SourcesRead, session: Sess
 async def update_source(
     source_id: uuid.UUID, body: SourceUpdate, principal: SourcesWrite, session: Session
 ) -> SourceOut:
+    """Change a source. Credentials sent replace those with the same name; the rest stay."""
     source = await _get(session, source_id)
-    if body.config is not None or body.secrets is not None:
+    secrets: dict[str, str] | None = None
+    if body.secrets is not None:
+        try:
+            stored = decrypt(source.secrets_encrypted) if source.secrets_encrypted else {}
+        except SecretKeyError as error:
+            raise HTTPException(503, str(error)) from error
+        secrets = {**stored, **body.secrets}
+    if body.config is not None or secrets is not None:
         config = _validate(
             source.connector,
             body.config if body.config is not None else source.config,
-            body.secrets,
+            secrets,
         )
         source.config = config
-    if body.secrets is not None:
-        source.secrets_encrypted = _encrypt(body.secrets)
+    if secrets is not None:
+        source.secrets_encrypted = _encrypt(secrets)
     if body.name is not None:
         source.name = body.name
     if body.enabled is not None:

@@ -590,7 +590,10 @@ export interface paths {
         delete: operations["delete_source_v1_sources__source_id__delete"];
         options?: never;
         head?: never;
-        /** Update Source */
+        /**
+         * Update Source
+         * @description Change a source. Credentials sent replace those with the same name; the rest stay.
+         */
         patch: operations["update_source_v1_sources__source_id__patch"];
         trace?: never;
     };
@@ -1825,7 +1828,7 @@ export interface components {
             schedule_minutes?: number | null;
             /**
              * Secrets
-             * @description Replaces all stored credentials.
+             * @description Credentials to replace, by name. Those not sent keep their stored value.
              */
             secrets?: {
                 [key: string]: string;

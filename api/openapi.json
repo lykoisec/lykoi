@@ -2536,7 +2536,7 @@
                 "type": "null"
               }
             ],
-            "description": "Replaces all stored credentials.",
+            "description": "Credentials to replace, by name. Those not sent keep their stored value.",
             "title": "Secrets",
             "writeOnly": true
           }
@@ -6172,6 +6172,7 @@
         ]
       },
       "patch": {
+        "description": "Change a source. Credentials sent replace those with the same name; the rest stay.",
         "operationId": "update_source_v1_sources__source_id__patch",
         "parameters": [
           {
