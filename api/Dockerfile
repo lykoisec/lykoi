@@ -5,6 +5,15 @@
 
 FROM ghcr.io/astral-sh/uv:0.12.12@sha256:73d2665b478d8fa2de1cf105c6841f8e9cb6b09e568fc7700440c09f8fcd7ac4 AS uv
 
+# The portal: static files built with Node, served by the API (ADR 0007). No Node at run time.
+FROM node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0 AS portal
+WORKDIR /src/portal
+COPY portal/package.json portal/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY assets/brand /src/assets/brand
+COPY portal/ ./
+RUN npm run build
+
 FROM python:3.12-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS build
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
@@ -21,6 +30,7 @@ FROM python:3.12-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65
 RUN groupadd --system --gid 10001 lykoi \
     && useradd --system --uid 10001 --gid lykoi --no-create-home --shell /usr/sbin/nologin lykoi
 COPY --from=build /opt/lykoi/venv /opt/lykoi/venv
+COPY --from=portal /src/portal/dist /opt/lykoi/portal
 ENV PATH=/opt/lykoi/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1

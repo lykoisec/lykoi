@@ -8,6 +8,10 @@
 !connectors/
 !mcp/
 !cli/
+!portal/
+!assets/brand/
+portal/node_modules/
+portal/dist/
 **/tests/
 **/__pycache__/
 **/.venv/
