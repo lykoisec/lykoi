@@ -17,6 +17,24 @@ export default defineConfig({
     outDir: "dist",
     sourcemap: false,
     assetsInlineLimit: 0, // every asset is a file, so the CSP needs no data: URLs
+    rolldownOptions: {
+      output: {
+        // Libraries change less often than the portal: separate chunks stay cached across releases.
+        codeSplitting: {
+          groups: [
+            {
+              name: "react",
+              test: /node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/,
+            },
+            {
+              name: "react-aria",
+              test: /node_modules[\\/](react-aria-components|react-aria|@react-aria|@react-stately|@react-types|@internationalized|@swc[\\/]helpers)[\\/]/,
+            },
+            { name: "query", test: /node_modules[\\/]@tanstack[\\/]/ },
+          ],
+        },
+      },
+    },
   },
   test: {
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
