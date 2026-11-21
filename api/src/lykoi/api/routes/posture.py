@@ -1,16 +1,90 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Posture: how each security domain is doing."""
+"""Posture: how each security domain is doing, on the risk scale (ADR 0010)."""
+
+from collections import defaultdict
+from datetime import UTC, datetime
 
 from fastapi import APIRouter
+from sqlalchemy import and_, case, func, select
 
-from lykoi.api.problems import not_implemented
+from lykoi.api.db import Session
 from lykoi.api.routes.common import PostureRead
-from lykoi.api.schemas import PostureOut
+from lykoi.api.schemas import SEVERITY_BY_ID, DomainPosture, PostureOut, Severity
+from lykoi.core.db.models import (
+    RISK_DOMAINS,
+    Entity,
+    Finding,
+    FindingEntity,
+    Incident,
+    RiskContribution,
+)
+from lykoi.core.risk import DOMAIN_CAP, domain_of
 
 router = APIRouter(tags=["posture"])
 
+TOP = 10
+
 
 @router.get("/v1/posture")
-async def get_posture(principal: PostureRead) -> PostureOut:
-    """A score and open findings per domain: endpoint, cloud, vulnerability, identity…"""
-    raise not_implemented()
+async def get_posture(principal: PostureRead, session: Session) -> PostureOut:
+    """Risk per domain (0 to 100, higher is worse), open findings per domain, and counts."""
+    # Each entity's points per domain, from its stored contributions (incidents excluded).
+    per_domain: dict[str, list[float]] = defaultdict(list)
+    for domain, points in await session.execute(
+        select(RiskContribution.domain, func.sum(RiskContribution.points))
+        .where(RiskContribution.incident_id.is_(None))
+        .group_by(RiskContribution.entity_id, RiskContribution.domain)
+    ):
+        per_domain[domain].append(float(points))
+    totals = (
+        select(func.sum(RiskContribution.points).label("risk"))
+        .group_by(RiskContribution.entity_id)
+        .subquery()
+    )
+    above = await session.scalar(select(func.count()).select_from(totals).where(totals.c.risk > 70))
+
+    open_findings: dict[str, dict[Severity, int]] = defaultdict(lambda: defaultdict(int))
+    rank = case((Finding.severity_id == 99, 0), else_=Finding.severity_id)
+    for key, kind, severity, n in await session.execute(
+        select(Finding.problem_key, Entity.kind, rank, func.count(func.distinct(Finding.id)))
+        .join(
+            FindingEntity,
+            and_(
+                FindingEntity.finding_id == Finding.id, FindingEntity.finding_time == Finding.time
+            ),
+        )
+        .join(Entity, Entity.id == FindingEntity.entity_id)
+        .where(FindingEntity.role == "affected", Finding.status.in_(("new", "in_progress")))
+        .group_by(Finding.problem_key, Entity.kind, rank)
+    ):
+        word = SEVERITY_BY_ID.get(int(severity), Severity.UNKNOWN)
+        open_findings[domain_of(key, kind)][word] += int(n)
+
+    incidents: dict[Severity, int] = defaultdict(int)
+    for severity, n in await session.execute(
+        select(Incident.severity_id, func.count())
+        .where(Incident.status.in_(("open", "acknowledged")))
+        .group_by(Incident.severity_id)
+    ):
+        incidents[SEVERITY_BY_ID.get(int(severity), Severity.OTHER)] += int(n)
+
+    domains = []
+    for domain in RISK_DOMAINS:
+        worst = sorted(per_domain.get(domain, []), reverse=True)[:TOP]
+        mean = sum(worst) / len(worst) if worst else 0.0
+        domains.append(
+            DomainPosture.model_validate(
+                {
+                    "domain": domain,
+                    "score": round(min(100.0, 100.0 * mean / DOMAIN_CAP[domain]), 1),
+                    "entities": len(per_domain.get(domain, [])),
+                    "open_findings": dict(open_findings.get(domain, {})),
+                }
+            )
+        )
+    return PostureOut(
+        computed_at=datetime.now(UTC),
+        domains=domains,
+        entities_above_70=int(above or 0),
+        open_incidents=dict(incidents),
+    )

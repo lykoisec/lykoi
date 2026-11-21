@@ -257,10 +257,17 @@
             "title": "Domain",
             "type": "string"
           },
+          "entities": {
+            "description": "Entities with risk in this domain.",
+            "minimum": 0.0,
+            "title": "Entities",
+            "type": "integer"
+          },
           "open_findings": {
             "additionalProperties": {
               "type": "integer"
             },
+            "description": "Open findings in this domain, by severity.",
             "propertyNames": {
               "$ref": "#/components/schemas/Severity"
             },
@@ -268,7 +275,7 @@
             "type": "object"
           },
           "score": {
-            "description": "0 is worst, 100 is best.",
+            "description": "Risk in this domain, 0 to 100, higher is worse: the mean domain risk of its ten riskiest entities, scaled to the domain's cap (ADR 0010).",
             "maximum": 100.0,
             "minimum": 0.0,
             "title": "Score",
@@ -278,6 +285,7 @@
         "required": [
           "domain",
           "score",
+          "entities",
           "open_findings"
         ],
         "title": "DomainPosture",
@@ -508,6 +516,81 @@
           "sources"
         ],
         "title": "EntitySummary",
+        "type": "object"
+      },
+      "ExplanationCondition": {
+        "additionalProperties": false,
+        "properties": {
+          "finding_id": {
+            "format": "uuid",
+            "title": "Finding Id",
+            "type": "string"
+          },
+          "matched": {
+            "description": "What matched, in words.",
+            "title": "Matched",
+            "type": "string",
+            "x-lykoi-untrusted": true
+          },
+          "name": {
+            "description": "The rule condition this finding satisfies.",
+            "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "time": {
+            "format": "date-time",
+            "title": "Time",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string",
+            "x-lykoi-untrusted": true
+          }
+        },
+        "required": [
+          "name",
+          "matched",
+          "finding_id",
+          "time",
+          "title"
+        ],
+        "title": "ExplanationCondition",
+        "type": "object"
+      },
+      "ExplanationRule": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description"
+        ],
+        "title": "ExplanationRule",
         "type": "object"
       },
       "FindingDetail": {
@@ -1210,6 +1293,13 @@
       "IncidentDetail": {
         "additionalProperties": false,
         "properties": {
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/IncidentEntityOut"
+            },
+            "title": "Entities",
+            "type": "array"
+          },
           "entity_ids": {
             "items": {
               "format": "uuid",
@@ -1219,18 +1309,21 @@
             "type": "array"
           },
           "explanation": {
-            "additionalProperties": true,
-            "description": "Which rule matched which findings, and why.",
-            "title": "Explanation",
-            "type": "object",
-            "x-lykoi-untrusted": true
+            "$ref": "#/components/schemas/IncidentExplanation"
           },
-          "findings": {
+          "finding_list": {
+            "description": "The findings, newest first.",
             "items": {
               "$ref": "#/components/schemas/FindingOut"
             },
-            "title": "Findings",
+            "title": "Finding List",
             "type": "array"
+          },
+          "findings": {
+            "description": "Findings the incident rests on.",
+            "minimum": 0.0,
+            "title": "Findings",
+            "type": "integer"
           },
           "first_seen": {
             "format": "date-time",
@@ -1247,12 +1340,55 @@
             "title": "Last Seen",
             "type": "string"
           },
+          "next_steps": {
+            "description": "What to do next, from the rules (gap G23).",
+            "items": {
+              "type": "string"
+            },
+            "title": "Next Steps",
+            "type": "array"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
+          "resolved_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResolvedBy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "rule_id": {
             "title": "Rule Id",
             "type": "string"
           },
+          "rule_name": {
+            "description": "The correlation rule that leads the incident.",
+            "title": "Rule Name",
+            "type": "string"
+          },
           "severity": {
             "$ref": "#/components/schemas/Severity"
+          },
+          "sources": {
+            "description": "Names of the sources of those findings.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
           },
           "status": {
             "enum": [
@@ -1275,18 +1411,116 @@
           "severity",
           "status",
           "rule_id",
+          "rule_name",
           "first_seen",
           "last_seen",
+          "findings",
+          "sources",
           "entity_ids",
+          "entities",
           "explanation",
-          "findings"
+          "next_steps",
+          "finding_list"
         ],
         "title": "IncidentDetail",
+        "type": "object"
+      },
+      "IncidentEntityOut": {
+        "additionalProperties": false,
+        "description": "An entity in an incident and its part in it (gap G25).",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EntityKind"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-lykoi-untrusted": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "role": {
+            "enum": [
+              "affected",
+              "actor",
+              "target"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "role"
+        ],
+        "title": "IncidentEntityOut",
+        "type": "object"
+      },
+      "IncidentExplanation": {
+        "additionalProperties": false,
+        "description": "Why Lykoi grouped these findings (gap G6): the rule, its window and what matched.",
+        "properties": {
+          "also_matched": {
+            "description": "Other rules of the same family the evidence also meets.",
+            "items": {
+              "$ref": "#/components/schemas/ExplanationRule"
+            },
+            "title": "Also Matched",
+            "type": "array"
+          },
+          "conditions": {
+            "description": "In time order.",
+            "items": {
+              "$ref": "#/components/schemas/ExplanationCondition"
+            },
+            "title": "Conditions",
+            "type": "array"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/ExplanationRule"
+          },
+          "window_end": {
+            "format": "date-time",
+            "title": "Window End",
+            "type": "string"
+          },
+          "window_start": {
+            "format": "date-time",
+            "title": "Window Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule",
+          "also_matched",
+          "window_start",
+          "window_end",
+          "conditions"
+        ],
+        "title": "IncidentExplanation",
         "type": "object"
       },
       "IncidentOut": {
         "additionalProperties": false,
         "properties": {
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/IncidentEntityOut"
+            },
+            "title": "Entities",
+            "type": "array"
+          },
           "entity_ids": {
             "items": {
               "format": "uuid",
@@ -1295,6 +1529,12 @@
             "title": "Entity Ids",
             "type": "array"
           },
+          "findings": {
+            "description": "Findings the incident rests on.",
+            "minimum": 0.0,
+            "title": "Findings",
+            "type": "integer"
+          },
           "first_seen": {
             "format": "date-time",
             "title": "First Seen",
@@ -1314,8 +1554,21 @@
             "title": "Rule Id",
             "type": "string"
           },
+          "rule_name": {
+            "description": "The correlation rule that leads the incident.",
+            "title": "Rule Name",
+            "type": "string"
+          },
           "severity": {
             "$ref": "#/components/schemas/Severity"
+          },
+          "sources": {
+            "description": "Names of the sources of those findings.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
           },
           "status": {
             "enum": [
@@ -1338,9 +1591,13 @@
           "severity",
           "status",
           "rule_id",
+          "rule_name",
           "first_seen",
           "last_seen",
-          "entity_ids"
+          "findings",
+          "sources",
+          "entity_ids",
+          "entities"
         ],
         "title": "IncidentOut",
         "type": "object"
@@ -2101,11 +2358,30 @@
             },
             "title": "Domains",
             "type": "array"
+          },
+          "entities_above_70": {
+            "description": "Entities whose risk is above 70.",
+            "minimum": 0.0,
+            "title": "Entities Above 70",
+            "type": "integer"
+          },
+          "open_incidents": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Open incidents by severity.",
+            "propertyNames": {
+              "$ref": "#/components/schemas/Severity"
+            },
+            "title": "Open Incidents",
+            "type": "object"
           }
         },
         "required": [
           "computed_at",
-          "domains"
+          "domains",
+          "entities_above_70",
+          "open_incidents"
         ],
         "title": "PostureOut",
         "type": "object"
@@ -2210,6 +2486,74 @@
           "last_seen"
         ],
         "title": "RelationshipOut",
+        "type": "object"
+      },
+      "ResolvedBy": {
+        "additionalProperties": false,
+        "description": "What resolved an incident (gap G27).",
+        "properties": {
+          "days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "kind": {
+            "description": "`token`: a person or agent. `source`: a rescan no longer saw its findings. `quiet`: no new evidence for some days.",
+            "enum": [
+              "token",
+              "source",
+              "quiet"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "token_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Id"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "ResolvedBy",
         "type": "object"
       },
       "RiskContributionOut": {
@@ -4916,27 +5260,32 @@
     },
     "/v1/incidents": {
       "get": {
-        "description": "The incident queue, most severe and most recent first.",
+        "description": "The incident queue: most severe first, then most recent.",
         "operationId": "list_incidents_v1_incidents_get",
         "parameters": [
           {
+            "description": "Statuses to include. Default: open and acknowledged.",
             "in": "query",
             "name": "status",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "open",
-                    "acknowledged",
-                    "resolved"
-                  ],
-                  "type": "string"
+                  "items": {
+                    "enum": [
+                      "open",
+                      "acknowledged",
+                      "resolved"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
                 },
                 {
                   "type": "null"
                 }
               ],
+              "description": "Statuses to include. Default: open and acknowledged.",
               "title": "Status"
             }
           },
@@ -4957,6 +5306,37 @@
                 }
               ],
               "title": "Severity"
+            }
+          },
+          {
+            "description": "Only incidents involving this entity (gap G4).",
+            "in": "query",
+            "name": "entity_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only incidents involving this entity (gap G4).",
+              "title": "Entity Id"
+            }
+          },
+          {
+            "description": "Also return `total`: the items that match the filters.",
+            "in": "query",
+            "name": "count",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also return `total`: the items that match the filters.",
+              "title": "Count",
+              "type": "boolean"
             }
           },
           {
@@ -5064,7 +5444,7 @@
     },
     "/v1/incidents/{incident_id}": {
       "get": {
-        "description": "One incident with its explanation and findings.",
+        "description": "One incident: why Lykoi grouped it, its entities with roles, findings and next steps.",
         "operationId": "get_incident_v1_incidents__incident_id__get",
         "parameters": [
           {
@@ -5148,7 +5528,7 @@
         ]
       },
       "patch": {
-        "description": "Acknowledge, resolve or reopen an incident.",
+        "description": "Acknowledge, resolve or reopen an incident. Entity risk follows at once.",
         "operationId": "update_incident_v1_incidents__incident_id__patch",
         "parameters": [
           {
@@ -5177,7 +5557,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IncidentOut"
+                  "$ref": "#/components/schemas/IncidentDetail"
                 }
               }
             },
@@ -5318,7 +5698,7 @@
     },
     "/v1/posture": {
       "get": {
-        "description": "A score and open findings per domain: endpoint, cloud, vulnerability, identity\u2026",
+        "description": "Risk per domain (0 to 100, higher is worse), open findings per domain, and counts.",
         "operationId": "get_posture_v1_posture_get",
         "responses": {
           "200": {

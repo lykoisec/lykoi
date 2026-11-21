@@ -224,20 +224,76 @@ class FindingGroupDetail(FindingGroupOut):
     references: list[Untrusted] = Field(default_factory=list, description="Links from the source.")
 
 
+class IncidentEntityOut(Model):
+    """An entity in an incident and its part in it (gap G25)."""
+
+    id: uuid.UUID
+    kind: EntityKind
+    name: Untrusted | None = None
+    role: Literal["affected", "actor", "target"]
+
+
 class IncidentOut(Model):
     id: uuid.UUID
     title: Untrusted
     severity: Severity
     status: Literal["open", "acknowledged", "resolved"]
     rule_id: str
+    rule_name: str = Field(description="The correlation rule that leads the incident.")
     first_seen: AwareDatetime
     last_seen: AwareDatetime
+    findings: int = Field(ge=0, description="Findings the incident rests on.")
+    sources: list[str] = Field(description="Names of the sources of those findings.")
     entity_ids: list[uuid.UUID]
+    entities: list[IncidentEntityOut]
+
+
+class ExplanationCondition(Model):
+    name: str = Field(description="The rule condition this finding satisfies.")
+    matched: Untrusted = Field(description="What matched, in words.")
+    finding_id: uuid.UUID
+    time: AwareDatetime
+    title: Untrusted
+    source: str | None = None
+
+
+class ExplanationRule(Model):
+    id: str
+    name: str
+    description: str
+
+
+class IncidentExplanation(Model):
+    """Why Lykoi grouped these findings (gap G6): the rule, its window and what matched."""
+
+    rule: ExplanationRule
+    also_matched: list[ExplanationRule] = Field(
+        description="Other rules of the same family the evidence also meets."
+    )
+    window_start: AwareDatetime
+    window_end: AwareDatetime
+    conditions: list[ExplanationCondition] = Field(description="In time order.")
+
+
+class ResolvedBy(Model):
+    """What resolved an incident (gap G27)."""
+
+    kind: Literal["token", "source", "quiet"] = Field(
+        description="`token`: a person or agent. `source`: a rescan no longer saw its findings. "
+        "`quiet`: no new evidence for some days."
+    )
+    token_id: uuid.UUID | None = None
+    source_id: uuid.UUID | None = None
+    job_id: uuid.UUID | None = None
+    days: int | None = None
 
 
 class IncidentDetail(IncidentOut):
-    explanation: UntrustedObject = Field(description="Which rule matched which findings, and why.")
-    findings: list[FindingOut]
+    explanation: IncidentExplanation
+    next_steps: list[str] = Field(description="What to do next, from the rules (gap G23).")
+    resolved_at: AwareDatetime | None = None
+    resolved_by: ResolvedBy | None = None
+    finding_list: list[FindingOut] = Field(description="The findings, newest first.")
 
 
 class IncidentUpdate(Model):
@@ -246,13 +302,23 @@ class IncidentUpdate(Model):
 
 class DomainPosture(Model):
     domain: RiskDomain
-    score: float = Field(ge=0, le=100, description="0 is worst, 100 is best.")
-    open_findings: dict[Severity, int]
+    score: float = Field(
+        ge=0,
+        le=100,
+        description="Risk in this domain, 0 to 100, higher is worse: the mean domain risk of its "
+        "ten riskiest entities, scaled to the domain's cap (ADR 0010).",
+    )
+    entities: int = Field(ge=0, description="Entities with risk in this domain.")
+    open_findings: dict[Severity, int] = Field(
+        description="Open findings in this domain, by severity."
+    )
 
 
 class PostureOut(Model):
     computed_at: AwareDatetime
     domains: list[DomainPosture]
+    entities_above_70: int = Field(ge=0, description="Entities whose risk is above 70.")
+    open_incidents: dict[Severity, int] = Field(description="Open incidents by severity.")
 
 
 # Sources, imports and runners

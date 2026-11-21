@@ -123,3 +123,44 @@ def test_the_demo_attack_is_one_critical_incident(demo: Demo, fresh_database_url
     assert incident.severity_id == 5
     names = {c["name"] for c in incident.explanation["conditions"]}
     assert {"Brute force", "Access", "Persistence", "Vulnerable host"} <= names
+
+
+def test_incidents_explain_themselves_and_drive_risk(demo: Demo) -> None:
+    queue = demo.get("/v1/incidents", count="true")
+    (incident,) = queue["items"]
+    detail = demo.get(f"/v1/incidents/{incident['id']}")
+    host = next(e for e in incident["entities"] if e["role"] == "affected" and e["kind"] == "host")
+
+    assert queue["total"] == 1
+    assert (incident["severity"], incident["rule_name"]) == ("critical", "Persistence after access")
+    assert incident["sources"] == ["Wazuh (demo)"]
+    assert {e["role"] for e in incident["entities"]} >= {"affected", "actor"}
+    times = [c["time"] for c in detail["explanation"]["conditions"]]
+    assert times == sorted(times)
+    assert {r["name"] for r in detail["explanation"]["also_matched"]} >= {
+        "Access after brute force"
+    }
+    assert detail["next_steps"] and len(detail["finding_list"]) == incident["findings"]
+    assert demo.get("/v1/incidents", entity_id=host["id"])["items"][0]["id"] == incident["id"]
+    before = demo.get(f"/v1/entities/{host['id']}")["risk_score"]
+
+    resolved = demo.client.patch(
+        f"/v1/incidents/{incident['id']}", json={"status": "resolved"}, headers=demo.headers
+    )
+
+    assert resolved.status_code == 200, resolved.text
+    assert resolved.json()["resolved_by"]["kind"] == "token"
+    assert demo.get(f"/v1/entities/{host['id']}")["risk_score"] < before
+    assert demo.get("/v1/incidents")["items"] == []
+    assert len(demo.get("/v1/incidents", status="resolved")["items"]) == 1
+
+
+def test_posture_uses_the_risk_scale(demo: Demo) -> None:
+    posture = demo.get("/v1/posture")
+    domains = {d["domain"]: d for d in posture["domains"]}
+
+    assert posture["open_incidents"] == {"critical": 1}
+    assert posture["entities_above_70"] >= 1
+    assert 0 < domains["vulnerability"]["score"] <= 100
+    assert domains["vulnerability"]["open_findings"]["high"] > 0
+    assert domains["cloud"]["score"] == 0

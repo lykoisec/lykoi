@@ -347,7 +347,7 @@ export interface paths {
         };
         /**
          * List Incidents
-         * @description The incident queue, most severe and most recent first.
+         * @description The incident queue: most severe first, then most recent.
          */
         get: operations["list_incidents_v1_incidents_get"];
         put?: never;
@@ -367,7 +367,7 @@ export interface paths {
         };
         /**
          * Get Incident
-         * @description One incident with its explanation and findings.
+         * @description One incident: why Lykoi grouped it, its entities with roles, findings and next steps.
          */
         get: operations["get_incident_v1_incidents__incident_id__get"];
         put?: never;
@@ -377,7 +377,7 @@ export interface paths {
         head?: never;
         /**
          * Update Incident
-         * @description Acknowledge, resolve or reopen an incident.
+         * @description Acknowledge, resolve or reopen an incident. Entity risk follows at once.
          */
         patch: operations["update_incident_v1_incidents__incident_id__patch"];
         trace?: never;
@@ -411,7 +411,7 @@ export interface paths {
         };
         /**
          * Get Posture
-         * @description A score and open findings per domain: endpoint, cloud, vulnerability, identity…
+         * @description Risk per domain (0 to 100, higher is worse), open findings per domain, and counts.
          */
         get: operations["get_posture_v1_posture_get"];
         put?: never;
@@ -828,13 +828,21 @@ export interface components {
              * @enum {string}
              */
             domain: "endpoint" | "cloud" | "vulnerability" | "identity" | "network" | "threat_intel";
-            /** Open Findings */
+            /**
+             * Entities
+             * @description Entities with risk in this domain.
+             */
+            entities: number;
+            /**
+             * Open Findings
+             * @description Open findings in this domain, by severity.
+             */
             open_findings: {
                 [key: string]: number;
             };
             /**
              * Score
-             * @description 0 is worst, 100 is best.
+             * @description Risk in this domain, 0 to 100, higher is worse: the mean domain risk of its ten riskiest entities, scaled to the domain's cap (ADR 0010).
              */
             score: number;
         };
@@ -946,6 +954,42 @@ export interface components {
             sources: string[];
             /** @description The worst severity among those open findings. */
             worst_severity?: components["schemas"]["Severity"] | null;
+        };
+        /** ExplanationCondition */
+        ExplanationCondition: {
+            /**
+             * Finding Id
+             * Format: uuid
+             */
+            finding_id: string;
+            /**
+             * Matched
+             * @description What matched, in words.
+             */
+            matched: string;
+            /**
+             * Name
+             * @description The rule condition this finding satisfies.
+             */
+            name: string;
+            /** Source */
+            source?: string | null;
+            /**
+             * Time
+             * Format: date-time
+             */
+            time: string;
+            /** Title */
+            title: string;
+        };
+        /** ExplanationRule */
+        ExplanationRule: {
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** FindingDetail */
         FindingDetail: {
@@ -1307,17 +1351,21 @@ export interface components {
         };
         /** IncidentDetail */
         IncidentDetail: {
+            /** Entities */
+            entities: components["schemas"]["IncidentEntityOut"][];
             /** Entity Ids */
             entity_ids: string[];
+            explanation: components["schemas"]["IncidentExplanation"];
             /**
-             * Explanation
-             * @description Which rule matched which findings, and why.
+             * Finding List
+             * @description The findings, newest first.
              */
-            explanation: {
-                [key: string]: unknown;
-            };
-            /** Findings */
-            findings: components["schemas"]["FindingOut"][];
+            finding_list: components["schemas"]["FindingOut"][];
+            /**
+             * Findings
+             * @description Findings the incident rests on.
+             */
+            findings: number;
             /**
              * First Seen
              * Format: date-time
@@ -1333,9 +1381,27 @@ export interface components {
              * Format: date-time
              */
             last_seen: string;
+            /**
+             * Next Steps
+             * @description What to do next, from the rules (gap G23).
+             */
+            next_steps: string[];
+            /** Resolved At */
+            resolved_at?: string | null;
+            resolved_by?: components["schemas"]["ResolvedBy"] | null;
             /** Rule Id */
             rule_id: string;
+            /**
+             * Rule Name
+             * @description The correlation rule that leads the incident.
+             */
+            rule_name: string;
             severity: components["schemas"]["Severity"];
+            /**
+             * Sources
+             * @description Names of the sources of those findings.
+             */
+            sources: string[];
             /**
              * Status
              * @enum {string}
@@ -1344,10 +1410,63 @@ export interface components {
             /** Title */
             title: string;
         };
+        /**
+         * IncidentEntityOut
+         * @description An entity in an incident and its part in it (gap G25).
+         */
+        IncidentEntityOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["EntityKind"];
+            /** Name */
+            name?: string | null;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "affected" | "actor" | "target";
+        };
+        /**
+         * IncidentExplanation
+         * @description Why Lykoi grouped these findings (gap G6): the rule, its window and what matched.
+         */
+        IncidentExplanation: {
+            /**
+             * Also Matched
+             * @description Other rules of the same family the evidence also meets.
+             */
+            also_matched: components["schemas"]["ExplanationRule"][];
+            /**
+             * Conditions
+             * @description In time order.
+             */
+            conditions: components["schemas"]["ExplanationCondition"][];
+            rule: components["schemas"]["ExplanationRule"];
+            /**
+             * Window End
+             * Format: date-time
+             */
+            window_end: string;
+            /**
+             * Window Start
+             * Format: date-time
+             */
+            window_start: string;
+        };
         /** IncidentOut */
         IncidentOut: {
+            /** Entities */
+            entities: components["schemas"]["IncidentEntityOut"][];
             /** Entity Ids */
             entity_ids: string[];
+            /**
+             * Findings
+             * @description Findings the incident rests on.
+             */
+            findings: number;
             /**
              * First Seen
              * Format: date-time
@@ -1365,7 +1484,17 @@ export interface components {
             last_seen: string;
             /** Rule Id */
             rule_id: string;
+            /**
+             * Rule Name
+             * @description The correlation rule that leads the incident.
+             */
+            rule_name: string;
             severity: components["schemas"]["Severity"];
+            /**
+             * Sources
+             * @description Names of the sources of those findings.
+             */
+            sources: string[];
             /**
              * Status
              * @enum {string}
@@ -1672,6 +1801,18 @@ export interface components {
             computed_at: string;
             /** Domains */
             domains: components["schemas"]["DomainPosture"][];
+            /**
+             * Entities Above 70
+             * @description Entities whose risk is above 70.
+             */
+            entities_above_70: number;
+            /**
+             * Open Incidents
+             * @description Open incidents by severity.
+             */
+            open_incidents: {
+                [key: string]: number;
+            };
         };
         /**
          * Problem
@@ -1719,6 +1860,26 @@ export interface components {
              * Format: date-time
              */
             last_seen: string;
+        };
+        /**
+         * ResolvedBy
+         * @description What resolved an incident (gap G27).
+         */
+        ResolvedBy: {
+            /** Days */
+            days?: number | null;
+            /** Job Id */
+            job_id?: string | null;
+            /**
+             * Kind
+             * @description `token`: a person or agent. `source`: a rescan no longer saw its findings. `quiet`: no new evidence for some days.
+             * @enum {string}
+             */
+            kind: "token" | "source" | "quiet";
+            /** Source Id */
+            source_id?: string | null;
+            /** Token Id */
+            token_id?: string | null;
         };
         /** RiskContributionOut */
         RiskContributionOut: {
@@ -3051,8 +3212,13 @@ export interface operations {
     list_incidents_v1_incidents_get: {
         parameters: {
             query?: {
-                status?: ("open" | "acknowledged" | "resolved") | null;
+                /** @description Statuses to include. Default: open and acknowledged. */
+                status?: ("open" | "acknowledged" | "resolved")[] | null;
                 severity?: components["schemas"]["Severity"][] | null;
+                /** @description Only incidents involving this entity (gap G4). */
+                entity_id?: string | null;
+                /** @description Also return `total`: the items that match the filters. */
+                count?: boolean;
                 /** @description Items per page. */
                 limit?: number;
                 /** @description `next_cursor` from the previous page. */
@@ -3198,7 +3364,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["IncidentOut"];
+                    "application/json": components["schemas"]["IncidentDetail"];
                 };
             };
             /** @description Unauthorized */
