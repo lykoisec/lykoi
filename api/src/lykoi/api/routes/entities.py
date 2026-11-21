@@ -9,10 +9,10 @@ from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import and_, exists, or_, select
 
 from lykoi.api.db import Session
-from lykoi.api.pagination import decode, encode
+from lykoi.api.pagination import count_of, decode, encode
 from lykoi.api.problems import not_implemented
-from lykoi.api.queries import entity_summaries, finding_entity_ids, finding_out, risk_score
-from lykoi.api.routes.common import Cursor, EntitiesRead, FindingsRead, IncidentsWrite, Limit
+from lykoi.api.queries import entity_summaries, finding_links, finding_out, risk_score
+from lykoi.api.routes.common import Count, Cursor, EntitiesRead, FindingsRead, IncidentsWrite, Limit
 from lykoi.api.schemas import (
     EntityDetail,
     EntitySummary,
@@ -50,6 +50,7 @@ async def list_entities(
     ] = None,
     min_risk: Annotated[float | None, Query(ge=0)] = None,
     source_id: uuid.UUID | None = None,
+    count: Count = False,
     limit: Limit = 50,
     cursor: Cursor = None,
 ) -> Page[EntitySummary]:
@@ -75,6 +76,7 @@ async def list_entities(
         )
     if min_risk is not None:
         query = query.where(risk_score() >= min_risk)
+    total = await count_of(session, query) if count else None
     after = decode(cursor, 2)
     if after:
         last_seen, last_id = datetime.fromisoformat(after[0]), uuid.UUID(after[1])
@@ -93,6 +95,7 @@ async def list_entities(
     rows = rows[:limit]
     summaries = await entity_summaries(session, [r.id for r in rows])
     return Page(
+        total=total,
         items=[summaries[r.id] for r in rows],
         next_cursor=encode([rows[-1].last_seen.isoformat(), str(rows[-1].id)]) if more else None,
     )
@@ -187,6 +190,7 @@ async def list_entity_findings(
     entity_id: uuid.UUID,
     principal: FindingsRead,
     session: Session,
+    count: Count = False,
     limit: Limit = 50,
     cursor: Cursor = None,
 ) -> Page[FindingOut]:
@@ -205,6 +209,7 @@ async def list_entity_findings(
         .where(FindingEntity.entity_id == entity_id)
         .distinct()
     )
+    total = await count_of(session, query) if count else None
     after = decode(cursor, 2)
     if after:
         time, last_id = datetime.fromisoformat(after[0]), uuid.UUID(after[1])
@@ -220,8 +225,9 @@ async def list_entity_findings(
     )
     more = len(rows) > limit
     rows = rows[:limit]
-    links = await finding_entity_ids(session, [f.id for f in rows])
+    links = await finding_links(session, rows)
     return Page(
+        total=total,
         items=[finding_out(f, links[f.id]) for f in rows],
         next_cursor=encode([rows[-1].time.isoformat(), str(rows[-1].id)]) if more else None,
     )

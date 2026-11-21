@@ -14,9 +14,9 @@ from sqlalchemy import func, literal, select, tuple_
 from sqlalchemy.exc import IntegrityError
 
 from lykoi.api.db import Session
-from lykoi.api.pagination import decode, encode
+from lykoi.api.pagination import count_of, decode, encode
 from lykoi.api.problems import not_implemented
-from lykoi.api.routes.common import Cursor, Limit, SourcesRead, SourcesWrite
+from lykoi.api.routes.common import Count, Cursor, Limit, SourcesRead, SourcesWrite
 from lykoi.api.schemas import (
     ConnectionTest,
     ConnectorOut,
@@ -116,19 +116,27 @@ async def list_connectors(principal: SourcesRead) -> list[ConnectorOut]:
 
 @router.get("/v1/sources")
 async def list_sources(
-    principal: SourcesRead, session: Session, limit: Limit = 50, cursor: Cursor = None
+    principal: SourcesRead,
+    session: Session,
+    count: Count = False,
+    limit: Limit = 50,
+    cursor: Cursor = None,
 ) -> Page[SourceOut]:
     """Configured sources and their status, by name."""
-    query = select(Source).order_by(Source.name, Source.id).limit(limit + 1)
+    query = select(Source)
+    total = await count_of(session, query) if count else None
     after = decode(cursor, 2)
     if after:
         query = query.where(
             tuple_(Source.name, Source.id) > tuple_(literal(after[0]), literal(uuid.UUID(after[1])))
         )
-    rows = list((await session.scalars(query)).all())
+    rows = list(
+        (await session.scalars(query.order_by(Source.name, Source.id).limit(limit + 1))).all()
+    )
     more = len(rows) > limit
     rows = rows[:limit]
     return Page(
+        total=total,
         items=[_out(s) for s in rows],
         next_cursor=encode([rows[-1].name, str(rows[-1].id)]) if more else None,
     )
@@ -272,12 +280,14 @@ async def list_runs(
     source_id: uuid.UUID,
     principal: SourcesRead,
     session: Session,
+    count: Count = False,
     limit: Limit = 50,
     cursor: Cursor = None,
 ) -> Page[JobOut]:
     """Runs of a source (collections, scans and imports), newest first, with what each did."""
     await _get(session, source_id)
     query = select(Job).where(Job.source_id == source_id)
+    total = await count_of(session, query) if count else None
     after = decode(cursor, 2)
     if after:
         created, last_id = datetime.fromisoformat(after[0]), uuid.UUID(after[1])
@@ -294,6 +304,7 @@ async def list_runs(
     more = len(rows) > limit
     rows = rows[:limit]
     return Page(
+        total=total,
         items=[_job_out(job) for job in rows],
         next_cursor=encode([rows[-1].created_at.isoformat(), str(rows[-1].id)]) if more else None,
     )

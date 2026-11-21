@@ -31,6 +31,9 @@ class Page[T](Model):
 
     items: list[T]
     next_cursor: str | None = None
+    total: int | None = Field(
+        default=None, ge=0, description="Items that match the filters, with `count=true` only."
+    )
 
 
 class Severity(StrEnum):
@@ -121,6 +124,15 @@ class MergeOut(Model):
 FindingStatus = Literal["new", "in_progress", "suppressed", "resolved"]
 
 
+class FindingEntityOut(Model):
+    """An entity linked to a finding, and its part in it."""
+
+    id: uuid.UUID
+    kind: EntityKind
+    display_name: Untrusted | None = None
+    role: Literal["affected", "actor", "target"]
+
+
 class FindingOut(Model):
     id: uuid.UUID
     time: AwareDatetime
@@ -132,7 +144,9 @@ class FindingOut(Model):
     title: Untrusted
     problem_key: Untrusted = Field(description="The problem this finding is an instance of.")
     status: FindingStatus
+    source_name: str | None = Field(default=None, description="None once the source is deleted.")
     entity_ids: list[uuid.UUID]
+    entities: list[FindingEntityOut] = Field(description="The linked entities, with their role.")
 
 
 class FindingDetail(FindingOut):
@@ -395,6 +409,7 @@ class AuditOut(Model):
     id: int
     at: datetime
     token_id: uuid.UUID | None = None
+    token_name: str | None = None
     method: str
     route: str
     resource_id: str | None = None

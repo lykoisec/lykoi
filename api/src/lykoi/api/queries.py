@@ -9,7 +9,14 @@ from typing import Any
 from sqlalchemy import ScalarSelect, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lykoi.api.schemas import SEVERITY_BY_ID, EntitySummary, FindingDetail, FindingOut, Severity
+from lykoi.api.schemas import (
+    SEVERITY_BY_ID,
+    EntitySummary,
+    FindingDetail,
+    FindingEntityOut,
+    FindingOut,
+    Severity,
+)
 from lykoi.connectors.sdk import EntityKind
 from lykoi.core.db.models import (
     Entity,
@@ -61,43 +68,70 @@ async def entity_summaries(
     }
 
 
-async def finding_entity_ids(
-    session: AsyncSession, ids: Iterable[uuid.UUID]
-) -> dict[uuid.UUID, list[uuid.UUID]]:
-    linked: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
-    ids = list(ids)
+async def finding_links(
+    session: AsyncSession, findings: Iterable[Finding]
+) -> dict[uuid.UUID, tuple[list[FindingEntityOut], str | None]]:
+    """Linked entities (with role and name) and the source name of each finding."""
+    findings = list(findings)
+    ids = [f.id for f in findings]
+    entities: dict[uuid.UUID, list[FindingEntityOut]] = defaultdict(list)
+    names: dict[uuid.UUID, str] = {}
     if ids:
-        for finding_id, entity_id in await session.execute(
-            select(FindingEntity.finding_id, FindingEntity.entity_id)
+        rows = await session.execute(
+            select(
+                FindingEntity.finding_id,
+                FindingEntity.role,
+                Entity.id,
+                Entity.kind,
+                Entity.display_name,
+            )
+            .join(Entity, Entity.id == FindingEntity.entity_id)
             .where(FindingEntity.finding_id.in_(ids))
             .distinct()
-            .order_by(FindingEntity.finding_id, FindingEntity.entity_id)
-        ):
-            linked[finding_id].append(entity_id)
-    return linked
+            .order_by(FindingEntity.finding_id, FindingEntity.role, Entity.id)
+        )
+        for finding_id, role, entity_id, kind, display_name in rows:
+            entities[finding_id].append(
+                FindingEntityOut.model_validate(
+                    {"id": entity_id, "kind": kind, "display_name": display_name, "role": role}
+                )
+            )
+        source_ids = {f.source_id for f in findings if f.source_id is not None}
+        if source_ids:
+            named = await session.execute(
+                select(Source.id, Source.name).where(Source.id.in_(source_ids))
+            )
+            names = {source_id: name for source_id, name in named}
+    return {
+        f.id: (entities[f.id], names.get(f.source_id) if f.source_id else None) for f in findings
+    }
 
 
-def _finding_fields(finding: Finding, entity_ids: list[uuid.UUID]) -> dict[str, Any]:
+Links = tuple[list[FindingEntityOut], str | None]
+
+
+def _finding_fields(finding: Finding, links: Links) -> dict[str, Any]:
+    entities, source_name = links
     return {
         "id": finding.id,
         "time": finding.time,
         "last_seen": finding.last_seen,
         "source_id": finding.source_id,
+        "source_name": source_name,
         "class_uid": finding.class_uid,
         "category_uid": finding.category_uid,
         "severity": SEVERITY_BY_ID.get(finding.severity_id, Severity.OTHER),
         "title": finding.title,
         "problem_key": finding.problem_key,
         "status": finding.status,
-        "entity_ids": entity_ids,
+        "entity_ids": list(dict.fromkeys(e.id for e in entities)),
+        "entities": entities,
     }
 
 
-def finding_out(finding: Finding, entity_ids: list[uuid.UUID]) -> FindingOut:
-    return FindingOut.model_validate(_finding_fields(finding, entity_ids))
+def finding_out(finding: Finding, links: Links) -> FindingOut:
+    return FindingOut.model_validate(_finding_fields(finding, links))
 
 
-def finding_detail(finding: Finding, entity_ids: list[uuid.UUID]) -> FindingDetail:
-    return FindingDetail.model_validate(
-        {**_finding_fields(finding, entity_ids), "ocsf": finding.ocsf}
-    )
+def finding_detail(finding: Finding, links: Links) -> FindingDetail:
+    return FindingDetail.model_validate({**_finding_fields(finding, links), "ocsf": finding.ocsf})

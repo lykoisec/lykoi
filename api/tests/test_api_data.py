@@ -448,6 +448,35 @@ def test_a_problem_shows_its_description_and_findings(lab: Api) -> None:
     assert lab.call("GET", "/v1/findings/groups/cve:CVE-1999-0001").status_code == 404
 
 
+def test_findings_name_their_entities_roles_and_source(lab: Api) -> None:
+    brute = next(
+        f
+        for f in lab.get("/v1/findings", severity="high", limit=500)["items"]
+        if f["problem_key"] == "wazuh:rule:40112"
+    )
+
+    assert brute["source_name"] == "Lab Wazuh"
+    assert sorted((e["kind"], e["display_name"], e["role"]) for e in brute["entities"]) == [
+        ("host", "ubuntu-noble", "affected"),
+        ("ip", "203.0.113.45", "actor"),
+        ("user", "ubuntu", "target"),
+    ]
+    assert set(brute["entity_ids"]) == {e["id"] for e in brute["entities"]}
+
+
+def test_lists_give_their_total_only_when_asked(lab: Api) -> None:
+    hosts = lab.get("/v1/entities", kind="host", limit=1, count="true")
+    every_host = lab.get("/v1/entities", kind="host", limit=500)["items"]
+    findings = lab.get("/v1/findings", severity="medium", limit=1, count="true")
+    every_medium = lab.get("/v1/findings", severity="medium", limit=500)["items"]
+
+    assert hosts["total"] == len(every_host) and len(hosts["items"]) == 1
+    assert findings["total"] == len(every_medium)
+    assert lab.get("/v1/entities", limit=1)["total"] is None
+    for path in ("/v1/sources", "/v1/tokens", "/v1/audit"):
+        assert lab.get(path, count="true")["total"] >= 1, path
+
+
 # Tokens and audit
 
 
@@ -498,3 +527,4 @@ def test_the_audit_log_lists_calls_newest_first(api: Api) -> None:
         ("/v1/sources", 200),
     ]
     assert entries[0]["id"] > entries[1]["id"]
+    assert {e["token_name"] for e in entries} == {"tests"}

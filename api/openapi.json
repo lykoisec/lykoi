@@ -67,6 +67,17 @@
               }
             ],
             "title": "Token Id"
+          },
+          "token_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Name"
           }
         },
         "required": [
@@ -449,6 +460,14 @@
             "title": "Class Uid",
             "type": "integer"
           },
+          "entities": {
+            "description": "The linked entities, with their role.",
+            "items": {
+              "$ref": "#/components/schemas/FindingEntityOut"
+            },
+            "title": "Entities",
+            "type": "array"
+          },
           "entity_ids": {
             "items": {
               "format": "uuid",
@@ -496,6 +515,18 @@
             "description": "None once the source has been deleted.",
             "title": "Source Id"
           },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None once the source is deleted.",
+            "title": "Source Name"
+          },
           "status": {
             "enum": [
               "new",
@@ -529,9 +560,52 @@
           "problem_key",
           "status",
           "entity_ids",
+          "entities",
           "ocsf"
         ],
         "title": "FindingDetail",
+        "type": "object"
+      },
+      "FindingEntityOut": {
+        "additionalProperties": false,
+        "description": "An entity linked to a finding, and its part in it.",
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-lykoi-untrusted": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EntityKind"
+          },
+          "role": {
+            "enum": [
+              "affected",
+              "actor",
+              "target"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "role"
+        ],
+        "title": "FindingEntityOut",
         "type": "object"
       },
       "FindingGroupDetail": {
@@ -800,6 +874,14 @@
             "title": "Class Uid",
             "type": "integer"
           },
+          "entities": {
+            "description": "The linked entities, with their role.",
+            "items": {
+              "$ref": "#/components/schemas/FindingEntityOut"
+            },
+            "title": "Entities",
+            "type": "array"
+          },
           "entity_ids": {
             "items": {
               "format": "uuid",
@@ -840,6 +922,18 @@
             "description": "None once the source has been deleted.",
             "title": "Source Id"
           },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None once the source is deleted.",
+            "title": "Source Name"
+          },
           "status": {
             "enum": [
               "new",
@@ -872,7 +966,8 @@
           "title",
           "problem_key",
           "status",
-          "entity_ids"
+          "entity_ids",
+          "entities"
         ],
         "title": "FindingOut",
         "type": "object"
@@ -1526,6 +1621,19 @@
               }
             ],
             "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Items that match the filters, with `count=true` only.",
+            "title": "Total"
           }
         },
         "required": [
@@ -1554,6 +1662,19 @@
               }
             ],
             "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Items that match the filters, with `count=true` only.",
+            "title": "Total"
           }
         },
         "required": [
@@ -1582,6 +1703,19 @@
               }
             ],
             "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Items that match the filters, with `count=true` only.",
+            "title": "Total"
           }
         },
         "required": [
@@ -1610,6 +1744,19 @@
               }
             ],
             "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Items that match the filters, with `count=true` only.",
+            "title": "Total"
           }
         },
         "required": [
@@ -1638,6 +1785,19 @@
               }
             ],
             "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Items that match the filters, with `count=true` only.",
+            "title": "Total"
           }
         },
         "required": [
@@ -1666,6 +1826,19 @@
               }
             ],
             "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Items that match the filters, with `count=true` only.",
+            "title": "Total"
           }
         },
         "required": [
@@ -1694,6 +1867,19 @@
               }
             ],
             "title": "Next Cursor"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Items that match the filters, with `count=true` only.",
+            "title": "Total"
           }
         },
         "required": [
@@ -2515,6 +2701,18 @@
             }
           },
           {
+            "description": "Also return `total`: the items that match the filters.",
+            "in": "query",
+            "name": "count",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also return `total`: the items that match the filters.",
+              "title": "Count",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Items per page.",
             "in": "query",
             "name": "limit",
@@ -2770,6 +2968,18 @@
             }
           },
           {
+            "description": "Also return `total`: the items that match the filters.",
+            "in": "query",
+            "name": "count",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also return `total`: the items that match the filters.",
+              "title": "Count",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Items per page.",
             "in": "query",
             "name": "limit",
@@ -2971,6 +3181,18 @@
               "format": "uuid",
               "title": "Entity Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Also return `total`: the items that match the filters.",
+            "in": "query",
+            "name": "count",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also return `total`: the items that match the filters.",
+              "title": "Count",
+              "type": "boolean"
             }
           },
           {
@@ -3389,6 +3611,18 @@
                 }
               ],
               "title": "Until"
+            }
+          },
+          {
+            "description": "Also return `total`: the items that match the filters.",
+            "in": "query",
+            "name": "count",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also return `total`: the items that match the filters.",
+              "title": "Count",
+              "type": "boolean"
             }
           },
           {
@@ -4889,6 +5123,18 @@
         "operationId": "list_sources_v1_sources_get",
         "parameters": [
           {
+            "description": "Also return `total`: the items that match the filters.",
+            "in": "query",
+            "name": "count",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also return `total`: the items that match the filters.",
+              "title": "Count",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Items per page.",
             "in": "query",
             "name": "limit",
@@ -5440,6 +5686,18 @@
             }
           },
           {
+            "description": "Also return `total`: the items that match the filters.",
+            "in": "query",
+            "name": "count",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also return `total`: the items that match the filters.",
+              "title": "Count",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Items per page.",
             "in": "query",
             "name": "limit",
@@ -5717,6 +5975,18 @@
         "description": "Tokens, newest first. The tokens themselves are never shown again: only their prefix.",
         "operationId": "list_tokens_v1_tokens_get",
         "parameters": [
+          {
+            "description": "Also return `total`: the items that match the filters.",
+            "in": "query",
+            "name": "count",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also return `total`: the items that match the filters.",
+              "title": "Count",
+              "type": "boolean"
+            }
+          },
           {
             "description": "Items per page.",
             "in": "query",

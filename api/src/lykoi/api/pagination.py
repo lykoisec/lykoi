@@ -6,6 +6,8 @@ import json
 from typing import Any
 
 from fastapi import HTTPException
+from sqlalchemy import Select, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
 def encode(values: list[Any]) -> str:
@@ -23,3 +25,9 @@ def decode(cursor: str | None, length: int) -> list[Any] | None:
     if not isinstance(values, list) or len(values) != length:
         raise HTTPException(400, "The cursor is not valid. Start again without it.")
     return values
+
+
+async def count_of(session: AsyncSession, query: Select[*tuple[Any, ...]]) -> int:
+    """How many rows ``query`` returns, ignoring its order and limit (gap G2)."""
+    subquery = query.order_by(None).limit(None).subquery()
+    return int(await session.scalar(select(func.count()).select_from(subquery)) or 0)

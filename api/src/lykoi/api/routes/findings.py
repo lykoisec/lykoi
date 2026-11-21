@@ -19,9 +19,9 @@ from lykoi.api.groups import (
     grouped,
     page_condition,
 )
-from lykoi.api.pagination import decode, encode
-from lykoi.api.queries import finding_detail, finding_entity_ids, finding_out
-from lykoi.api.routes.common import Cursor, FindingsRead, Limit
+from lykoi.api.pagination import count_of, decode, encode
+from lykoi.api.queries import finding_detail, finding_links, finding_out
+from lykoi.api.routes.common import Count, Cursor, FindingsRead, Limit
 from lykoi.api.schemas import (
     SEVERITY_ID,
     FindingDetail,
@@ -52,6 +52,7 @@ async def list_findings(
     ] = None,
     since: AwareDatetime | None = None,
     until: AwareDatetime | None = None,
+    count: Count = False,
     limit: Limit = 50,
     cursor: Cursor = None,
 ) -> Page[FindingOut]:
@@ -78,6 +79,7 @@ async def list_findings(
         query = query.where(Finding.time >= since)
     if until is not None:
         query = query.where(Finding.time < until)
+    total = await count_of(session, query) if count else None
     after = decode(cursor, 2)
     if after:
         time, last_id = datetime.fromisoformat(after[0]), uuid.UUID(after[1])
@@ -93,8 +95,9 @@ async def list_findings(
     )
     more = len(rows) > limit
     rows = rows[:limit]
-    links = await finding_entity_ids(session, [f.id for f in rows])
+    links = await finding_links(session, rows)
     return Page(
+        total=total,
         items=[finding_out(f, links[f.id]) for f in rows],
         next_cursor=encode([rows[-1].time.isoformat(), str(rows[-1].id)]) if more else None,
     )
@@ -223,5 +226,5 @@ async def get_finding(
     finding = await session.scalar(select(Finding).where(Finding.id == finding_id))
     if finding is None:
         raise HTTPException(404, "There is no finding with that ID.")
-    links = await finding_entity_ids(session, [finding.id])
+    links = await finding_links(session, [finding])
     return finding_detail(finding, links[finding.id])

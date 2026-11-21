@@ -8,10 +8,10 @@ from pydantic import AwareDatetime
 from sqlalchemy import select
 
 from lykoi.api.db import Session
-from lykoi.api.pagination import decode, encode
-from lykoi.api.routes.common import AuditRead, Cursor, Limit
+from lykoi.api.pagination import count_of, decode, encode
+from lykoi.api.routes.common import AuditRead, Count, Cursor, Limit
 from lykoi.api.schemas import AuditOut, Page
-from lykoi.core.db.models import AuditEntry
+from lykoi.core.db.models import ApiToken, AuditEntry
 
 router = APIRouter(tags=["audit"])
 
@@ -23,6 +23,7 @@ async def list_audit(
     token_id: uuid.UUID | None = None,
     since: AwareDatetime | None = None,
     until: AwareDatetime | None = None,
+    count: Count = False,
     limit: Limit = 50,
     cursor: Cursor = None,
 ) -> Page[AuditOut]:
@@ -34,21 +35,31 @@ async def list_audit(
         query = query.where(AuditEntry.at >= since)
     if until is not None:
         query = query.where(AuditEntry.at < until)
+    total = await count_of(session, query) if count else None
     after = decode(cursor, 1)
     if after:
         query = query.where(AuditEntry.id < int(after[0]))
     rows = list(
         (await session.scalars(query.order_by(AuditEntry.id.desc()).limit(limit + 1))).all()
     )
+    token_ids = {e.token_id for e in rows if e.token_id is not None}
+    names: dict[uuid.UUID, str] = {}
+    if token_ids:
+        named = await session.execute(
+            select(ApiToken.id, ApiToken.name).where(ApiToken.id.in_(token_ids))
+        )
+        names = {token_id: name for token_id, name in named}
     more = len(rows) > limit
     rows = rows[:limit]
     return Page(
+        total=total,
         items=[
             AuditOut.model_validate(
                 {
                     "id": e.id,
                     "at": e.at,
                     "token_id": e.token_id,
+                    "token_name": names.get(e.token_id) if e.token_id else None,
                     "method": e.method,
                     "route": e.route,
                     "resource_id": e.resource_id,

@@ -8,8 +8,8 @@ from fastapi import APIRouter, HTTPException, Response
 from sqlalchemy import and_, or_, select, update
 
 from lykoi.api.db import Session
-from lykoi.api.pagination import decode, encode
-from lykoi.api.routes.common import Cursor, Limit, TokensAdmin
+from lykoi.api.pagination import count_of, decode, encode
+from lykoi.api.routes.common import Count, Cursor, Limit, TokensAdmin
 from lykoi.api.schemas import Page, TokenCreate, TokenCreated, TokenOut
 from lykoi.api.security import Scope, generate_token
 from lykoi.core.db.models import ApiToken, Source
@@ -25,10 +25,15 @@ def _out(token: ApiToken) -> TokenOut:
 
 @router.get("/v1/tokens")
 async def list_tokens(
-    principal: TokensAdmin, session: Session, limit: Limit = 50, cursor: Cursor = None
+    principal: TokensAdmin,
+    session: Session,
+    count: Count = False,
+    limit: Limit = 50,
+    cursor: Cursor = None,
 ) -> Page[TokenOut]:
     """Tokens, newest first. The tokens themselves are never shown again: only their prefix."""
     query = select(ApiToken)
+    total = await count_of(session, query) if count else None
     after = decode(cursor, 2)
     if after:
         created, last_id = datetime.fromisoformat(after[0]), uuid.UUID(after[1])
@@ -48,6 +53,7 @@ async def list_tokens(
     more = len(rows) > limit
     rows = rows[:limit]
     return Page(
+        total=total,
         items=[_out(t) for t in rows],
         next_cursor=encode([rows[-1].created_at.isoformat(), str(rows[-1].id)]) if more else None,
     )
