@@ -100,8 +100,23 @@ export const routes: RouteObject[] = [
             }),
             handle: { crumb: "Sources" },
           },
-          planned("/settings/tokens/*", "Tokens"),
-          planned("/settings/audit", "Audit log"),
+          {
+            path: "/settings/tokens",
+            lazy: async () => ({ Component: (await import("../pages/settings/Tokens")).Tokens }),
+            handle: { crumb: "Tokens" },
+          },
+          {
+            path: "/settings/tokens/new",
+            lazy: async () => ({
+              Component: (await import("../pages/settings/CreateToken")).CreateToken,
+            }),
+            handle: { crumb: "Tokens" },
+          },
+          {
+            path: "/settings/audit",
+            lazy: async () => ({ Component: (await import("../pages/settings/Audit")).Audit }),
+            handle: { crumb: "Audit log" },
+          },
           {
             path: "/settings/access",
             lazy: async () => ({ Component: (await import("../pages/Access")).Access }),

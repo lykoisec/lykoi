@@ -16,8 +16,11 @@ import {
   GROUPS,
   groupDetail,
   SEVERITY_COUNTS,
+  AUDIT,
   RUNS,
   source,
+  token,
+  TOKENS,
   SOURCES,
 } from "./fixtures";
 import connector from "./wazuh-connector.json" with { type: "json" };
@@ -65,6 +68,7 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
   let dismissed = false;
   let created = 0;
   let lastPassword = "";
+  const tokens: Record<string, unknown>[] = TOKENS.map((t) => ({ ...t }));
   const sources: Record<string, unknown>[] = options.empty
     ? []
     : [
@@ -119,6 +123,37 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
     }
     if (path === "/v1/me") {
       return json(route, 200, me());
+    }
+    if (path === "/v1/tokens" && request.method() === "POST") {
+      const body = request.postDataJSON() as Record<string, unknown>;
+      const made = token({
+        id: "00000000-0000-4000-8000-0000000002b1",
+        name: body.name,
+        scopes: body.scopes,
+        expires_at: body.expires_at ?? null,
+        last_used_at: null,
+        created_at: "2026-11-21T12:00:00Z",
+      });
+      tokens.unshift(made);
+      return json(route, 201, {
+        ...made,
+        token: "lykoi_ShownOnceForTheTestToken0123456789abcdefgh",
+      });
+    }
+    if (path === "/v1/tokens") {
+      return json(route, 200, { items: tokens, next_cursor: null });
+    }
+    if (path.startsWith("/v1/tokens/") && request.method() === "DELETE") {
+      const found = tokens.find((t) => t.id === path.slice("/v1/tokens/".length));
+      if (found) found.revoked_at = "2026-11-21T12:00:00Z";
+      return route.fulfill({ status: 204 });
+    }
+    if (path === "/v1/audit") {
+      const outcome = new URL(request.url()).searchParams.get("outcome");
+      return json(route, 200, {
+        items: AUDIT.filter((a) => !outcome || a.outcome === outcome),
+        next_cursor: null,
+      });
     }
     if (path === "/v1/connectors") {
       return json(route, 200, [connector]);

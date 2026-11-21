@@ -2,6 +2,7 @@
 /** Your access (portal spec 4.16): the current token and the Lykoi version. No scope needed. */
 import { useHealth } from "../app/health";
 import { useMe } from "../app/session";
+import { SettingsTabs } from "./settings/SettingsTabs";
 import { LoadError, Loading } from "../components/BlockState";
 import { Time } from "../components/Time";
 import { plural } from "../lib/format";
@@ -12,6 +13,7 @@ export function Access() {
   const health = useHealth();
   return (
     <div className={styles.page}>
+      <SettingsTabs />
       <header className={styles.header}>
         <h1>Your access</h1>
         <p className={styles.lead}>The token this browser signed in with, and what it can do.</p>

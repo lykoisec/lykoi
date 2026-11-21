@@ -44,6 +44,11 @@ const shortDateWithYear = new Intl.DateTimeFormat("en", {
   timeZone: "UTC",
 });
 
+/** A calendar date in UTC, for expiries and other days: "Feb 18, 2027". */
+export function formatDate(value: Date | string): string {
+  return shortDateWithYear.format(toDate(value));
+}
+
 /**
  * The list scale from the components board: "Just now", "12 min ago", "2 h ago",
  * "Yesterday", "2 days ago", then "Nov 18" (with the year if it is not this year).

@@ -296,3 +296,98 @@ export const MERGE = {
   merged_at: "2026-11-20T12:00:00Z",
   undone_at: null,
 };
+
+// Tokens and audit
+
+const READ = ["entities:read", "findings:read", "incidents:read", "posture:read", "sources:read"];
+
+export function token(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: "00000000-0000-4000-8000-0000000002a1",
+    name: "maria-soc",
+    kind: "user",
+    prefix: "lykoi_Qm4r",
+    scopes: [...READ, "incidents:write"],
+    connector: null,
+    created_at: "2026-11-20T09:00:00Z",
+    expires_at: "2027-02-18T09:00:00Z",
+    last_used_at: "2026-11-21T10:00:00Z",
+    revoked_at: null,
+    ...overrides,
+  };
+}
+
+export const TOKENS = [
+  token({
+    id: "00000000-0000-4000-8000-000000000001",
+    name: "maria-soc-laptop",
+    prefix: "lykoi_8hZ2",
+    scopes: [
+      "audit:read",
+      "entities:read",
+      "findings:read",
+      "incidents:read",
+      "incidents:write",
+      "posture:read",
+      "sources:read",
+      "sources:write",
+      "tokens:admin",
+    ],
+  }),
+  token(),
+  token({
+    id: "00000000-0000-4000-8000-0000000002a3",
+    name: "prowler runner",
+    kind: "runner",
+    prefix: "lykoi_Rp0w",
+    scopes: ["runner"],
+    connector: "prowler",
+    expires_at: null,
+    last_used_at: null,
+  }),
+  token({
+    id: "00000000-0000-4000-8000-0000000002a4",
+    name: "old-laptop",
+    prefix: "lykoi_Zz3c",
+    revoked_at: "2026-11-03T10:00:00Z",
+  }),
+];
+
+export const AUDIT = [
+  {
+    id: 3,
+    at: "2026-11-21T11:59:00Z",
+    token_id: "00000000-0000-4000-8000-000000000001",
+    token_name: "maria-soc-laptop",
+    method: "GET",
+    route: "/v1/entities/{entity_id}",
+    resource_id: "3f2a7c1e-0000-4000-8000-00000000a013",
+    status: 200,
+    outcome: "allowed",
+    client_ip: "127.0.0.1",
+  },
+  {
+    id: 2,
+    at: "2026-11-21T11:55:00Z",
+    token_id: "00000000-0000-4000-8000-0000000002a1",
+    token_name: "maria-soc",
+    method: "DELETE",
+    route: "/v1/sources/{source_id}",
+    resource_id: "b81f02aa-0000-4000-8000-0000000031c9",
+    status: 403,
+    outcome: "denied",
+    client_ip: "127.0.0.1",
+  },
+  {
+    id: 1,
+    at: "2026-11-21T11:50:00Z",
+    token_id: null,
+    token_name: null,
+    method: "GET",
+    route: "/v1/entities",
+    resource_id: null,
+    status: 401,
+    outcome: "denied",
+    client_ip: "127.0.0.1",
+  },
+];

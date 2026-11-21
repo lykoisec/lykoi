@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 
-import { formatNumber, isIp, isoUtc, plural, relativeTime, truncateMiddle } from "./format";
+import {
+  formatDate,
+  formatNumber,
+  isIp,
+  isoUtc,
+  plural,
+  relativeTime,
+  truncateMiddle,
+} from "./format";
 
 const NOW = new Date("2026-11-21T12:00:00Z");
 
@@ -15,6 +23,10 @@ describe("numbers and plurals", () => {
 });
 
 describe("times", () => {
+  it("writes calendar dates in UTC", () => {
+    expect(formatDate("2027-02-18T23:30:00-05:00")).toBe("Feb 19, 2027");
+  });
+
   it("is ISO 8601 in UTC in details", () => {
     expect(isoUtc("2026-11-21T13:00:00+01:00")).toBe("2026-11-21T12:00:00Z");
   });
