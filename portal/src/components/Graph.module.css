@@ -1,0 +1,124 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.graph {
+  position: relative;
+  height: 420px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.tall {
+  height: calc(100dvh - 220px);
+  min-height: 420px;
+}
+
+.edges {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.edge {
+  stroke: var(--ink-muted);
+  stroke-width: 1;
+}
+
+.stale {
+  stroke: var(--ink-muted);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.node,
+.group {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 44px;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  transform: translate(-50%, -24px);
+}
+
+.group {
+  cursor: default;
+}
+
+.circle,
+.groupCircle {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-pill);
+  color: var(--on-signal);
+}
+
+.centre .circle {
+  width: 52px;
+  height: 52px;
+  box-shadow:
+    0 0 0 3px var(--ground),
+    0 0 0 4px var(--ink);
+}
+
+.selected .circle {
+  box-shadow:
+    0 0 0 3px var(--ground),
+    0 0 0 5px var(--amber);
+}
+
+.groupCircle {
+  border: 1px dashed var(--ink-muted);
+  color: var(--ink);
+  font: var(--text-caption);
+}
+
+.none {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-muted);
+}
+
+.critical {
+  background: var(--sev-critical);
+}
+
+.high {
+  background: var(--sev-high);
+}
+
+.medium {
+  background: var(--sev-medium);
+}
+
+.low {
+  background: var(--sev-low);
+}
+
+.info,
+.unknown {
+  border: 1px solid var(--ink-muted);
+  background: var(--surface);
+  color: var(--ink-muted);
+}
+
+.label {
+  max-width: 180px;
+  background: var(--ground);
+  font: var(--text-code);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.word {
+  color: var(--ink-muted);
+  font: var(--text-caption);
+}
