@@ -14,6 +14,7 @@ import { formatNumber, plural } from "../../lib/format";
 import { NotFound } from "../NotFound";
 import { MODE_WORD, sourceStatus, useCollectNow, useConnectors, useOpenFindings } from "./data";
 import { display, fieldsOf } from "./schemaForm";
+import { UploadResults } from "./UploadResults";
 import styles from "./Sources.module.css";
 
 type Job = Schemas["JobOut"];
@@ -161,9 +162,13 @@ export function SourcePage() {
           </span>
         </div>
         <div>
-          <span className={styles.label}>Collects</span>
+          <span className={styles.label}>{data.mode === "import" ? "Receives" : "Collects"}</span>
           <span className={styles.big}>
-            {data.enabled ? `Every ${plural(data.schedule_minutes, "minute")}` : "Paused"}
+            {data.mode === "import"
+              ? "Uploaded files"
+              : data.enabled
+                ? `Every ${plural(data.schedule_minutes, "minute")}`
+                : "Paused"}
           </span>
         </div>
         <div>
@@ -171,6 +176,13 @@ export function SourcePage() {
           <span className={styles.big}>{lastSuccess ? <Time value={lastSuccess} /> : "Never"}</span>
         </div>
       </div>
+
+      {data.mode === "import" && connector && canWrite && (
+        <section aria-labelledby="upload-heading" className={styles.section} id="upload">
+          <h2 id="upload-heading">Upload results</h2>
+          <UploadResults connector={connector} sourceId={data.id} />
+        </section>
+      )}
 
       <section aria-labelledby="runs" className={styles.section}>
         <h2 id="runs">Runs</h2>

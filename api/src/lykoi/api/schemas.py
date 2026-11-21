@@ -335,6 +335,13 @@ class ConnectorOut(Model):
     secrets_schema: dict[str, Any] = Field(
         description="JSON Schema of the connector's credentials."
     )
+    import_command: str | None = Field(
+        default=None, description="For Import: the command that writes a file it reads."
+    )
+    max_upload_bytes: int | None = Field(
+        default=None,
+        description="For Import: the largest file the API accepts, as uploaded (gzip allowed).",
+    )
 
 
 class SourceOut(Model):

@@ -186,6 +186,8 @@ function SourceRow({
             >
               Collect now
             </Button>
+          ) : source.mode === "import" ? (
+            <Link to={`/sources/${source.id}#upload`}>Upload results</Link>
           ) : null)}
       </td>
     </tr>

@@ -8,13 +8,14 @@ findings that are still there. Events (alerts) are never resolved this way.
 """
 
 import uuid
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import update
+from sqlalchemy import exists, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lykoi.core.db.models import Finding
+from lykoi.core.db.models import Finding, FindingEntity
 
 
 def is_state(ocsf: dict[str, Any]) -> bool:
@@ -23,18 +24,38 @@ def is_state(ocsf: dict[str, Any]) -> bool:
 
 
 async def resolve_missing(
-    session: AsyncSession, source_id: uuid.UUID, *, collected_since: datetime, job_id: uuid.UUID
+    session: AsyncSession,
+    source_id: uuid.UUID,
+    *,
+    collected_since: datetime,
+    job_id: uuid.UUID,
+    entities: Collection[uuid.UUID] | None = None,
 ) -> int:
     """Resolve the source's open state findings that the collection started at
-    ``collected_since`` did not see. Returns how many were resolved."""
+    ``collected_since`` did not see. Returns how many were resolved.
+
+    With ``entities``, only findings on those entities: an imported file is the
+    whole state of the entities it names, not of its source (ADR 0011).
+    """
+    conditions = [
+        Finding.source_id == source_id,
+        Finding.state.is_(True),
+        Finding.status.in_(("new", "in_progress")),
+        (Finding.last_collected_at.is_(None)) | (Finding.last_collected_at < collected_since),
+    ]
+    if entities is not None:
+        if not entities:
+            return 0
+        conditions.append(
+            exists().where(
+                FindingEntity.finding_id == Finding.id,
+                FindingEntity.finding_time == Finding.time,
+                FindingEntity.entity_id.in_(list(entities)),
+            )
+        )
     result = await session.execute(
         update(Finding)
-        .where(
-            Finding.source_id == source_id,
-            Finding.state.is_(True),
-            Finding.status.in_(("new", "in_progress")),
-            (Finding.last_collected_at.is_(None)) | (Finding.last_collected_at < collected_since),
-        )
+        .where(*conditions)
         .values(status="resolved", resolved_at=datetime.now(UTC), resolved_job_id=job_id)
     )
     await session.commit()

@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The Lykoi worker: schedules and runs collections from Connect sources.
+"""The Lykoi worker: schedules and runs collections, and parses imported files.
 
     python -m lykoi.core.worker
 
 Settings: LYKOI_DATABASE_URL, LYKOI_SECRET_KEY, and optionally
-LYKOI_WORKER_POLL_SECONDS (default 5).
+LYKOI_WORKER_POLL_SECONDS (default 5) and LYKOI_IMPORT_MAX_EXPANDED_BYTES
+(default 1 GiB, ADR 0011).
 """
 
 import asyncio
@@ -18,11 +19,12 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from lykoi.connectors.sdk import ApiSource
+from lykoi.connectors.sdk import ApiSource, FileSource
 from lykoi.core import jobs
 from lykoi.core.correlation import correlate
 from lykoi.core.db import normalise_url
-from lykoi.core.db.models import Job, Source
+from lykoi.core.db.models import Import, Job, Source
+from lykoi.core.imports import DEFAULT_MAX_EXPANDED_BYTES, PostgresStore, spool
 from lykoi.core.ingest import ingest
 from lykoi.core.resolution import resolve_missing
 from lykoi.core.sources import SourceError, build, record_run
@@ -34,6 +36,16 @@ OVERLAP = timedelta(minutes=5)
 
 
 CORRELATION_LOOKBACK = timedelta(hours=48)
+
+
+async def _correlate(session: AsyncSession, source_id: uuid.UUID, started: datetime) -> None:
+    """Correlate what arrived, looking back far enough to catch slow sequences."""
+    try:
+        correlation = await correlate(session, since=started - CORRELATION_LOOKBACK)
+        log.info("correlated after source %s: %s", source_id, correlation.summary())
+    except Exception:
+        await session.rollback()
+        log.exception("correlation after source %s failed", source_id)
 
 
 async def run_collect(factory: async_sessionmaker[AsyncSession], job: Job) -> None:
@@ -63,16 +75,77 @@ async def run_collect(factory: async_sessionmaker[AsyncSession], job: Job) -> No
             await record_run(session, source_id, started=started, ok=False, detail=detail)
             await jobs.finish(session, job.id, error=detail)
             return
-        # Correlate what arrived, looking back far enough to catch slow sequences.
-        try:
-            correlation = await correlate(session, since=started - CORRELATION_LOOKBACK)
-            log.info("correlated after source %s: %s", source_id, correlation.summary())
-        except Exception:
-            await session.rollback()
-            log.exception("correlation after source %s failed", source_id)
+        await _correlate(session, source_id, started)
         await record_run(session, source_id, started=started, ok=True, detail=stats.summary())
         await jobs.finish(session, job.id, result=stats.as_dict())
         log.info("collected source %s: %s", source_id, stats.summary())
+
+
+def _max_expanded() -> int:
+    return int(os.environ.get("LYKOI_IMPORT_MAX_EXPANDED_BYTES", DEFAULT_MAX_EXPANDED_BYTES))
+
+
+async def _finish_import(
+    session: AsyncSession, import_id: uuid.UUID, *, error: str | None, records: int | None
+) -> None:
+    imported = await session.get(Import, import_id)
+    if imported is not None:
+        imported.status = "failed" if error else "done"
+        imported.error = error
+        imported.records = records
+        imported.finished_at = datetime.now(UTC)
+    await PostgresStore().delete(session, import_id)
+    await session.commit()
+
+
+async def run_import(factory: async_sessionmaker[AsyncSession], job: Job) -> None:
+    """Parse an uploaded file (ADR 0011), then resolve what it no longer lists and correlate."""
+    started = job.started_at or datetime.now(UTC)
+    import_id = uuid.UUID(str(job.params.get("import_id")))
+    store = PostgresStore()
+    async with factory() as session:
+        imported = await session.get(Import, import_id)
+        source = await session.get(Source, job.source_id)
+        if imported is None or source is None:
+            await jobs.finish(session, job.id, error="The import or its source no longer exists.")
+            return
+        source_id, size = source.id, imported.size_bytes
+        imported.status = "processing"
+        await session.commit()
+        try:
+            connector = build(source)
+            if not isinstance(connector, FileSource):
+                raise SourceError(f"The {source.connector} connector cannot read files.")
+            stream = await spool(store.read(session, import_id, size), max_expanded=_max_expanded())
+            with stream:
+                stats = await ingest(
+                    session, source_id, connector, connector.parse(stream), collected_at=started
+                )
+            if connector.full_state:
+                stats.resolved = await resolve_missing(
+                    session,
+                    source_id,
+                    collected_since=started,
+                    job_id=job.id,
+                    entities=stats.entities,
+                )
+        except Exception as error:
+            await session.rollback()
+            known = isinstance(error, (SourceError, ValueError))
+            detail = str(error) if known else f"The import failed: {error}"
+            log.warning("import %s for source %s failed: %s", import_id, source_id, detail)
+            await _finish_import(session, import_id, error=detail, records=None)
+            await record_run(session, source_id, started=started, ok=False, detail=detail)
+            await jobs.finish(session, job.id, error=detail)
+            return
+        await _correlate(session, source_id, started)
+        await _finish_import(session, import_id, error=None, records=stats.records)
+        await record_run(session, source_id, started=started, ok=True, detail=stats.summary())
+        await jobs.finish(session, job.id, result=stats.as_dict())
+        log.info("imported %s into source %s: %s", import_id, source_id, stats.summary())
+
+
+RUNNERS = {"collect": run_collect, "import": run_import}
 
 
 async def run_once(factory: async_sessionmaker[AsyncSession], worker_id: str) -> bool:
@@ -80,10 +153,10 @@ async def run_once(factory: async_sessionmaker[AsyncSession], worker_id: str) ->
     async with factory() as session:
         await jobs.recover_stale(session)
         await jobs.schedule_due(session)
-        job = await jobs.claim(session, worker_id, ("collect",))
+        job = await jobs.claim(session, worker_id, tuple(RUNNERS))
     if job is None:
         return False
-    await run_collect(factory, job)
+    await RUNNERS[job.kind](factory, job)
     return True
 
 

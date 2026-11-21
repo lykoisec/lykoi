@@ -7,6 +7,7 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from lykoi.core.db import normalise_url
+from lykoi.core.imports import DEFAULT_MAX_BYTES
 
 
 class Settings(BaseSettings):
@@ -23,6 +24,9 @@ class Settings(BaseSettings):
 
     session_cookie_secure: bool = True
     """Mark the session cookie ``Secure``. Only turn off for a lab reached over plain HTTP."""
+
+    import_max_bytes: int = Field(default=DEFAULT_MAX_BYTES, ge=1024)
+    """Largest results file the API accepts, as uploaded (gzip counts compressed). ADR 0011."""
 
     @field_validator("database_url")
     @classmethod

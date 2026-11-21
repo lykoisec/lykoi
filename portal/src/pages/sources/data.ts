@@ -70,7 +70,7 @@ export function sourceStatus(source: Schemas["SourceOut"]): { kind: StatusKind; 
   if (!source.enabled) return { kind: "paused" };
   if (source.status === "error")
     return { kind: "error", detail: source.status_detail ?? undefined };
-  if (source.status === "ok") return { kind: "connected" };
+  if (source.status === "ok") return { kind: source.mode === "import" ? "imported" : "connected" };
   return { kind: "not-set-up", detail: "Not checked yet" };
 }
 

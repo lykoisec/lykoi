@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { truncateSync, writeFileSync } from "node:fs";
+
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -100,4 +102,54 @@ test("matches the approved screenshots", async ({ page }) => {
   await page.goto("/setup");
   await expect(page.getByLabel("Wazuh API URL")).toBeVisible();
   await expect(page).toHaveScreenshot("setup.png", { fullPage: true });
+});
+
+test("an Import tool is set up by uploading its first results file", async ({ page }) => {
+  await open(page, "/setup", { empty: true });
+  await page.getByRole("button", { name: /Trivy/ }).first().click();
+  await expect(
+    page.getByText("trivy image --format json --output report.json IMAGE"),
+  ).toBeVisible();
+  await expect(page.getByText("Drop the file here, up to 100 MiB. Gzip is fine.")).toBeVisible();
+  await axe(page);
+
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Choose file" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "report.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{}"),
+  });
+
+  const files = page.getByRole("list", { name: "Uploaded files" });
+  await expect(files).toContainText("report.json");
+  await expect(files).toContainText("1.1 MiB");
+  await expect(files).toContainText("Imported, 241 records");
+});
+
+test("a file that is not a report says why, and one too large never leaves the page", async ({
+  page,
+}, testInfo) => {
+  await open(page, "/setup", { empty: true });
+  await page.getByRole("button", { name: /Trivy/ }).first().click();
+
+  let chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Choose file" }).click();
+  await (
+    await chooser
+  ).setFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from("{}") });
+  await expect(page.getByRole("list", { name: "Uploaded files" })).toContainText(
+    "This is not a Trivy JSON report",
+  );
+
+  chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Choose file" }).click();
+  const huge = testInfo.outputPath("huge.json");
+  writeFileSync(huge, "");
+  truncateSync(huge, 100 * 1024 * 1024 + 1); // sparse: nothing is really written
+  await (await chooser).setFiles(huge);
+  await expect(page.getByText("The file was not uploaded")).toBeVisible();
+  await expect(page.getByText(/LYKOI_IMPORT_MAX_BYTES/)).toBeVisible();
 });

@@ -53,7 +53,8 @@ export interface paths {
         };
         /**
          * List Connectors
-         * @description Connectors installed in this Lykoi, with the ingest modes each supports.
+         * @description Connectors installed in this Lykoi, with the ingest modes each supports and,
+         *     for Import, the command that writes the file and the upload limit.
          */
         get: operations["list_connectors_v1_connectors_get"];
         put?: never;
@@ -328,7 +329,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Import */
+        /**
+         * Get Import
+         * @description An uploaded file and what became of it: waiting, being parsed, done or failed (and why).
+         */
         get: operations["get_import_v1_imports__import_id__get"];
         put?: never;
         post?: never;
@@ -608,7 +612,10 @@ export interface paths {
         put?: never;
         /**
          * Create Import
-         * @description Upload a results file (Import mode). Parsed in the background.
+         * @description Upload a results file to an Import source, as the tool wrote it or gzipped.
+         *
+         *     Answers at once; the worker parses it in the background (ADR 0011). Follow it
+         *     with ``GET /v1/imports/{import_id}``.
          */
         post: operations["create_import_v1_sources__source_id__imports_post"];
         delete?: never;
@@ -805,6 +812,16 @@ export interface components {
              * @description Name to show people, for example Wazuh.
              */
             display_name: string;
+            /**
+             * Import Command
+             * @description For Import: the command that writes a file it reads.
+             */
+            import_command?: string | null;
+            /**
+             * Max Upload Bytes
+             * @description For Import: the largest file the API accepts, as uploaded (gzip allowed).
+             */
+            max_upload_bytes?: number | null;
             /** Modes */
             modes: components["schemas"]["IngestMode"][];
             /** Name */
@@ -4270,6 +4287,13 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                     "application/problem+json": unknown;
                 };
+            };
+            /** @description The file is larger than LYKOI_IMPORT_MAX_BYTES. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unprocessable Content */
             422: {

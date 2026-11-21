@@ -53,6 +53,10 @@ services:
       LYKOI_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       LYKOI_SECRET_KEY: ${LYKOI_SECRET_KEY:?set LYKOI_SECRET_KEY in deploy/.env}
       LYKOI_SESSION_COOKIE_SECURE: ${LYKOI_SESSION_COOKIE_SECURE:-true}
+      LYKOI_IMPORT_MAX_BYTES: ${LYKOI_IMPORT_MAX_BYTES:-104857600}
+    # Uploads larger than 1 MB are spooled to /tmp: on disk, not in RAM (ADR 0011).
+    volumes:
+      - api-tmp:/tmp
     ports:
       - "127.0.0.1:${LYKOI_API_PORT:-8000}:8000"
     depends_on:
@@ -65,7 +69,7 @@ services:
       - ALL
     restart: unless-stopped
 
-  # Runs scheduled and on-demand collections from Connect sources.
+  # Runs scheduled and on-demand collections, and parses imported files.
   worker:
     image: lykoi-api:dev
     build:
@@ -78,6 +82,10 @@ services:
     environment:
       LYKOI_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       LYKOI_SECRET_KEY: ${LYKOI_SECRET_KEY:?set LYKOI_SECRET_KEY in deploy/.env}
+      LYKOI_IMPORT_MAX_EXPANDED_BYTES: ${LYKOI_IMPORT_MAX_EXPANDED_BYTES:-1073741824}
+    # Imported files are decompressed into /tmp before parsing (ADR 0011).
+    volumes:
+      - worker-tmp:/tmp
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -114,3 +122,5 @@ services:
 
 volumes:
   postgres-data:
+  api-tmp:
+  worker-tmp:

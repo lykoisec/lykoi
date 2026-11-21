@@ -82,8 +82,6 @@ ROUTES: list[tuple[str, str, Scope, dict[str, Any]]] = [
 NO_SCOPE = {"/v1/me", "/v1/sessions", "/v1/sessions/current"}
 
 NOT_BUILT = {
-    ("POST", f"/v1/sources/{ID}/imports"),
-    ("GET", f"/v1/imports/{ID}"),
     ("POST", "/v1/runner/jobs/next"),
     ("POST", f"/v1/runner/jobs/{ID}/status"),
     ("POST", f"/v1/runner/jobs/{ID}/results"),

@@ -412,6 +412,21 @@ class Import(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class ImportChunk(Base):
+    """Part of an uploaded file, until the worker reads it (ADR 0011).
+
+    The table is UNLOGGED (migration 0011): no WAL, emptied after a crash.
+    """
+
+    __tablename__ = "import_chunks"
+
+    import_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("imports.id", ondelete="CASCADE"), primary_key=True
+    )
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+
+
 class ApiToken(Base):
     """A bearer token. Only its SHA-256 hash is stored (ADR 0005)."""
 

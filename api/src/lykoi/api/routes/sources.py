@@ -2,11 +2,13 @@
 """Connectors, sources, runs and imports (ADR 0003)."""
 
 import asyncio
+import hashlib
 import uuid
+from collections.abc import AsyncIterator
 from datetime import datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, File, HTTPException, Response, UploadFile
+from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.version import InvalidVersion, Version
 from pydantic import ValidationError
@@ -27,9 +29,10 @@ from lykoi.api.schemas import (
     SourceOut,
     SourceUpdate,
 )
-from lykoi.connectors.sdk import ApiSource, CheckCode, CheckFailed, IngestMode
+from lykoi.connectors.sdk import ApiSource, CheckCode, CheckFailed, FileSource, IngestMode
 from lykoi.core import connectors, jobs
-from lykoi.core.db.models import Job, Source
+from lykoi.core.db.models import Import, Job, Source
+from lykoi.core.imports import CHUNK_BYTES, DEFAULT_MAX_BYTES, PostgresStore
 from lykoi.core.secrets import SecretKeyError, decrypt, encrypt
 from lykoi.core.sources import SourceError, build
 
@@ -97,8 +100,10 @@ async def _get(session: Session, source_id: uuid.UUID) -> Source:
 
 
 @router.get("/v1/connectors")
-async def list_connectors(principal: SourcesRead) -> list[ConnectorOut]:
-    """Connectors installed in this Lykoi, with the ingest modes each supports."""
+async def list_connectors(principal: SourcesRead, request: Request) -> list[ConnectorOut]:
+    """Connectors installed in this Lykoi, with the ingest modes each supports and,
+    for Import, the command that writes the file and the upload limit."""
+    limit = max_import_bytes(request)
     return [
         ConnectorOut(
             name=name,
@@ -109,6 +114,8 @@ async def list_connectors(principal: SourcesRead) -> list[ConnectorOut]:
             modes=sorted(cls.modes()),
             config_schema=cls.config_model.model_json_schema(),
             secrets_schema=cls.secrets_model.model_json_schema(),
+            import_command=(cls.file_command or None) if issubclass(cls, FileSource) else None,
+            max_upload_bytes=limit if IngestMode.IMPORT in cls.modes() else None,
         )
         for name, cls in connectors.available().items()
     ]
@@ -339,14 +346,78 @@ async def start_run(source_id: uuid.UUID, principal: SourcesWrite, session: Sess
     return _job_out(job)
 
 
-@router.post("/v1/sources/{source_id}/imports", status_code=202)
+def _import_out(imported: Import) -> ImportOut:
+    return ImportOut.model_validate(imported, from_attributes=True)
+
+
+def too_large(limit: int) -> str:
+    size = f"{limit // (1024 * 1024)} MiB" if limit >= 1024 * 1024 else f"{limit} bytes"
+    return f"The file is larger than {size}, the most Lykoi accepts (LYKOI_IMPORT_MAX_BYTES)."
+
+
+def max_import_bytes(request: Request) -> int:
+    settings = request.app.state.settings
+    return int(settings.import_max_bytes) if settings else DEFAULT_MAX_BYTES
+
+
+@router.post(
+    "/v1/sources/{source_id}/imports",
+    status_code=202,
+    responses={413: {"description": "The file is larger than LYKOI_IMPORT_MAX_BYTES."}},
+)
 async def create_import(
-    source_id: uuid.UUID, file: ResultsFile, principal: SourcesWrite
+    source_id: uuid.UUID,
+    file: ResultsFile,
+    principal: SourcesWrite,
+    session: Session,
+    request: Request,
 ) -> ImportOut:
-    """Upload a results file (Import mode). Parsed in the background."""
-    raise not_implemented()
+    """Upload a results file to an Import source, as the tool wrote it or gzipped.
+
+    Answers at once; the worker parses it in the background (ADR 0011). Follow it
+    with ``GET /v1/imports/{import_id}``.
+    """
+    source = await _get(session, source_id)
+    if source.mode != IngestMode.IMPORT.value:
+        raise HTTPException(
+            409, "This source does not receive imports. Only Import sources accept files."
+        )
+    limit = max_import_bytes(request)
+    digest = hashlib.sha256()
+
+    async def chunks() -> AsyncIterator[bytes]:
+        size = 0
+        while part := await file.read(CHUNK_BYTES):
+            size += len(part)
+            if size > limit:
+                raise HTTPException(413, too_large(limit))
+            digest.update(part)
+            yield part
+
+    imported = Import(
+        source_id=source.id,
+        filename=(file.filename or "upload")[:255],
+        sha256="",
+        size_bytes=0,
+    )
+    session.add(imported)
+    await session.flush()
+    size = await PostgresStore().write(session, imported.id, chunks())
+    if size == 0:
+        raise HTTPException(422, "The file is empty.")
+    imported.size_bytes = size
+    imported.sha256 = digest.hexdigest()
+    job = await jobs.enqueue(session, source.id, "import", {"import_id": str(imported.id)})
+    imported.job_id = job.id
+    await session.commit()
+    await session.refresh(imported)
+    return _import_out(imported)
 
 
 @router.get("/v1/imports/{import_id}")
-async def get_import(import_id: uuid.UUID, principal: SourcesRead) -> ImportOut:
-    raise not_implemented()
+async def get_import(import_id: uuid.UUID, principal: SourcesRead, session: Session) -> ImportOut:
+    """An uploaded file and what became of it: waiting, being parsed, done or failed (and why)."""
+    imported = await session.get(Import, import_id)
+    if imported is None:
+        raise HTTPException(404, "There is no import with that ID.")
+    return _import_out(imported)

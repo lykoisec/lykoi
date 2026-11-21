@@ -11,15 +11,12 @@ import { LoadError, Loading, NoPermission } from "../../components/BlockState";
 import { Accordion, AccordionRow } from "../../components/AccordionRow";
 import { Status } from "../../components/Status";
 import { ConnectForm } from "./ConnectForm";
+import { UploadResults } from "./UploadResults";
 import { sourceStatus, useConnectors, useSources } from "./data";
 import styles from "./Sources.module.css";
 
 /** Tools on the way (ROADMAP F2, F3, F7): said plainly until their connectors exist. */
-const COMING = [
-  "Prowler (cloud posture)",
-  "Trivy (vulnerabilities in images)",
-  "OpenCTI (threat intelligence)",
-];
+const COMING = ["Prowler (cloud posture)", "OpenCTI (threat intelligence)"];
 
 export function Setup() {
   const me = useMe().data;
@@ -103,11 +100,19 @@ export function Setup() {
                     primary={!(ready && !only)}
                   />
                 </>
-              ) : (
-                <p className={styles.muted}>
-                  This connector imports files; uploads come with the import screens.
-                </p>
-              )}
+              ) : connector.modes.includes("import") ? (
+                <>
+                  <p className={styles.muted}>
+                    Lykoi reads the results files {connector.display_name} writes. Upload one now;
+                    CI jobs and the CLI can send the next ones to the same source.
+                  </p>
+                  <UploadResults
+                    connector={connector}
+                    {...(current && current.mode === "import" ? { sourceId: current.id } : {})}
+                    primary={!(ready && !only)}
+                  />
+                </>
+              ) : null}
             </AccordionRow>
           );
         })}

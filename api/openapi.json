@@ -203,6 +203,30 @@
             "title": "Display Name",
             "type": "string"
           },
+          "import_command": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For Import: the command that writes a file it reads.",
+            "title": "Import Command"
+          },
+          "max_upload_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For Import: the largest file the API accepts, as uploaded (gzip allowed).",
+            "title": "Max Upload Bytes"
+          },
           "modes": {
             "items": {
               "$ref": "#/components/schemas/IngestMode"
@@ -3428,7 +3452,7 @@
     },
     "/v1/connectors": {
       "get": {
-        "description": "Connectors installed in this Lykoi, with the ingest modes each supports.",
+        "description": "Connectors installed in this Lykoi, with the ingest modes each supports and,\nfor Import, the command that writes the file and the upload limit.",
         "operationId": "list_connectors_v1_connectors_get",
         "responses": {
           "200": {
@@ -5175,6 +5199,7 @@
     },
     "/v1/imports/{import_id}": {
       "get": {
+        "description": "An uploaded file and what became of it: waiting, being parsed, done or failed (and why).",
         "operationId": "get_import_v1_imports__import_id__get",
         "parameters": [
           {
@@ -6714,7 +6739,7 @@
     },
     "/v1/sources/{source_id}/imports": {
       "post": {
-        "description": "Upload a results file (Import mode). Parsed in the background.",
+        "description": "Upload a results file to an Import source, as the tool wrote it or gzipped.\n\nAnswers at once; the worker parses it in the background (ADR 0011). Follow it\nwith ``GET /v1/imports/{import_id}``.",
         "operationId": "create_import_v1_sources__source_id__imports_post",
         "parameters": [
           {
@@ -6770,6 +6795,9 @@
               "application/problem+json": {}
             },
             "description": "Forbidden"
+          },
+          "413": {
+            "description": "The file is larger than LYKOI_IMPORT_MAX_BYTES."
           },
           "422": {
             "content": {

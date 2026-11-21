@@ -14,7 +14,7 @@ Four phases. Each ends with a gate that must be met before moving on. Dates are 
 ## Phase 1: MVP v0.1 (months 2–3)
 
 - Prowler and Trivy connectors, with managed runners and import, and the problem grouping work each one brings ([ADR 0009](adr/0009-finding-problems.md)):
-  - with Trivy: a finding in several problems when it has several CVEs, advisory aliases (GHSA, OSV) linked to their CVE, and the source instance in keys of local detection rules;
+  - with Trivy (import done, [ADR 0011](adr/0011-import-file-storage.md); managed runner to come): advisories without a CVE grouped by their ID (done); a finding in several problems when it has several CVEs, advisory keys joined to their CVE, and the source instance in keys of local detection rules;
   - with Prowler: checks from different tools that declare the same standard control grouped together, compared with Wazuh SCA;
   - each connector adds a golden file of problem keys from recorded data.
 - Enrichment with OpenCTI

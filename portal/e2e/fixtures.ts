@@ -482,3 +482,33 @@ export const POSTURE = {
     { domain: "threat_intel", score: 0, entities: 0, open_findings: {} },
   ],
 };
+
+// Import mode (ADR 0011)
+
+export const TRIVY_CONNECTOR = {
+  name: "trivy",
+  display_name: "Trivy",
+  description: "Vulnerabilities in container images, from Trivy image reports.",
+  version: "0.1.0",
+  supported_source_versions: ">=0.50,<1",
+  modes: ["import"],
+  config_schema: { type: "object", properties: {} },
+  secrets_schema: { type: "object", properties: {} },
+  import_command: "trivy image --format json --output report.json IMAGE",
+  max_upload_bytes: 100 * 1024 * 1024,
+};
+
+export function imported(id: string, sourceId: string, filename: string, status: string) {
+  return {
+    id,
+    source_id: sourceId,
+    status,
+    filename,
+    sha256: "f937f95f1f06df92bf15662d039c1c5405e13f4e01b82c794bcdb6ff678b3669",
+    size_bytes: 1_201_205,
+    records: status === "done" ? 241 : null,
+    error: status === "failed" ? "This is not a Trivy JSON report (SchemaVersion 2)." : null,
+    created_at: "2026-11-21T11:59:00Z",
+    finished_at: status === "done" || status === "failed" ? "2026-11-21T11:59:05Z" : null,
+  };
+}

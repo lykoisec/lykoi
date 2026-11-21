@@ -26,6 +26,8 @@ import {
   token,
   TOKENS,
   SOURCES,
+  TRIVY_CONNECTOR,
+  imported,
 } from "./fixtures";
 import connector from "./wazuh-connector.json" with { type: "json" };
 
@@ -73,6 +75,7 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
   let created = 0;
   let lastPassword = "";
   let incidentStatus = "open";
+  const uploads = new Map<string, { source: string; name: string; polls: number; bad: boolean }>();
   const tokens: Record<string, unknown>[] = TOKENS.map((t) => ({ ...t }));
   const sources: Record<string, unknown>[] = options.empty
     ? []
@@ -178,7 +181,7 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
       });
     }
     if (path === "/v1/connectors") {
-      return json(route, 200, [connector]);
+      return json(route, 200, [connector, TRIVY_CONNECTOR]);
     }
     if (path === "/v1/runners") {
       return json(route, 200, [
@@ -197,6 +200,8 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
       lastPassword = String((body.secrets as Record<string, string>)?.manager_password ?? "");
       const made = source({
         id: `00000000-0000-4000-8000-0000000001${String(created).padStart(2, "0")}`,
+        connector: body.connector,
+        mode: body.mode,
         name: body.name,
         config: body.config,
         status: "unknown",
@@ -209,6 +214,18 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
     }
     if (path === "/v1/sources") {
       return json(route, 200, { items: sources, next_cursor: null });
+    }
+    const importPoll = /^\/v1\/imports\/([^/]+)$/.exec(path);
+    if (importPoll) {
+      const found = uploads.get(importPoll[1] ?? "");
+      if (!found) return json(route, 404, { type: "about:blank", status: 404, title: "Not Found" });
+      found.polls += 1;
+      const status = found.polls < 2 ? "processing" : found.bad ? "failed" : "done";
+      if (status === "done") {
+        const owner = sources.find((s) => s.id === found.source);
+        if (owner) Object.assign(owner, { status: "ok", last_success_at: "2026-11-21T11:59:05Z" });
+      }
+      return json(route, 200, imported(importPoll[1] ?? "", found.source, found.name, status));
     }
     const one = /^\/v1\/sources\/([^/]+)(\/.*)?$/.exec(path);
     if (one) {
@@ -246,6 +263,13 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
           source_version: "4.14.9",
           supported_source_versions: ">=4.8,<5",
         });
+      }
+      if (rest === "/imports" && request.method() === "POST") {
+        const body = request.postDataBuffer()?.toString("latin1") ?? "";
+        const name = /filename="([^"]*)"/.exec(body)?.[1] ?? "upload";
+        const importId = `00000000-0000-4000-8000-0000000002${String(uploads.size).padStart(2, "0")}`;
+        uploads.set(importId, { source: id ?? "", name, polls: 0, bad: name.startsWith("bad") });
+        return json(route, 202, imported(importId, id ?? "", name, "received"));
       }
       if (rest === "/runs" && request.method() === "POST") {
         return json(route, 202, { ...RUNS[0], status: "queued", result: null, finished_at: null });

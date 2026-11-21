@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """FastAPI application factory."""
 
-from collections.abc import AsyncIterator
+import re
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from importlib import metadata
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from pydantic import BaseModel, Field, ValidationError
 
 from lykoi.api import audit, portal, problems
 from lykoi.api.db import make_engine, sessionmaker_for
 from lykoi.api.routes import router as v1_router
+from lykoi.api.routes.sources import max_import_bytes, too_large
 from lykoi.api.settings import Settings
 
 
@@ -31,6 +33,30 @@ def _version() -> str:
 
 
 VERSION = _version()
+
+
+# Multipart framing around the file: boundaries, headers, the file name.
+_MULTIPART_OVERHEAD = 64 * 1024
+NextHandler = Callable[[Request], Awaitable[Response]]
+_IMPORT_PATH = re.compile(r"^/v1/sources/[^/]+/imports$")
+
+
+def install_upload_limit(app: FastAPI) -> None:
+    """Refuse an oversized import before reading it, when the client says its size.
+
+    The route also counts bytes as they arrive, for uploads without Content-Length.
+    """
+
+    @app.middleware("http")
+    async def _limit(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        if request.method == "POST" and _IMPORT_PATH.match(request.url.path):
+            limit = max_import_bytes(request)
+            declared = request.headers.get("content-length", "")
+            if declared.isdigit() and int(declared) > limit + _MULTIPART_OVERHEAD:
+                return problems.problem_response(413, too_large(limit))
+        return await call_next(request)
 
 
 def _settings_from_env() -> Settings | None:
@@ -71,6 +97,7 @@ def create_app(
 
     problems.install(app)
     audit.install(app)
+    install_upload_limit(app)
 
     @app.get("/health", tags=["health"])
     def health() -> Health:

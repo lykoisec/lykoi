@@ -1,0 +1,236 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Importing results files: upload, parse in the worker, resolve what is gone (ADR 0011)."""
+
+import asyncio
+import gzip
+import json
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.orm import Session
+
+from lykoi.api.app import create_app
+from lykoi.api.settings import Settings
+from lykoi.core.db import normalise_url
+from lykoi.core.db.models import Import, ImportChunk
+from lykoi.core.worker import run_once
+
+from .conftest import MakeToken
+
+REPORT = Path(__file__).parents[2] / "connectors/trivy/tests/fixtures/python-3.12-slim-trixie.json"
+
+WAZUH = {
+    "manager_url": "https://wazuh.example:55000",
+    "indexer_url": "https://wazuh.example:9200",
+    "manager_username": "lykoi",
+    "indexer_username": "lykoi",
+}
+
+
+def report(**changes: Any) -> dict[str, Any]:
+    data: dict[str, Any] = json.loads(REPORT.read_text())
+    data.update(changes)
+    return data
+
+
+def work(url: str) -> int:
+    """Run the worker until it has nothing left; returns how many jobs ran."""
+
+    async def _go() -> int:
+        engine = create_async_engine(normalise_url(url))
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        ran = 0
+        while await run_once(factory, "test"):
+            ran += 1
+        async with factory() as session:
+            left = await session.scalar(select(func.count()).select_from(ImportChunk))
+        await engine.dispose()
+        assert left == 0, "chunks must be deleted once an import finishes"
+        return ran
+
+    return asyncio.run(_go())
+
+
+class Api:
+    def __init__(self, client: TestClient, token: str, url: str) -> None:
+        self.client, self.url = client, url
+        self.headers = {"Authorization": f"Bearer {token}"}
+
+    def source(self, connector: str = "trivy", mode: str = "import") -> str:
+        response = self.client.post(
+            "/v1/sources",
+            json={
+                "connector": connector,
+                "name": f"{connector} {mode}",
+                "mode": mode,
+                "config": WAZUH if connector == "wazuh" else {},
+                "secrets": {"manager_password": "x", "indexer_password": "x"}
+                if connector == "wazuh"
+                else None,
+            },
+            headers=self.headers,
+        )
+        assert response.status_code == 201, response.text
+        return str(response.json()["id"])
+
+    def upload(self, source: str, content: bytes, name: str = "report.json") -> Any:
+        return self.client.post(
+            f"/v1/sources/{source}/imports",
+            files={"file": (name, content, "application/json")},
+            headers=self.headers,
+        )
+
+    def imported(self, source: str, content: bytes) -> dict[str, Any]:
+        response = self.upload(source, content)
+        assert response.status_code == 202, response.text
+        assert response.json()["status"] == "received"
+        work(self.url)
+        done = self.client.get(f"/v1/imports/{response.json()['id']}", headers=self.headers)
+        return dict(done.json())
+
+    def open_findings(self, source: str) -> int:
+        page = self.client.get(
+            "/v1/findings",
+            params={"source_id": source, "status": "new", "count": "true", "limit": 1},
+            headers=self.headers,
+        ).json()
+        return int(page["total"])
+
+
+@pytest.fixture
+def api(fresh_database_url: str, make_token: MakeToken) -> Iterator[Api]:
+    settings = Settings(database_url=fresh_database_url, import_max_bytes=1024 * 1024)
+    with TestClient(create_app(settings)) as client:
+        token = make_token("sources:read", "sources:write", "findings:read", "entities:read")
+        yield Api(client, token, fresh_database_url)
+
+
+@pytest.fixture
+def make_token(fresh_database_url: str) -> Iterator[MakeToken]:
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from lykoi.api.security import generate_token
+    from lykoi.core.db.models import ApiToken
+
+    engine = create_engine(fresh_database_url)
+
+    def _make(*scopes: str) -> str:
+        token = generate_token()
+        with Session(engine) as session:
+            session.add(
+                ApiToken(
+                    name="test",
+                    kind="user",
+                    token_hash=token.digest,
+                    prefix=token.prefix,
+                    scopes=list(scopes),
+                )
+            )
+            session.commit()
+        return token.plain
+
+    yield _make
+    engine.dispose()
+
+
+def test_a_trivy_report_becomes_an_image_and_its_findings(api: Api) -> None:
+    source = api.source()
+
+    done = api.imported(source, REPORT.read_bytes())
+
+    assert done["status"] == "done" and done["records"] == 31
+    assert done["filename"] == "report.json" and len(done["sha256"]) == 64
+    assert api.open_findings(source) == 30
+    images = api.client.get(
+        "/v1/entities", params={"kind": "container_image"}, headers=api.headers
+    ).json()["items"]
+    assert [i["display_name"] for i in images] == ["python:3.12-slim-trixie"]
+    (run,) = api.client.get(f"/v1/sources/{source}/runs", headers=api.headers).json()["items"]
+    assert run["kind"] == "import" and run["result"]["findings_new"] == 30
+
+
+def test_gzip_is_accepted(api: Api) -> None:
+    source = api.source()
+
+    done = api.imported(source, gzip.compress(REPORT.read_bytes()))
+
+    assert done["status"] == "done" and api.open_findings(source) == 30
+
+
+def test_a_new_report_resolves_what_it_no_longer_lists_on_that_image_only(api: Api) -> None:
+    source = api.source()
+    api.imported(source, REPORT.read_bytes())
+    other = report(ArtifactName="python:3.13-slim@sha256:" + "a" * 64, Metadata={})
+    api.imported(source, json.dumps(other).encode())
+    assert api.open_findings(source) == 60
+
+    fixed = report()
+    fixed["Results"][1]["Vulnerabilities"] = []  # pip upgraded in the first image
+    done = api.imported(source, json.dumps(fixed).encode())
+
+    assert done["status"] == "done"
+    assert api.open_findings(source) == 60 - 6
+    (latest, *_) = api.client.get(f"/v1/sources/{source}/runs", headers=api.headers).json()["items"]
+    assert latest["result"]["resolved"] == 6
+
+
+def test_a_file_that_is_not_a_report_fails_and_says_why(api: Api) -> None:
+    source = api.source()
+
+    done = api.imported(source, b'{"hello": "<script>alert(1)</script>"}')
+
+    assert done["status"] == "failed"
+    assert "not a Trivy JSON report" in done["error"]
+    detail = api.client.get(f"/v1/sources/{source}", headers=api.headers).json()
+    assert detail["status"] == "error"
+
+
+def test_a_gzip_bomb_is_stopped(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LYKOI_IMPORT_MAX_EXPANDED_BYTES", str(2 * 1024 * 1024))
+    source = api.source()
+
+    done = api.imported(source, gzip.compress(b" " * (8 * 1024 * 1024)))
+
+    assert done["status"] == "failed" and "expands to more than 2 MiB" in done["error"]
+
+
+def test_files_too_large_empty_or_for_the_wrong_source_are_refused(api: Api) -> None:
+    source = api.source()
+    connect = api.source("wazuh", "connect")
+
+    too_large = api.upload(source, b" " * (2 * 1024 * 1024))
+    empty = api.upload(source, b"")
+    wrong = api.upload(connect, REPORT.read_bytes())
+
+    assert too_large.status_code == 413
+    assert "LYKOI_IMPORT_MAX_BYTES" in too_large.json()["detail"]
+    assert empty.status_code == 422
+    assert wrong.status_code == 409
+    engine = create_engine(api.url)
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(Import)) == 0
+        assert session.scalar(select(func.count()).select_from(ImportChunk)) == 0
+    engine.dispose()
+
+
+def test_a_lost_file_fails_the_import(api: Api) -> None:
+    from sqlalchemy import delete
+
+    source = api.source()
+    response = api.upload(source, REPORT.read_bytes())
+    engine = create_engine(api.url)
+    with Session(engine) as session:  # what a database crash does to an unlogged table
+        session.execute(delete(ImportChunk))
+        session.commit()
+    engine.dispose()
+
+    work(api.url)
+    done = api.client.get(f"/v1/imports/{response.json()['id']}", headers=api.headers).json()
+
+    assert done["status"] == "failed" and "Upload it again" in done["error"]

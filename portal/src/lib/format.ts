@@ -106,3 +106,16 @@ export function truncateMiddle(value: string, max: number): string {
   const tail = Math.floor(keep / 2);
   return `${characters.slice(0, head).join("")}…${characters.slice(characters.length - tail).join("")}`;
 }
+
+/** File sizes in binary units, as the server's limits are set: 1.2 MiB, 100 MiB. */
+export function formatBytes(bytes: number): string {
+  const units = ["bytes", "KiB", "MiB", "GiB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const shown = unit === 0 || value >= 10 ? Math.round(value) : Math.round(value * 10) / 10;
+  return `${new Intl.NumberFormat("en").format(shown)} ${units[unit]}`;
+}
