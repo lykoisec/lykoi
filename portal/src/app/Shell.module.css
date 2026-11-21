@@ -277,9 +277,9 @@
   font-weight: 400;
 }
 
+/* Pages set their own padding, so list and detail panels can reach the edges. */
 .main {
   min-width: 0;
-  padding: var(--space-8);
   outline: none;
 }
 

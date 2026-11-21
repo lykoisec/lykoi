@@ -11,14 +11,24 @@ import styles from "./Time.module.css";
 export function Time({
   value,
   absolute = false,
+  inline = false,
   now,
 }: {
   value: string | Date;
   absolute?: boolean;
+  /** Inside a link or button: not focusable on its own, the exact time is in the title. */
+  inline?: boolean;
   now?: Date;
 }) {
   const iso = isoUtc(value);
   const tooltip = useId();
+  if (inline) {
+    return (
+      <time dateTime={iso} title={iso} className="tabular">
+        {relativeTime(value, now)}
+      </time>
+    );
+  }
   if (absolute) {
     return (
       <time dateTime={iso} className={`${styles.time} tabular`}>

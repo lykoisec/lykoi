@@ -102,7 +102,7 @@ function GlobalSearch() {
     void navigate(query ? `/entities?q=${encodeURIComponent(query)}` : "/entities");
   };
   return (
-    <form role="search" className={styles.search} onSubmit={submit}>
+    <form role="search" aria-label="Everything" className={styles.search} onSubmit={submit}>
       <Search aria-hidden size={16} strokeWidth={1.5} />
       <label htmlFor="global-search" className="visually-hidden">
         Search hosts, IPs, users and images
