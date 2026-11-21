@@ -979,10 +979,16 @@
             "const": "ok",
             "title": "Status",
             "type": "string"
+          },
+          "version": {
+            "description": "The running Lykoi version.",
+            "title": "Version",
+            "type": "string"
           }
         },
         "required": [
-          "status"
+          "status",
+          "version"
         ],
         "title": "Health",
         "type": "object"
@@ -2756,7 +2762,7 @@
   "paths": {
     "/health": {
       "get": {
-        "description": "Report that the API process is up. Requires no authentication.",
+        "description": "Report that the API process is up, and its version. Requires no authentication.",
         "operationId": "health_health_get",
         "responses": {
           "200": {

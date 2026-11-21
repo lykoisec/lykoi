@@ -51,7 +51,7 @@ def test_the_portal_never_shadows_the_api(client: TestClient) -> None:
 
     assert unknown.status_code == unknown_post.status_code == 404
     assert unknown.headers["content-type"] == "application/problem+json"
-    assert client.get("/health").json() == {"status": "ok"}
+    assert client.get("/health").json()["status"] == "ok"
     assert client.get("/v1/me").status_code in (401, 503)
 
 

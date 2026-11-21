@@ -3,11 +3,12 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from importlib import metadata
 from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from lykoi.api import audit, portal, problems
 from lykoi.api.db import make_engine, sessionmaker_for
@@ -19,6 +20,17 @@ class Health(BaseModel):
     """Liveness of the API process."""
 
     status: Literal["ok"]
+    version: str = Field(description="The running Lykoi version.")
+
+
+def _version() -> str:
+    try:
+        return metadata.version("lykoi-api")
+    except metadata.PackageNotFoundError:  # pragma: no cover - running from a source tree
+        return "unknown"
+
+
+VERSION = _version()
 
 
 def _settings_from_env() -> Settings | None:
@@ -49,7 +61,7 @@ def create_app(
 
     app = FastAPI(
         title="Lykoi API",
-        version="0.0.0",
+        version=VERSION,
         summary="The context layer for your open source security stack.",
         license_info={"name": "AGPL-3.0-or-later", "identifier": "AGPL-3.0-or-later"},
         lifespan=lifespan,
@@ -62,8 +74,8 @@ def create_app(
 
     @app.get("/health", tags=["health"])
     def health() -> Health:
-        """Report that the API process is up. Requires no authentication."""
-        return Health(status="ok")
+        """Report that the API process is up, and its version. Requires no authentication."""
+        return Health(status="ok", version=VERSION)
 
     app.include_router(v1_router)
     # Last: the portal's catch-all route must not shadow the API.
