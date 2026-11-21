@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+/** A small fake of the /v1 API for shell tests, with a session that signs in and out. */
+import type { Page, Route } from "@playwright/test";
+
+export const TOKEN = "lykoi_test-token-for-the-fake-api";
+export const RUNNER = "lykoi_runner-token-for-the-fake-api";
+
+const ALL = [
+  "audit:read",
+  "entities:read",
+  "findings:read",
+  "incidents:read",
+  "incidents:write",
+  "posture:read",
+  "sources:read",
+  "sources:write",
+  "tokens:admin",
+];
+
+export interface FakeOptions {
+  signedIn?: boolean;
+  scopes?: string[];
+  failingSources?: number;
+}
+
+function json(route: Route, status: number, body: unknown) {
+  return route.fulfill({
+    status,
+    contentType: status >= 400 ? "application/problem+json" : "application/json",
+    body: JSON.stringify(body),
+  });
+}
+
+const unauthorized = {
+  type: "about:blank",
+  status: 401,
+  title: "Unauthorized",
+  detail: "A valid API token is required.",
+};
+
+export async function fakeApi(page: Page, options: FakeOptions = {}) {
+  let signedIn = options.signedIn ?? false;
+  const scopes = options.scopes ?? ALL;
+  const me = () => ({
+    token_id: "00000000-0000-4000-8000-000000000001",
+    name: "maria-soc",
+    kind: "user",
+    scopes,
+    connector: null,
+    expires_at: null,
+    session_ends_at: "2026-11-20T13:33:40Z",
+  });
+
+  await page.route("**/health", (route) => json(route, 200, { status: "ok", version: "0.1.0" }));
+  await page.route("**/v1/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path === "/v1/sessions" && request.method() === "POST") {
+      const token = (request.postDataJSON() as { token: string }).token;
+      if (token === RUNNER) {
+        return json(route, 403, {
+          type: "about:blank",
+          status: 403,
+          title: "Forbidden",
+          detail: "Runner tokens cannot sign in to the portal.",
+        });
+      }
+      if (token !== TOKEN) {
+        return json(route, 401, unauthorized);
+      }
+      signedIn = true;
+      return json(route, 201, me());
+    }
+    if (path === "/v1/sessions/current" && request.method() === "DELETE") {
+      signedIn = false;
+      return route.fulfill({ status: 204 });
+    }
+    if (!signedIn) {
+      return json(route, 401, unauthorized);
+    }
+    if (path === "/v1/me") {
+      return json(route, 200, me());
+    }
+    if (path === "/v1/sources") {
+      const failing = options.failingSources ?? 0;
+      return json(route, 200, {
+        items: Array.from({ length: failing }, (_, n) => ({
+          id: `s${n}`,
+          name: `Source ${n}`,
+          status: "error",
+        })),
+        next_cursor: null,
+      });
+    }
+    return json(route, 404, { type: "about:blank", status: 404, title: "Not Found" });
+  });
+}
