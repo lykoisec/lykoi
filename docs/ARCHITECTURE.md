@@ -67,8 +67,8 @@ Defined in [ADR 0004](adr/0004-entity-model-and-resolution.md). The schema lives
 
 ### Core (`core/`)
 
-- **Correlation:** a rule engine in Python that groups signals from different domains into incidents. Sigma rules via `pySigma` where they fit.
-- **Risk score:** per asset and per domain, always explainable (which signal adds what).
+- **Correlation:** typed Python rules over OCSF (ATT&CK techniques, severities, roles) and the graph, never over one tool's rule numbers, grouping signals from different domains into incidents with a stored explanation ([ADR 0010](adr/0010-correlation-and-risk.md)).
+- **Risk score:** 0 to 100 per entity, higher is worse, capped per domain and always explainable (which problem or incident adds what). State findings a collection no longer sees are resolved, and incidents resolve when what they rest on is gone ([ADR 0010](adr/0010-correlation-and-risk.md)).
 - **Enrichment:** IPs, domains and hashes checked against OpenCTI.
 
 ### API (`api/`)
