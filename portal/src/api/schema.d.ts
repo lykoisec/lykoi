@@ -73,9 +73,29 @@ export interface paths {
         };
         /**
          * List Entities
-         * @description List entities, most recently seen first. Merged entities are not listed.
+         * @description List entities, highest risk first by default. Merged entities are not listed.
          */
         get: operations["list_entities_v1_entities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/entities/facets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Entity Facets
+         * @description How many entities of each kind match the filters, for the inventory's tabs (G28).
+         */
+        get: operations["entity_facets_v1_entities_facets_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -841,6 +861,12 @@ export interface components {
              * Format: date-time
              */
             last_seen: string;
+            /**
+             * Open Findings
+             * @description Open findings (new or in progress) that affect it.
+             * @default 0
+             */
+            open_findings: number;
             /** Relationships */
             relationships: components["schemas"]["RelationshipOut"][];
             /**
@@ -858,6 +884,20 @@ export interface components {
              * @description Names of the sources that reported this entity.
              */
             sources: string[];
+            /** @description The worst severity among those open findings. */
+            worst_severity?: components["schemas"]["Severity"] | null;
+        };
+        /**
+         * EntityFacets
+         * @description Counts for the inventory's kind tabs, with the same filters as the list (gap G28).
+         */
+        EntityFacets: {
+            /** Kinds */
+            kinds: {
+                [key: string]: number;
+            };
+            /** Total */
+            total: number;
         };
         /**
          * EntityKind
@@ -886,6 +926,12 @@ export interface components {
              */
             last_seen: string;
             /**
+             * Open Findings
+             * @description Open findings (new or in progress) that affect it.
+             * @default 0
+             */
+            open_findings: number;
+            /**
              * Risk Score
              * @description Sum of the entity's risk contributions.
              */
@@ -895,6 +941,8 @@ export interface components {
              * @description Names of the sources that reported this entity.
              */
             sources: string[];
+            /** @description The worst severity among those open findings. */
+            worst_severity?: components["schemas"]["Severity"] | null;
         };
         /** FindingDetail */
         FindingDetail: {
@@ -2051,10 +2099,12 @@ export interface operations {
         parameters: {
             query?: {
                 kind?: components["schemas"]["EntityKind"] | null;
-                /** @description Search names and identifiers. */
+                /** @description Search names and every identifier. */
                 q?: string | null;
                 min_risk?: number | null;
                 source_id?: string | null;
+                /** @description `risk`: highest risk first. `last_seen`: most recently seen first. */
+                sort?: "risk" | "last_seen";
                 /** @description Also return `total`: the items that match the filters. */
                 count?: boolean;
                 /** @description Items per page. */
@@ -2075,6 +2125,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_EntitySummary_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    entity_facets_v1_entities_facets_get: {
+        parameters: {
+            query?: {
+                /** @description Search names and every identifier. */
+                q?: string | null;
+                min_risk?: number | null;
+                source_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityFacets"];
                 };
             };
             /** @description Unauthorized */
