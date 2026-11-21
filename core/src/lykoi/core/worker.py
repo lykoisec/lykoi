@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from lykoi.connectors.sdk import ApiSource
 from lykoi.core import jobs
+from lykoi.core.correlation import correlate
 from lykoi.core.db import normalise_url
 from lykoi.core.db.models import Job, Source
 from lykoi.core.ingest import ingest
@@ -30,6 +31,9 @@ log = logging.getLogger("lykoi.worker")
 
 # Read a little before the last success, so records indexed late are not missed.
 OVERLAP = timedelta(minutes=5)
+
+
+CORRELATION_LOOKBACK = timedelta(hours=48)
 
 
 async def run_collect(factory: async_sessionmaker[AsyncSession], job: Job) -> None:
@@ -59,6 +63,13 @@ async def run_collect(factory: async_sessionmaker[AsyncSession], job: Job) -> No
             await record_run(session, source_id, started=started, ok=False, detail=detail)
             await jobs.finish(session, job.id, error=detail)
             return
+        # Correlate what arrived, looking back far enough to catch slow sequences.
+        try:
+            correlation = await correlate(session, since=started - CORRELATION_LOOKBACK)
+            log.info("correlated after source %s: %s", source_id, correlation.summary())
+        except Exception:
+            await session.rollback()
+            log.exception("correlation after source %s failed", source_id)
         await record_run(session, source_id, started=started, ok=True, detail=stats.summary())
         await jobs.finish(session, job.id, result=stats.as_dict())
         log.info("collected source %s: %s", source_id, stats.summary())

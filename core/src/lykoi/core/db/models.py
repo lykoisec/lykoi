@@ -285,7 +285,13 @@ class Incident(Base):
     severity_id: Mapped[int] = mapped_column(SmallInteger)
     status: Mapped[str] = mapped_column(Text, server_default="open")
     rule_id: Mapped[str] = mapped_column(Text)
+    # Rule family, anchor entities and window: a match inside it updates this incident.
+    dedup_key: Mapped[str | None] = mapped_column(Text, unique=True)
     explanation: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Who or what resolved it: {"kind": "token", "token_id": ...}, {"kind": "source", ...}
+    # or {"kind": "quiet", "days": 7} (ADR 0010).
+    resolved_by: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _now()

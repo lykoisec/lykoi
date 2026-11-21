@@ -24,14 +24,17 @@ from lykoi.connectors.sdk import (
 )
 from lykoi.connectors.sdk.testing import load_recorded
 from lykoi.core import connectors, jobs, secrets, worker
+from lykoi.core.correlation import correlate
 from lykoi.core.db.models import (
     Entity,
     EntityIdentifier,
     EntityMerge,
     Finding,
     FindingEntity,
+    Incident,
     Job,
     Relationship,
+    RiskContribution,
     Source,
 )
 from lykoi.core.ingest import ingest
@@ -481,3 +484,32 @@ def test_state_findings_a_full_collection_no_longer_sees_are_resolved_and_reopen
     assert len(vulnerability) == 6
     assert result["alerts_touched"] == 0  # events are never resolved by absence
     assert result["reopened_left"] == 0  # seen again: open again
+
+
+def test_the_lab_brute_force_becomes_an_incident_with_risk(fresh_database_url: str) -> None:
+    async def scenario(session: AsyncSession) -> dict[str, Any]:
+        source = await _source(session)
+        await ingest(session, source, _wazuh(), load_recorded(FIXTURE))
+        stats = await correlate(session, now=NOW)
+        again = await correlate(session, now=NOW)
+        incidents = (await session.scalars(select(Incident))).all()
+        risky = await session.scalar(select(func.count(func.distinct(RiskContribution.entity_id))))
+        return {"stats": stats, "again": again, "incidents": incidents, "risky": risky}
+
+    result = run(fresh_database_url, scenario)
+    (incident,) = result["incidents"]
+    explanation = incident.explanation
+
+    assert result["stats"].opened == 1 and result["again"].opened == 0
+    assert result["again"].updated == 0  # nothing new: the incident is left alone
+    # The brute-forced host also has open High vulnerabilities: the incident escalates.
+    assert incident.rule_id == "lykoi.access-to-vulnerable-host"
+    assert incident.severity_id == 5
+    assert explanation["rule"]["name"] == "Access to a vulnerable host"
+    assert {"lykoi.access-after-brute-force"} == {r["id"] for r in explanation["also_matched"]}
+    names = [c["name"] for c in explanation["conditions"]]
+    assert "Access" in names and "Vulnerable host" in names
+    roles = {(e["kind"], e["role"]) for e in explanation["entities"]}
+    assert {("host", "affected"), ("ip", "actor"), ("user", "target")} <= roles
+    assert explanation["next_steps"]
+    assert result["risky"] > 0
