@@ -158,12 +158,14 @@ async def persistence_after_access(session: AsyncSession, base: Match) -> list[C
         end=base.window_end + WINDOW,
         affected=base.host.id,
     )
-    return [Condition("Persistence", "Accounts or SSH keys changed", c) for c in changes]
+    return [
+        Condition("Persistence", f"Accounts or SSH keys changed: {c.title}", c) for c in changes
+    ]
 
 
 async def access_to_vulnerable_host(session: AsyncSession, base: Match) -> list[Condition]:
     found = await open_vulnerabilities(session, base.host.id, min_severity=HIGH)
-    return [Condition("Vulnerable host", "Open vulnerability on the host", v) for v in found]
+    return [Condition("Vulnerable host", f"Open on the host: {v.title}", v) for v in found]
 
 
 async def brute_force_on_exposed_service(

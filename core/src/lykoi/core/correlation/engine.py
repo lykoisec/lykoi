@@ -71,7 +71,9 @@ def _explanation(match: Match, extra_rules: list[rules.Rule]) -> dict[str, Any]:
 async def _store(
     session: AsyncSession, key: str, match: Match, extra: list[rules.Rule], stats: CorrelationStats
 ) -> None:
-    times = [c.evidence.finding_time for c in match.conditions]
+    # The incident spans the attack: state evidence (a CVE found days ago) does not move it.
+    events = [c.evidence.finding_time for c in match.conditions if not c.evidence.state]
+    times = events or [c.evidence.finding_time for c in match.conditions]
     title = f"{match.rule.name} on {match.host.name or 'a host'}"
     existing = await session.scalar(select(Incident).where(Incident.dedup_key == key))
     if existing is None:
