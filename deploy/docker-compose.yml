@@ -88,5 +88,29 @@ services:
       - ALL
     restart: unless-stopped
 
+  # Demo data, only with --profile demo: loads an invented environment into an empty
+  # install, then exits. Its log shows a demo admin token: docker compose logs demo
+  demo:
+    image: lykoi-api:dev
+    build:
+      context: ..
+      dockerfile: api/Dockerfile
+    profiles: ["demo"]
+    command: ["python", "-m", "lykoi.api.demo", "load"]
+    healthcheck:
+      disable: true
+    environment:
+      LYKOI_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      LYKOI_SECRET_KEY: ${LYKOI_SECRET_KEY:?set LYKOI_SECRET_KEY in deploy/.env}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: "no"
+
 volumes:
   postgres-data:

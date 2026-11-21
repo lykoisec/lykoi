@@ -13,7 +13,24 @@ Files to run Lykoi.
 | `api` | The Lykoi API on `127.0.0.1:8000` |
 | `worker` | Runs scheduled and on-demand collections from Connect sources |
 
-Ports are published on `127.0.0.1` only. There is no demo data and no portal yet.
+Ports are published on `127.0.0.1` only. There is no portal yet.
+
+## Try it with demo data
+
+The demo is an invented environment: a Wazuh deployment with 46 hosts, an SSH brute force that succeeds on `web-prod-03`, CVE-2024-6387 on five hosts, more than 10,000 findings, a second source in error and a Prowler runner that is not running. It goes through the same connector and ingest code as real data. Hosts, people and events are made up; the CVEs and Wazuh rule IDs are real.
+
+1. Create `deploy/.env` as in step 1 below.
+2. Start Lykoi with the demo:
+
+   ```sh
+   docker compose -f deploy/docker-compose.yml --env-file deploy/.env --profile demo up -d --build
+   docker compose -f deploy/docker-compose.yml --env-file deploy/.env logs demo
+   ```
+
+   The log shows a demo admin token. Use it as in step 6 below, for example
+   `curl -s -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/v1/findings/groups"`.
+
+The demo loads only into an empty install, so it never mixes with real data. To start again, run `down -v` and `up` again. Never load it into an install you use.
 
 ## Try it with a Wazuh you already run
 
@@ -75,6 +92,7 @@ To stop: `docker compose -f deploy/docker-compose.yml --env-file deploy/.env dow
 
 ## What will go here
 
-- A demo profile that starts Lykoi with recorded demo data in under 10 minutes. This is a release requirement.
+- The portal, so the demo can be explored without `curl`. Starting Lykoi with the demo in under 10 minutes is a release requirement.
+- Trivy and OpenCTI data, and a correlated incident, in the demo scenario, once those connectors and correlation exist.
 - The `full` profile with a single-node Wazuh wired to Lykoi (ADR 0003).
 - Later, a Helm chart and signed container images with an SBOM.
