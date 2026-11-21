@@ -119,7 +119,7 @@ def test_findings_need_a_partition_for_their_month(engine: Engine) -> None:
         conn.rollback()
 
 
-def test_runner_tokens_belong_to_a_source(engine: Engine) -> None:
+def test_runner_tokens_belong_to_a_connector(engine: Engine) -> None:
     with engine.connect() as conn, pytest.raises(IntegrityError):
         conn.execute(
             insert(ApiToken).values(

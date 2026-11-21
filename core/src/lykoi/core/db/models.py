@@ -405,7 +405,8 @@ class ApiToken(Base):
     __tablename__ = "api_tokens"
     __table_args__ = (
         CheckConstraint(_one_of("kind", ("user", "runner")), name="kind"),
-        CheckConstraint("(kind = 'runner') = (source_id IS NOT NULL)", name="runner_has_source"),
+        # Runner tokens serve every source of one connector (ADR 0006).
+        CheckConstraint("(kind = 'runner') = (connector IS NOT NULL)", name="runner_has_connector"),
         CheckConstraint("octet_length(token_hash) = 32", name="hash_length"),
     )
 
@@ -415,9 +416,7 @@ class ApiToken(Base):
     token_hash: Mapped[bytes] = mapped_column(LargeBinary, unique=True)
     prefix: Mapped[str] = mapped_column(Text)
     scopes: Mapped[list[str]] = mapped_column(ARRAY(Text))
-    source_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("sources.id", ondelete="CASCADE")
-    )
+    connector: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _now()
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
