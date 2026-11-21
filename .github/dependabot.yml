@@ -13,6 +13,17 @@ updates:
       prefix: build
       include: scope
 
+  - package-ecosystem: npm
+    directory: /portal
+    schedule:
+      interval: weekly
+    groups:
+      portal:
+        patterns: ["*"]
+    commit-message:
+      prefix: build
+      include: scope
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

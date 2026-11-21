@@ -66,6 +66,47 @@ jobs:
       - name: Tests
         run: uv run pytest
 
+  portal:
+    name: Portal (types, lint, tests, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: portal
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: portal/package-lock.json
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: API types match api/openapi.json
+        run: |
+          npm run api:types
+          git diff --exit-code -- src/api/schema.d.ts
+
+      - name: Types
+        run: npm run typecheck
+
+      - name: Lint and format
+        run: npm run lint
+
+      - name: Tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Audit dependencies for known vulnerabilities
+        run: npm audit --audit-level=moderate
+
   dependency-audit:
     name: Dependency audit
     runs-on: ubuntu-latest
