@@ -159,6 +159,15 @@ class ApiSource(Connector):
 class FileSource(Connector):
     """Import mode: parse a results file pushed to the Lykoi API."""
 
+    full_state: ClassVar[bool] = False
+    """True if each file is the whole state of the entities it names (one image, one
+    account), so the state findings on those entities that a file no longer contains
+    can be resolved, leaving other entities alone (ADR 0011)."""
+
+    file_command: ClassVar[str] = ""
+    """The command that writes a file this connector reads, shown next to the upload,
+    for example ``trivy image --format json --output report.json IMAGE``."""
+
     @abstractmethod
     def parse(self, stream: BinaryIO) -> Iterator[RawRecord]:
         """Turn a results file into raw records, lazily.
