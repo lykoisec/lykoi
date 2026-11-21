@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Health
-         * @description Report that the API process is up. Requires no authentication.
+         * @description Report that the API process is up, and its version. Requires no authentication.
          */
         get: operations["health_health_get"];
         put?: never;
@@ -1183,6 +1183,11 @@ export interface components {
              * @constant
              */
             status: "ok";
+            /**
+             * Version
+             * @description The running Lykoi version.
+             */
+            version: string;
         };
         /** IdentifierOut */
         IdentifierOut: {
