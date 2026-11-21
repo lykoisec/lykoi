@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lykoi.connectors.sdk import Connector, EntityRef, RawRecord, RelationshipRef
 from lykoi.core.db.models import Finding, FindingEntity, Relationship
-from lykoi.core.problems import problem_of
+from lykoi.core.problems import problem_columns
 from lykoi.core.resolve import resolve
 
 log = logging.getLogger(__name__)
@@ -116,14 +116,12 @@ async def _finding(
     if not dedup_key:
         raise ValueError("finding has no finding_info.uid")
     time = datetime.fromtimestamp(int(body["time"]) / 1000, tz=UTC)
-    problem_key, problem_title = problem_of(body, connector, dedup_key)
     values = {
         "class_uid": int(body["class_uid"]),
         "category_uid": int(body.get("category_uid", 2)),
         "severity_id": int(body["severity_id"]),
         "title": str(info.get("title") or dedup_key)[:1000],
-        "problem_key": problem_key,
-        "problem_title": problem_title[:1000],
+        **problem_columns(body, connector, dedup_key),
         "ocsf": body,
     }
 

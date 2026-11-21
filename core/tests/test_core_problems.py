@@ -1,16 +1,55 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Problem keys: the Python rules, and the migration's SQL back-fill agreeing with them."""
+"""Problem keys (ADR 0009): the rules, golden keys for recorded sources, and recompute.
 
+Golden files hold the problem key of every finding in a recorded source. When the
+rules change on purpose, regenerate them and review the diff:
+
+    LYKOI_UPDATE_GOLDEN=1 uv run pytest core/tests/test_core_problems.py
+"""
+
+import asyncio
 import json
+import os
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, text, update
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from lykoi.connectors.sdk.testing import load_recorded
+from lykoi.core import connectors
 from lykoi.core.db.migrate import downgrade, upgrade
-from lykoi.core.problems import kind_of, problem_of
+from lykoi.core.db.models import Finding, Source
+from lykoi.core.ingest import ingest
+from lykoi.core.problems import kind_of, problem_of, recompute
+
+ROOT = Path(__file__).resolve().parents[2]
+GOLDEN = Path(__file__).resolve().parent / "golden"
+RECORDED = {
+    "wazuh-lab-4.14.9": (
+        "wazuh",
+        ROOT / "connectors" / "wazuh" / "tests" / "fixtures" / "lab-4.14.9.jsonl",
+        {
+            "manager_url": "https://wazuh.example:55000",
+            "indexer_url": "https://wazuh.example:9200",
+            "manager_username": "reader",
+            "indexer_username": "reader",
+            "instance": "wazuh-lab",
+        },
+        {"manager_password": "x", "indexer_password": "y"},
+    ),
+}
+
+
+def _connector(name: str) -> Any:
+    connector, _, settings, secrets = RECORDED[name]
+    cls = connectors.get(connector)
+    assert cls is not None
+    return cls.build(settings, secrets)
+
 
 NOW = datetime(2026, 11, 19, 12, 0, tzinfo=UTC)
 
@@ -109,3 +148,66 @@ def test_the_migration_back_fills_the_same_keys(fresh_database_url: str) -> None
         key, title = problem_of(ocsf, "wazuh", dedup)
         assert stored[dedup] == f"{key}|{title}"
     assert stored["alert:9"] == "wazuh:rule:510|Old alert"
+
+
+@pytest.mark.parametrize("name", sorted(RECORDED))
+def test_recorded_sources_keep_their_golden_problem_keys(name: str) -> None:
+    connector_name, path, _, _ = RECORDED[name]
+    connector = _connector(name)
+    keys: dict[str, str] = {}
+    for record in load_recorded(path):
+        for model in connector.normalize(record):
+            body = model.model_dump(mode="json", exclude_none=True)
+            dedup = body["finding_info"]["uid"]
+            keys[dedup] = problem_of(body, connector_name, dedup)[0]
+    golden = GOLDEN / f"{name}.problems.json"
+
+    if os.environ.get("LYKOI_UPDATE_GOLDEN"):
+        golden.write_text(json.dumps(dict(sorted(keys.items())), indent=2) + "\n")
+
+    expected = json.loads(golden.read_text())
+    assert keys == expected, (
+        "Problem keys changed. If on purpose, review the diff of "
+        f"{golden.relative_to(ROOT)} after LYKOI_UPDATE_GOLDEN=1, and plan a recompute."
+    )
+
+
+def test_recompute_restores_keys_after_a_rule_change(fresh_database_url: str) -> None:
+    async def load() -> None:
+        engine = create_async_engine(fresh_database_url)
+        async with async_sessionmaker(engine, expire_on_commit=False)() as session:
+            source = Source(connector="wazuh", name="Lab", mode="connect")
+            session.add(source)
+            await session.commit()
+            await ingest(
+                session,
+                source.id,
+                _connector("wazuh-lab-4.14.9"),
+                load_recorded(RECORDED["wazuh-lab-4.14.9"][1]),
+            )
+        await engine.dispose()
+
+    asyncio.run(load())
+    engine = create_engine(fresh_database_url)
+    with engine.begin() as conn:
+        # As if the rules had been different when these were stored.
+        conn.execute(
+            update(Finding)
+            .where(Finding.problem_key.startswith("cve:"))
+            .values(problem_key="old:rule", problem_title="Old")
+        )
+        stale = conn.execute(
+            text("SELECT count(*) FROM findings WHERE problem_key = 'old:rule'")
+        ).scalar_one()
+
+    assert stale > 0
+    assert recompute(fresh_database_url, batch=7) == stale
+    assert recompute(fresh_database_url) == 0
+    with engine.connect() as conn:
+        assert (
+            conn.execute(
+                text("SELECT count(*) FROM findings WHERE problem_key = 'old:rule'")
+            ).scalar_one()
+            == 0
+        )
+    engine.dispose()

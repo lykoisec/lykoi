@@ -11,10 +11,17 @@ which connector produced it:
   (``wazuh:rule:5712``);
 - anything else is a problem of its own (``wazuh:finding:<uid>``).
 
-The migration that added these columns back-fills old rows with the same
-rules in SQL. Change both together.
+Why these rules, their known limits and the plan for each: ADR 0009. When the
+rules change, update the golden tests (core/tests/test_core_problems.py),
+review their diff, and recompute stored keys:
+
+    python -m lykoi.core.problems recompute     # uses LYKOI_DATABASE_URL
 """
 
+import os
+import sys
+import uuid
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 ProblemKind = Literal["vulnerability", "check", "rule", "finding"]
@@ -51,6 +58,15 @@ def problem_of(ocsf: dict[str, Any], connector: str, dedup_key: str) -> tuple[st
     return f"{connector}:finding:{dedup_key}"[:MAX_KEY], title
 
 
+MAX_TITLE = 1000
+
+
+def problem_columns(ocsf: dict[str, Any], connector: str, dedup_key: str) -> dict[str, str]:
+    """The stored columns for a finding's problem. Ingest and recompute both use this."""
+    key, title = problem_of(ocsf, connector, dedup_key)
+    return {"problem_key": key, "problem_title": title[:MAX_TITLE]}
+
+
 def kind_of(key: str) -> ProblemKind:
     if key.startswith("cve:"):
         return "vulnerability"
@@ -60,3 +76,76 @@ def kind_of(key: str) -> ProblemKind:
     if middle == "rule":
         return "rule"
     return "finding"
+
+
+def recompute(url: str, batch: int = 1000) -> int:
+    """Recalculate every stored problem key with the current rules. Returns how many changed.
+
+    Walks findings in (time, id) order and commits each batch, so it can run on a
+    live install. Findings whose source was deleted use the connector name
+    "unknown", as the first back-fill did.
+    """
+    from sqlalchemy import create_engine, literal, select, tuple_, update
+
+    from lykoi.core.db import normalise_url
+    from lykoi.core.db.models import Finding, Source
+
+    engine = create_engine(normalise_url(url))
+    changed = 0
+    after: tuple[datetime, uuid.UUID] = (datetime(1970, 1, 1, tzinfo=UTC), uuid.UUID(int=0))
+    try:
+        with engine.connect() as conn:
+            while True:
+                rows = conn.execute(
+                    select(
+                        Finding.id,
+                        Finding.time,
+                        Finding.ocsf,
+                        Finding.dedup_key,
+                        Finding.problem_key,
+                        Finding.problem_title,
+                        Source.connector,
+                    )
+                    .outerjoin(Source, Source.id == Finding.source_id)
+                    .where(
+                        tuple_(Finding.time, Finding.id)
+                        > tuple_(literal(after[0]), literal(after[1]))
+                    )
+                    .order_by(Finding.time, Finding.id)
+                    .limit(batch)
+                ).all()
+                if not rows:
+                    return changed
+                for row in rows:
+                    columns = problem_columns(row.ocsf, row.connector or "unknown", row.dedup_key)
+                    if (row.problem_key, row.problem_title) != (
+                        columns["problem_key"],
+                        columns["problem_title"],
+                    ):
+                        conn.execute(
+                            update(Finding)
+                            .where(Finding.id == row.id, Finding.time == row.time)
+                            .values(**columns)
+                        )
+                        changed += 1
+                conn.commit()
+                last = rows[-1]
+                after = (last.time, last.id)
+    finally:
+        engine.dispose()
+
+
+def main(argv: list[str]) -> int:
+    url = os.environ.get("LYKOI_DATABASE_URL")
+    if argv != ["recompute"]:
+        print(__doc__, file=sys.stderr)
+        return 2
+    if not url:
+        print("Set LYKOI_DATABASE_URL to the PostgreSQL URL.", file=sys.stderr)
+        return 2
+    print(f"{recompute(url)} findings changed problem.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

@@ -88,6 +88,12 @@ The demo loads only into an empty install, so it never mixes with real data. To 
 
    The whole API is described at `http://127.0.0.1:8000/docs`.
 
+After upgrading Lykoi, if the release notes say the problem grouping rules changed, recalculate the stored keys (ADR 0009):
+
+```sh
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec api python -m lykoi.core.problems recompute
+```
+
 To stop: `docker compose -f deploy/docker-compose.yml --env-file deploy/.env down`. Add `-v` to delete the data as well.
 
 ## What will go here
