@@ -114,7 +114,7 @@ export function ProblemPage() {
           <h2 className={styles.cardTitle}>Why it matters here</h2>
           <p className={styles.muted}>
             {
-              "Lykoi doesn’t link findings to incidents or risk yet, so this can’t say how it matters here."
+              "It adds risk to each affected entity; their pages show how much, and any incident it is part of."
             }
           </p>
         </section>

@@ -227,7 +227,11 @@ function summary(
 }
 
 export const ENTITY_LIST = [
-  summary(HOST_ID, "host", "web-prod-03", { open_findings: 254, worst_severity: "high" }),
+  summary(HOST_ID, "host", "web-prod-03", {
+    open_findings: 254,
+    worst_severity: "high",
+    risk_score: 85,
+  }),
   summary(
     "00000000-0000-4000-8000-0000000000b3",
     "host",
@@ -391,3 +395,90 @@ export const AUDIT = [
     client_ip: "127.0.0.1",
   },
 ];
+
+// Incidents and posture
+
+export const INCIDENT_ID = "00000000-0000-4000-8000-0000000003a1";
+
+const CONDITIONS = [
+  ["Brute force", `Guessing credentials from 203.0.113.45`, "2026-11-21T09:45:30Z"],
+  ["Access", "Successful login from 203.0.113.45", "2026-11-21T09:46:52Z"],
+  [
+    "Persistence",
+    "Accounts or SSH keys changed: Integrity checksum changed.",
+    "2026-11-21T09:49:52Z",
+  ],
+].map(([name, matched, time], n) => ({
+  name,
+  matched,
+  finding_id: `00000000-0000-4000-8000-00000000c${n}01`,
+  time,
+  title: matched,
+  source: "Wazuh (demo)",
+}));
+
+export const INCIDENT = {
+  id: INCIDENT_ID,
+  title: "Persistence after access on web-prod-03",
+  severity: "critical",
+  status: "open",
+  rule_id: "lykoi.persistence-after-access",
+  rule_name: "Persistence after access",
+  first_seen: "2026-11-21T09:45:30Z",
+  last_seen: "2026-11-21T09:49:52Z",
+  findings: 3,
+  sources: ["Wazuh (demo)"],
+  entity_ids: [HOST_ID, "00000000-0000-4000-8000-0000000000c2"],
+  entities: [
+    { id: HOST_ID, kind: "host", name: "web-prod-03", role: "affected" },
+    { id: "00000000-0000-4000-8000-0000000000c2", kind: "ip", name: "203.0.113.45", role: "actor" },
+    { id: "00000000-0000-4000-8000-0000000000c5", kind: "user", name: HOSTILE, role: "target" },
+  ],
+};
+
+export function incidentDetail(status: string) {
+  return {
+    ...INCIDENT,
+    status,
+    explanation: {
+      rule: {
+        id: "lykoi.persistence-after-access",
+        name: "Persistence after access",
+        description:
+          "After access that followed a brute force, accounts or SSH keys changed on the same host within the hour.",
+      },
+      also_matched: [
+        { id: "lykoi.access-after-brute-force", name: "Access after brute force", description: "" },
+      ],
+      window_start: "2026-11-21T08:46:52Z",
+      window_end: "2026-11-21T09:46:52Z",
+      conditions: CONDITIONS,
+    },
+    next_steps: ["Isolate the host.", "Remove keys and accounts added since the login."],
+    resolved_at: status === "resolved" ? "2026-11-21T12:00:00Z" : null,
+    resolved_by:
+      status === "resolved"
+        ? { kind: "token", token_id: "00000000-0000-4000-8000-000000000001" }
+        : null,
+    finding_list: [],
+  };
+}
+
+export const POSTURE = {
+  computed_at: "2026-11-21T12:00:00Z",
+  entities_above_70: 1,
+  open_incidents: { critical: 1 },
+  domains: [
+    { domain: "endpoint", score: 100, entities: 46, open_findings: { high: 2400, medium: 7800 } },
+    { domain: "cloud", score: 0, entities: 0, open_findings: {} },
+    {
+      domain: "vulnerability",
+      score: 27,
+      entities: 30,
+      open_findings: { critical: 1, high: 30, low: 20 },
+    },
+    { domain: "identity", score: 0, entities: 0, open_findings: {} },
+    { domain: "network", score: 0, entities: 0, open_findings: {} },
+    { domain: "threat_intel", score: 0, entities: 0, open_findings: {} },
+  ],
+};

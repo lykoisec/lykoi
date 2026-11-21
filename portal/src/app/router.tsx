@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { createBrowserRouter, type RouteObject } from "react-router";
 
-import { Planned } from "../pages/Planned";
 import { RequireSession } from "./RequireSession";
 import { Shell } from "./Shell";
 
 // Every screen is its own chunk, loaded when it is first visited.
-function planned(path: string, title: string): RouteObject {
-  return { path, element: <Planned title={title} />, handle: { crumb: title } };
-}
-
 export const routes: RouteObject[] = [
   {
     path: "/sign-in",
@@ -40,7 +35,20 @@ export const routes: RouteObject[] = [
             lazy: async () => ({ Component: (await import("../pages/sources/Setup")).Setup }),
             handle: { crumb: "Set up" },
           },
-          planned("/incidents/*", "Incidents"),
+          {
+            path: "/incidents",
+            lazy: async () => ({
+              Component: (await import("../pages/incidents/Incidents")).Incidents,
+            }),
+            handle: { crumb: "Incidents" },
+          },
+          {
+            path: "/incidents/:incidentId",
+            lazy: async () => ({
+              Component: (await import("../pages/incidents/IncidentPage")).IncidentPage,
+            }),
+            handle: { crumb: "Incidents" },
+          },
           {
             path: "/findings",
             lazy: async () => ({

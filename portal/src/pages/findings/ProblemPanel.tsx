@@ -43,7 +43,7 @@ export function ProblemPanel({ group }: { group: Group }) {
           </Fact>
           <Fact label="Why it matters here">
             {
-              "Lykoi doesn’t link findings to incidents or risk yet, so this can’t say how it matters here."
+              "It adds risk to each affected entity; their pages show how much, and any incident it is part of."
             }
           </Fact>
           <Fact label="How to fix it">

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** The overview, until it is built. With no sources yet, setup comes first (portal spec 4.2). */
+/** The home page: with no sources yet, setup comes first (portal spec 4.2); then the overview. */
 import { Navigate } from "react-router";
 
 import { hasScope, useMe } from "../app/session";
 import { Loading } from "../components/BlockState";
 import { useSources } from "./sources/data";
-import { Planned } from "./Planned";
+import { Overview } from "./Overview";
 
 export function Home() {
   const me = useMe().data;
@@ -17,5 +17,5 @@ export function Home() {
   if (sources.data?.items.length === 0 && hasScope(me, "sources:write")) {
     return <Navigate to="/setup" replace />;
   }
-  return <Planned title="Overview" />;
+  return <Overview />;
 }

@@ -84,9 +84,8 @@ export function Inventory() {
       </header>
 
       <p className={styles.note}>
-        Risk scores and coverage gaps (cloud instances with no agent, images running with a critical
-        CVE) arrive with correlation and the Prowler and Trivy connectors. Until then every risk is
-        0.
+        Coverage gaps (cloud instances with no agent, images running with a critical CVE) arrive
+        with the Prowler and Trivy connectors.
       </p>
 
       <nav aria-label="Entity kinds" className={styles.tabs}>

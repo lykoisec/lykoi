@@ -17,6 +17,10 @@ import {
   groupDetail,
   SEVERITY_COUNTS,
   AUDIT,
+  INCIDENT,
+  INCIDENT_ID,
+  incidentDetail,
+  POSTURE,
   RUNS,
   source,
   token,
@@ -68,6 +72,7 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
   let dismissed = false;
   let created = 0;
   let lastPassword = "";
+  let incidentStatus = "open";
   const tokens: Record<string, unknown>[] = TOKENS.map((t) => ({ ...t }));
   const sources: Record<string, unknown>[] = options.empty
     ? []
@@ -123,6 +128,23 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
     }
     if (path === "/v1/me") {
       return json(route, 200, me());
+    }
+    if (path === "/v1/posture") {
+      return json(route, 200, POSTURE);
+    }
+    if (path === "/v1/incidents") {
+      const wanted = new URL(request.url()).searchParams.getAll("status");
+      const statuses = wanted.length ? wanted : ["open", "acknowledged"];
+      const items = statuses.includes(incidentStatus)
+        ? [{ ...INCIDENT, status: incidentStatus }]
+        : [];
+      return json(route, 200, { items, next_cursor: null, total: items.length });
+    }
+    if (path === `/v1/incidents/${INCIDENT_ID}`) {
+      if (request.method() === "PATCH") {
+        incidentStatus = String((request.postDataJSON() as { status: string }).status);
+      }
+      return json(route, 200, incidentDetail(incidentStatus));
     }
     if (path === "/v1/tokens" && request.method() === "POST") {
       const body = request.postDataJSON() as Record<string, unknown>;

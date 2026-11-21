@@ -172,7 +172,7 @@ export function FindingPage() {
           <section className={styles.section}>
             <h2 className={styles.sideTitle}>Where it counts</h2>
             <p className={styles.muted}>
-              {"Lykoi doesn’t link findings to incidents or risk yet."}
+              {"The pages of its entities show the risk it adds and any incident it is part of."}
             </p>
           </section>
           <section className={styles.section}>
