@@ -107,6 +107,38 @@ jobs:
       - name: Audit dependencies for known vulnerabilities
         run: npm audit --audit-level=moderate
 
+  portal-e2e:
+    name: Portal (accessibility, keyboard, screenshots)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The same pinned image that made the screenshot baselines (npm run test:e2e:docker).
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      options: --ipc=host
+    defaults:
+      run:
+        working-directory: portal
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Playwright
+        run: npx playwright test
+        env:
+          HOME: /root
+
+      - name: Keep the report when it fails
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-results
+          path: portal/test-results
+          retention-days: 7
+
   dependency-audit:
     name: Dependency audit
     runs-on: ubuntu-latest
