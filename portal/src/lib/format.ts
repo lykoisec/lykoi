@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+/**
+ * Formatting rules from DESIGN.md ("Security data"): relative times in lists,
+ * ISO 8601 UTC in details, Intl numbers and plurals, and middle truncation that
+ * never cuts an IP address.
+ */
+
+const numbers = new Intl.NumberFormat("en");
+const plurals = new Intl.PluralRules("en");
+
+export function formatNumber(value: number): string {
+  return numbers.format(value);
+}
+
+/** `plural(1, "host")` → "1 host"; `plural(1200, "host")` → "1,200 hosts". */
+export function plural(count: number, one: string, other = `${one}s`): string {
+  return `${formatNumber(count)} ${plurals.select(count) === "one" ? one : other}`;
+}
+
+function toDate(value: Date | string): Date {
+  return typeof value === "string" ? new Date(value) : value;
+}
+
+/** ISO 8601 in UTC, to the second: `2026-11-21T12:00:00Z`. */
+export function isoUtc(value: Date | string): string {
+  return toDate(value)
+    .toISOString()
+    .replace(/\.\d{3}Z$/, "Z");
+}
+
+const MINUTE = 60;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/**
+ * "just now", "3 min ago", "2 h ago", "4 days ago", then the date after 30 days.
+ * Future times (clock skew) read "in 3 min".
+ */
+export function relativeTime(value: Date | string, now: Date = new Date()): string {
+  const seconds = Math.round((now.getTime() - toDate(value).getTime()) / 1000);
+  const distance = Math.abs(seconds);
+  let amount: string;
+  if (distance < 45) {
+    return "just now";
+  } else if (distance < HOUR) {
+    amount = `${Math.max(1, Math.round(distance / MINUTE))} min`;
+  } else if (distance < DAY) {
+    amount = `${Math.round(distance / HOUR)} h`;
+  } else if (distance < 30 * DAY) {
+    amount = plural(Math.round(distance / DAY), "day");
+  } else {
+    return isoUtc(value).slice(0, 10);
+  }
+  return seconds >= 0 ? `${amount} ago` : `in ${amount}`;
+}
+
+const IPV4 = /^(\d{1,3})(\.\d{1,3}){3}(\/\d{1,2})?$/;
+const IPV6 = /^[0-9a-f]{0,4}(:[0-9a-f]{0,4}){2,7}(\/\d{1,3})?$/i;
+
+/** Whether a value is an IPv4 or IPv6 address (or CIDR). IPs are never cut. */
+export function isIp(value: string): boolean {
+  return IPV4.test(value) || (value.includes(":") && IPV6.test(value));
+}
+
+/**
+ * Cut a long value in the middle: `srv-web-prod…-eu-west-1`. The full value goes in a
+ * tooltip and the detail view. IP addresses are returned whole, whatever their length.
+ */
+export function truncateMiddle(value: string, max: number): string {
+  const characters = Array.from(value); // never split a character in two
+  if (characters.length <= max || max < 3 || isIp(value)) {
+    return value;
+  }
+  const keep = max - 1;
+  const head = Math.ceil(keep / 2);
+  const tail = Math.floor(keep / 2);
+  return `${characters.slice(0, head).join("")}…${characters.slice(characters.length - tail).join("")}`;
+}
