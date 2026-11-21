@@ -19,14 +19,15 @@ describe("times", () => {
     expect(isoUtc("2026-11-21T13:00:00+01:00")).toBe("2026-11-21T12:00:00Z");
   });
 
-  it("is relative in lists", () => {
-    expect(relativeTime("2026-11-21T11:59:30Z", NOW)).toBe("just now");
-    expect(relativeTime("2026-11-21T11:57:00Z", NOW)).toBe("3 min ago");
+  it("is relative in lists, on the board's scale", () => {
+    expect(relativeTime("2026-11-21T11:59:30Z", NOW)).toBe("Just now");
+    expect(relativeTime("2026-11-21T11:48:00Z", NOW)).toBe("12 min ago");
     expect(relativeTime("2026-11-21T09:46:00Z", NOW)).toBe("2 h ago");
-    expect(relativeTime("2026-11-20T12:00:00Z", NOW)).toBe("1 day ago");
-    expect(relativeTime("2026-11-17T12:00:00Z", NOW)).toBe("4 days ago");
-    expect(relativeTime("2026-10-01T08:00:00Z", NOW)).toBe("2026-10-01");
-    expect(relativeTime("2026-11-21T12:03:00Z", NOW)).toBe("in 3 min");
+    expect(relativeTime("2026-11-20T10:00:00Z", NOW)).toBe("Yesterday");
+    expect(relativeTime("2026-11-19T10:00:00Z", NOW)).toBe("2 days ago");
+    expect(relativeTime("2026-11-13T10:00:00Z", NOW)).toBe("Nov 13");
+    expect(relativeTime("2025-12-30T10:00:00Z", NOW)).toBe("Dec 30, 2025");
+    expect(relativeTime("2026-11-21T12:03:00Z", NOW)).toBe("In 3 min");
   });
 });
 

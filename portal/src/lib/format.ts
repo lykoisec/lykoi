@@ -32,26 +32,51 @@ const MINUTE = 60;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+const shortDate = new Intl.DateTimeFormat("en", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+const shortDateWithYear = new Intl.DateTimeFormat("en", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
 /**
- * "just now", "3 min ago", "2 h ago", "4 days ago", then the date after 30 days.
- * Future times (clock skew) read "in 3 min".
+ * The list scale from the components board: "Just now", "12 min ago", "2 h ago",
+ * "Yesterday", "2 days ago", then "Nov 18" (with the year if it is not this year).
+ * Future times (clock skew) read "In 3 min".
  */
 export function relativeTime(value: Date | string, now: Date = new Date()): string {
-  const seconds = Math.round((now.getTime() - toDate(value).getTime()) / 1000);
+  const date = toDate(value);
+  const seconds = Math.round((now.getTime() - date.getTime()) / 1000);
   const distance = Math.abs(seconds);
-  let amount: string;
   if (distance < 45) {
-    return "just now";
-  } else if (distance < HOUR) {
-    amount = `${Math.max(1, Math.round(distance / MINUTE))} min`;
-  } else if (distance < DAY) {
-    amount = `${Math.round(distance / HOUR)} h`;
-  } else if (distance < 30 * DAY) {
-    amount = plural(Math.round(distance / DAY), "day");
-  } else {
-    return isoUtc(value).slice(0, 10);
+    return "Just now";
   }
-  return seconds >= 0 ? `${amount} ago` : `in ${amount}`;
+  if (seconds < 0) {
+    return distance < HOUR
+      ? `In ${Math.max(1, Math.round(distance / MINUTE))} min`
+      : `In ${Math.round(distance / HOUR)} h`;
+  }
+  if (distance < HOUR) {
+    return `${Math.max(1, Math.round(distance / MINUTE))} min ago`;
+  }
+  if (distance < DAY) {
+    return `${Math.round(distance / HOUR)} h ago`;
+  }
+  const days = Math.floor(distance / DAY);
+  if (days === 1) {
+    return "Yesterday";
+  }
+  if (days < 7) {
+    return `${days} days ago`;
+  }
+  return date.getUTCFullYear() === now.getUTCFullYear()
+    ? shortDate.format(date)
+    : shortDateWithYear.format(date);
 }
 
 const IPV4 = /^(\d{1,3})(\.\d{1,3}){3}(\/\d{1,2})?$/;
