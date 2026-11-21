@@ -104,3 +104,22 @@ def test_the_demo_only_loads_into_an_empty_install(fresh_database_url: str) -> N
 
     with pytest.raises(DemoError, match="already has sources"):
         load(fresh_database_url, NOW, scale=0.01)
+
+
+def test_the_demo_attack_is_one_critical_incident(demo: Demo, fresh_database_url: str) -> None:
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import Session
+
+    from lykoi.core.db.models import Incident
+
+    engine = create_engine(fresh_database_url)
+    with Session(engine) as session:
+        incidents = session.scalars(select(Incident)).all()
+    engine.dispose()
+
+    (incident,) = incidents
+    assert incident.rule_id == "lykoi.persistence-after-access"
+    assert incident.title == "Persistence after access on web-prod-03"
+    assert incident.severity_id == 5
+    names = {c["name"] for c in incident.explanation["conditions"]}
+    assert {"Brute force", "Access", "Persistence", "Vulnerable host"} <= names

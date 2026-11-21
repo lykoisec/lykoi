@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from lykoi.api.admin import USER_SCOPES, create_runner_token, create_token
 from lykoi.api.demo import wazuh
 from lykoi.core import connectors
+from lykoi.core.correlation import correlate
 from lykoi.core.db import normalise_url
 from lykoi.core.db.models import Job, Source
 from lykoi.core.ingest import IngestStats, ingest
@@ -116,7 +117,10 @@ async def _load(url: str, now: datetime, scale: float) -> IngestStats:
             main_id, eu_id = main.id, eu.id
             await session.commit()
 
-            stats = await ingest(session, main_id, connector, wazuh.records(now, scale))
+            stats = await ingest(
+                session, main_id, connector, wazuh.records(now, scale), collected_at=now
+            )
+            await correlate(session, now=now)
 
             main = await session.get(Source, main_id) or main
             main.status_detail = stats.summary()
