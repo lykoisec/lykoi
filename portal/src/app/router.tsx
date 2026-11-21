@@ -54,7 +54,20 @@ export const routes: RouteObject[] = [
             }),
             handle: { crumb: "Findings" },
           },
-          planned("/entities/*", "Inventory"),
+          {
+            path: "/entities",
+            lazy: async () => ({
+              Component: (await import("../pages/entities/Inventory")).Inventory,
+            }),
+            handle: { crumb: "Inventory" },
+          },
+          {
+            path: "/entities/:entityId",
+            lazy: async () => ({
+              Component: (await import("../pages/entities/EntityPage")).EntityPage,
+            }),
+            handle: { crumb: "Inventory" },
+          },
           planned("/sources/*", "Sources"),
           planned("/settings/tokens/*", "Tokens"),
           planned("/settings/audit", "Audit log"),

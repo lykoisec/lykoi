@@ -99,7 +99,7 @@ export function ProblemPage() {
               </>
             )}
             . {plural(group.findings, "finding")} on {kindCounts(group.entities_by_kind)}, first
-            seen <Time value={group.first_seen} />
+            seen <Time value={group.first_seen} lower />
           </span>
         </p>
         <h1 className={styles.title}>{group.title}</h1>

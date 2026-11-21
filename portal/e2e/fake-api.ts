@@ -3,6 +3,14 @@
 import type { Page, Route } from "@playwright/test";
 
 import {
+  ENTITY_FINDINGS,
+  ENTITY_LIST,
+  FACETS,
+  HOST_DETAIL,
+  HOST_ID,
+  MERGE,
+  MERGED_ID,
+  SUGGESTION,
   findingDetail,
   findingsFor,
   GROUPS,
@@ -49,6 +57,7 @@ const unauthorized = {
 
 export async function fakeApi(page: Page, options: FakeOptions = {}) {
   let signedIn = options.signedIn ?? false;
+  let dismissed = false;
   const scopes = options.scopes ?? ALL;
   const me = () => ({
     token_id: "00000000-0000-4000-8000-000000000001",
@@ -106,6 +115,33 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
     }
     const search = new URL(request.url()).searchParams;
     const notFound = { type: "about:blank", status: 404, title: "Not Found" };
+    if (path === "/v1/entities/facets") {
+      return json(route, 200, FACETS);
+    }
+    if (path === "/v1/entities") {
+      const kind = search.get("kind");
+      const q = search.get("q");
+      const items = ENTITY_LIST.filter(
+        (e) => (!kind || e.kind === kind) && (!q || String(e.display_name).includes(q)),
+      );
+      return json(route, 200, { items, next_cursor: null, total: items.length });
+    }
+    const entity = /^\/v1\/entities\/([^/]+)(\/.*)?$/.exec(path);
+    if (entity) {
+      const [, id, rest] = entity;
+      const known = id === HOST_ID || id === MERGED_ID;
+      if (!known) return json(route, 404, notFound);
+      if (!rest) return json(route, 200, HOST_DETAIL);
+      if (rest === "/findings") {
+        return json(route, 200, { items: ENTITY_FINDINGS, next_cursor: null, total: 254 });
+      }
+      if (rest === "/merges") return json(route, 200, [MERGE]);
+      if (rest === "/merge-suggestions") return json(route, 200, dismissed ? [] : [SUGGESTION]);
+      if (rest.endsWith("/dismiss")) {
+        dismissed = true;
+        return route.fulfill({ status: 204 });
+      }
+    }
     if (path === "/v1/findings/groups") {
       const severities = search.getAll("severity");
       const items = GROUPS.filter((g) => !severities.length || severities.includes(g.severity));

@@ -150,3 +150,101 @@ export function findingDetail(id: string) {
     },
   };
 }
+
+// Entities
+
+export const HOST_ID = "00000000-0000-4000-8000-0000000000b1";
+export const OLD_HOST_ID = "00000000-0000-4000-8000-0000000000b9";
+export const MERGED_ID = "00000000-0000-4000-8000-0000000000b8";
+const IPV6 = "2001:db8:85a3::8a2e:370:7334";
+
+function summary(
+  id: string,
+  kind: string,
+  name: string,
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    id,
+    kind,
+    display_name: name,
+    risk_score: 0,
+    first_seen: "2026-11-09T12:00:00Z",
+    last_seen: "2026-11-21T11:59:00Z",
+    sources: ["Wazuh (demo)"],
+    open_findings: 0,
+    worst_severity: null,
+    ...extra,
+  };
+}
+
+export const ENTITY_LIST = [
+  summary(HOST_ID, "host", "web-prod-03", { open_findings: 254, worst_severity: "high" }),
+  summary(
+    "00000000-0000-4000-8000-0000000000b3",
+    "host",
+    "srv-batch-reporting-nightly-reconciliation-worker-007-eu-west-1",
+    { open_findings: 255, worst_severity: "high" },
+  ),
+  summary("00000000-0000-4000-8000-0000000000b4", "ip", IPV6),
+  summary("00000000-0000-4000-8000-0000000000b5", "user", "김민준", {
+    open_findings: 3,
+    worst_severity: "high",
+  }),
+  summary(OLD_HOST_ID, "host", "web-prod-03", { last_seen: "2026-11-09T12:00:00Z" }),
+];
+
+export const FACETS = { total: 447, kinds: { host: 47, ip: 302, user: 4, service: 94 } };
+
+export const HOST_DETAIL = {
+  ...ENTITY_LIST[0],
+  identifiers: [
+    { scheme: "wazuh_agent", value: "wazuh-demo:003", strength: "strong" },
+    { scheme: "hostname", value: "web-prod-03", strength: "weak" },
+  ],
+  attributes: { os: "Ubuntu 24.04.1 LTS" },
+  risk: [],
+  relationships: [
+    {
+      kind: "has_ip",
+      direction: "outgoing",
+      entity: summary("00000000-0000-4000-8000-0000000000c2", "ip", "10.20.1.13"),
+      first_seen: "2026-11-09T12:00:00Z",
+      last_seen: "2026-11-21T11:00:00Z",
+    },
+    ...[
+      ["22/tcp (sshd)", "c3"],
+      ["443/tcp (nginx)", "c4"],
+    ].map(([name, n]) => ({
+      kind: "exposes",
+      direction: "outgoing",
+      entity: summary(`00000000-0000-4000-8000-0000000000${n}`, "service", name ?? ""),
+      first_seen: "2026-11-09T12:00:00Z",
+      last_seen: "2026-11-21T11:00:00Z",
+    })),
+  ],
+};
+
+export const ENTITY_FINDINGS = findingsFor("wazuh:rule:40112").map((f) => ({
+  ...f,
+  entities: [{ id: HOST_ID, kind: "host", display_name: "web-prod-03", role: "affected" }],
+}));
+
+export const SUGGESTION = {
+  entity: ENTITY_LIST[4],
+  shared: [{ scheme: "hostname", value: "web-prod-03", strength: "weak" }],
+};
+
+export const MERGE = {
+  id: "00000000-0000-4000-8000-0000000000d1",
+  survivor_id: HOST_ID,
+  survivor_name: "web-prod-03",
+  merged_id: MERGED_ID,
+  merged_name: "web-prod-03-old",
+  reason: "identifier",
+  scheme: "wazuh_agent",
+  value: "wazuh-demo:003",
+  token_id: null,
+  merged_at: "2026-11-20T12:00:00Z",
+  undone_at: null,
+};
