@@ -126,7 +126,7 @@ async def open_vulnerabilities(
         )
         .where(
             Finding.state.is_(True),
-            Finding.problem_key.startswith("cve:"),
+            Finding.problem_key.startswith("cve:") | Finding.problem_key.startswith("advisory:"),
             Finding.status.in_(("new", "in_progress")),
             Finding.severity_id >= min_severity,
             Finding.severity_id != 99,

@@ -4,10 +4,11 @@ import type { Schemas } from "../../api/client";
 
 export type Group = Schemas["FindingGroupOut"];
 
-/** "CVE-2024-6387", "rule 40112", "check 28500". */
+/** "CVE-2024-6387", "GHSA-4xh5-x5gv-qwph", "rule 40112", "check 28500". */
 export function problemId(group: Pick<Group, "key" | "kind">): string {
   if (group.kind === "vulnerability") {
-    return group.key.slice("cve:".length);
+    // cve:CVE-… or advisory:GHSA-…
+    return group.key.slice(group.key.indexOf(":") + 1);
   }
   const parts = group.key.split(":");
   const last = parts[parts.length - 1] ?? group.key;

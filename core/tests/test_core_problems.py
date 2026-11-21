@@ -19,6 +19,7 @@ import pytest
 from sqlalchemy import create_engine, text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from lykoi.connectors.sdk import FileSource
 from lykoi.connectors.sdk.testing import load_recorded
 from lykoi.core import connectors
 from lykoi.core.db.migrate import downgrade, upgrade
@@ -40,6 +41,12 @@ RECORDED = {
             "instance": "wazuh-lab",
         },
         {"manager_password": "x", "indexer_password": "y"},
+    ),
+    "trivy-python-3.12-slim-trixie": (
+        "trivy",
+        ROOT / "connectors" / "trivy" / "tests" / "fixtures" / "python-3.12-slim-trixie.json",
+        {},
+        None,
     ),
 }
 
@@ -73,6 +80,10 @@ RULE: dict[str, Any] = {
     }
 }
 OTHER: dict[str, Any] = {"finding_info": {"uid": "x-1", "title": "Something odd"}}
+ADVISORY: dict[str, Any] = {
+    "finding_info": {"uid": "trivy:img:GHSA-4xh5-x5gv-qwph:pip", "title": "pip symlinks"},
+    "vulnerabilities": [{"related_vulnerabilities": ["GHSA-4xh5-x5gv-qwph"]}],
+}
 
 CASES = [
     (VULNERABILITY, "cve:CVE-2024-6387", "CVE-2024-6387", "vulnerability"),
@@ -80,6 +91,7 @@ CASES = [
     (CHECK_WITHOUT_STANDARD, "wazuh:check:s3_bucket_public", "Bucket is public", "check"),
     (RULE, "wazuh:rule:5715", "sshd: authentication success.", "rule"),
     (OTHER, "wazuh:finding:x-1", "Something odd", "finding"),
+    (ADVISORY, "advisory:GHSA-4xh5-x5gv-qwph", "GHSA-4xh5-x5gv-qwph", "vulnerability"),
 ]
 
 
@@ -111,7 +123,8 @@ def test_the_migration_back_fills_the_same_keys(fresh_database_url: str) -> None
         "finding_info": {"uid": "alert:9", "title": "Old alert"},
         "unmapped": {"rule_id": "510"},
     }
-    rows = [*(case[0] for case in CASES), legacy_rule]
+    # Advisory keys came with Trivy, after 0005: data from then (Wazuh) always has CVEs.
+    rows = [*(case[0] for case in CASES if case[0] is not ADVISORY), legacy_rule]
     with engine.begin() as conn:
         source_id = uuid.uuid4()
         conn.execute(
@@ -155,7 +168,12 @@ def test_recorded_sources_keep_their_golden_problem_keys(name: str) -> None:
     connector_name, path, _, _ = RECORDED[name]
     connector = _connector(name)
     keys: dict[str, str] = {}
-    for record in load_recorded(path):
+    if isinstance(connector, FileSource):  # a results file, as the tool wrote it
+        with path.open("rb") as stream:
+            records = list(connector.parse(stream))
+    else:
+        records = load_recorded(path)
+    for record in records:
         for model in connector.normalize(record):
             body = model.model_dump(mode="json", exclude_none=True)
             dedup = body["finding_info"]["uid"]

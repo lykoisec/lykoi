@@ -40,9 +40,16 @@ def problem_of(ocsf: dict[str, Any], connector: str, dedup_key: str) -> tuple[st
     info = ocsf.get("finding_info") or {}
     title = str(info.get("title") or dedup_key)
 
-    cve = str((_first(ocsf.get("vulnerabilities")).get("cve") or {}).get("uid") or "").upper()
+    vulnerability = _first(ocsf.get("vulnerabilities"))
+    cve = str((vulnerability.get("cve") or {}).get("uid") or "").upper()
     if cve:
         return f"cve:{cve}"[:MAX_KEY], cve
+    # No CVE yet (a GHSA, a distribution's TEMP- ID): the advisory is the problem,
+    # so one advisory on many images is one row.
+    aliases = vulnerability.get("related_vulnerabilities") or []
+    if aliases and str(aliases[0]).strip():
+        advisory = str(aliases[0]).strip()
+        return f"advisory:{advisory}"[:MAX_KEY], advisory
 
     check = _first((ocsf.get("compliance") or {}).get("checks"))
     if check.get("uid"):
@@ -68,7 +75,7 @@ def problem_columns(ocsf: dict[str, Any], connector: str, dedup_key: str) -> dic
 
 
 def kind_of(key: str) -> ProblemKind:
-    if key.startswith("cve:"):
+    if key.startswith(("cve:", "advisory:")):
         return "vulnerability"
     middle = key.split(":", 2)[1] if key.count(":") >= 2 else ""
     if middle == "check":

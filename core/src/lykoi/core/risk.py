@@ -35,7 +35,7 @@ WORDS = {5: "Critical", 6: "Critical", 4: "High", 3: "Medium", 2: "Low"}
 
 def domain_of(problem_key: str, entity_kind: str) -> str:
     """Which part of the estate a problem is about."""
-    if problem_key.startswith("cve:"):
+    if problem_key.startswith(("cve:", "advisory:")):
         return "vulnerability"
     if entity_kind in ("cloud_account", "cloud_resource"):
         return "cloud"

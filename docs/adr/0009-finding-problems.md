@@ -45,7 +45,7 @@ Each is planned with the connector that brings the data to test it:
 | Limit | Effect today | Plan | With |
 | --- | --- | --- | --- |
 | Only the first CVE of a finding counts | A finding with three CVEs joins one problem, not three | A finding can belong to several problems (a link table instead of a column) | Trivy (F3) |
-| Advisory IDs are not linked to CVEs | GHSA, RHSA, USN or OSV IDs never join their CVE's problem | Store the aliases sources already send (Trivy, OSV) and key on the CVE when one is known | Trivy (F3) |
+| Advisory IDs are not linked to CVEs | GHSA, RHSA, USN or OSV IDs never join their CVE's problem | Store the aliases sources already send (Trivy, OSV) and key on the CVE when one is known. Partly done with Trivy: a finding with a CVE keys on it, and one without (GHSA, Debian `TEMP-`) keys on `advisory:<ID>`, so it is one problem across images. Still open: an advisory key does not join its CVE's problem when another source names the CVE | Trivy (F3), OSV |
 | Local detection rules share a key across deployments | Rule 100200 from two Wazuh deployments is one problem, though each team wrote its own | Add the source instance to the key for local rules (Wazuh: 100000 and above) | Second Wazuh source, or now if needed |
 | Checks from different tools never meet | A Prowler check and a Wazuh SCA check for the same CIS control are two problems | Key on standard and control (`compliance.requirements`, `compliance.control`) when two sources declare the same control | Prowler (F2) |
 | The title follows the latest finding | A source that renames a rule renames the problem | Acceptable; revisit if it confuses people | |
