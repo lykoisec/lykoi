@@ -6,7 +6,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from typing import Any
 
-from sqlalchemy import ScalarSelect, func, select
+from sqlalchemy import ScalarSelect, and_, case, distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lykoi.api.schemas import (
@@ -46,6 +46,24 @@ async def entity_summaries(
     rows = await session.execute(
         select(Entity, risk_score().label("risk")).where(Entity.id.in_(ids))
     )
+    open_counts: dict[uuid.UUID, tuple[int, int]] = {}
+    rank = case((Finding.severity_id == 99, 0), else_=Finding.severity_id)
+    for entity_id, count, worst in await session.execute(
+        select(FindingEntity.entity_id, func.count(distinct(Finding.id)), func.max(rank))
+        .join(
+            Finding,
+            and_(
+                Finding.id == FindingEntity.finding_id, Finding.time == FindingEntity.finding_time
+            ),
+        )
+        .where(
+            FindingEntity.entity_id.in_(ids),
+            FindingEntity.role == "affected",
+            Finding.status.in_(("new", "in_progress")),
+        )
+        .group_by(FindingEntity.entity_id)
+    ):
+        open_counts[entity_id] = (int(count), int(worst))
     sources: dict[uuid.UUID, set[str]] = defaultdict(set)
     for entity_id, name in await session.execute(
         select(EntityIdentifier.entity_id, Source.name)
@@ -63,6 +81,12 @@ async def entity_summaries(
             first_seen=entity.first_seen,
             last_seen=entity.last_seen,
             sources=sorted(sources[entity.id]),
+            open_findings=open_counts.get(entity.id, (0, 0))[0],
+            worst_severity=(
+                SEVERITY_BY_ID.get(open_counts[entity.id][1], Severity.UNKNOWN)
+                if entity.id in open_counts
+                else None
+            ),
         )
         for entity, risk in rows
     }

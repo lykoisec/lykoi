@@ -3,10 +3,10 @@
 
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Response
-from sqlalchemy import and_, exists, func, or_, select
+from sqlalchemy import ColumnElement, and_, exists, func, literal, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +16,7 @@ from lykoi.api.queries import entity_summaries, finding_links, finding_out, risk
 from lykoi.api.routes.common import Count, Cursor, EntitiesRead, FindingsRead, IncidentsWrite, Limit
 from lykoi.api.schemas import (
     EntityDetail,
+    EntityFacets,
     EntitySummary,
     FindingOut,
     IdentifierOut,
@@ -44,27 +45,20 @@ router = APIRouter(tags=["entities"])
 RELATIONSHIP_LIMIT = 200
 
 
-@router.get("/v1/entities")
-async def list_entities(
-    principal: EntitiesRead,
-    session: Session,
-    kind: EntityKind | None = None,
-    q: Annotated[
-        str | None, Query(max_length=200, description="Search names and identifiers.")
-    ] = None,
-    min_risk: Annotated[float | None, Query(ge=0)] = None,
-    source_id: uuid.UUID | None = None,
-    count: Count = False,
-    limit: Limit = 50,
-    cursor: Cursor = None,
-) -> Page[EntitySummary]:
-    """List entities, most recently seen first. Merged entities are not listed."""
-    query = select(Entity.id, Entity.last_seen).where(Entity.merged_into.is_(None))
-    if kind is not None:
-        query = query.where(Entity.kind == kind.value)
+def _filters(
+    kind: EntityKind | None,
+    q: str | None,
+    source_id: uuid.UUID | None,
+    min_risk: float | None,
+    *,
+    with_kind: bool = True,
+) -> list[ColumnElement[bool]]:
+    conditions: list[ColumnElement[bool]] = [Entity.merged_into.is_(None)]
+    if kind is not None and with_kind:
+        conditions.append(Entity.kind == kind.value)
     if q:
         pattern = f"%{q.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')}%"
-        query = query.where(
+        conditions.append(
             or_(
                 Entity.display_name.ilike(pattern),
                 exists().where(
@@ -73,36 +67,91 @@ async def list_entities(
             )
         )
     if source_id is not None:
-        query = query.where(
+        conditions.append(
             exists().where(
                 EntityIdentifier.entity_id == Entity.id, EntityIdentifier.source_id == source_id
             )
         )
     if min_risk is not None:
-        query = query.where(risk_score() >= min_risk)
+        conditions.append(risk_score() >= min_risk)
+    return conditions
+
+
+Search = Annotated[
+    str | None, Query(max_length=200, description="Search names and every identifier.")
+]
+
+
+@router.get("/v1/entities")
+async def list_entities(
+    principal: EntitiesRead,
+    session: Session,
+    kind: EntityKind | None = None,
+    q: Search = None,
+    min_risk: Annotated[float | None, Query(ge=0)] = None,
+    source_id: uuid.UUID | None = None,
+    sort: Annotated[
+        Literal["risk", "last_seen"],
+        Query(description="`risk`: highest risk first. `last_seen`: most recently seen first."),
+    ] = "risk",
+    count: Count = False,
+    limit: Limit = 50,
+    cursor: Cursor = None,
+) -> Page[EntitySummary]:
+    """List entities, highest risk first by default. Merged entities are not listed."""
+    rows_query = (
+        select(Entity.id, Entity.last_seen, risk_score().label("risk"))
+        .where(*_filters(kind, q, source_id, min_risk))
+        .subquery()
+    )
+    query = select(rows_query)
     total = await count_of(session, query) if count else None
-    after = decode(cursor, 2)
+    order = (
+        [rows_query.c.risk, rows_query.c.last_seen, rows_query.c.id]
+        if sort == "risk"
+        else [rows_query.c.last_seen, rows_query.c.id]
+    )
+    after = decode(cursor, len(order))
     if after:
-        last_seen, last_id = datetime.fromisoformat(after[0]), uuid.UUID(after[1])
-        query = query.where(
-            or_(
-                Entity.last_seen < last_seen,
-                and_(Entity.last_seen == last_seen, Entity.id < last_id),
-            )
+        values: list[Any] = (
+            [float(after[0]), datetime.fromisoformat(after[1]), uuid.UUID(after[2])]
+            if sort == "risk"
+            else [datetime.fromisoformat(after[0]), uuid.UUID(after[1])]
         )
+        query = query.where(tuple_(*order) < tuple_(*(literal(v) for v in values)))
     rows = (
-        await session.execute(
-            query.order_by(Entity.last_seen.desc(), Entity.id.desc()).limit(limit + 1)
-        )
+        await session.execute(query.order_by(*(c.desc() for c in order)).limit(limit + 1))
     ).all()
     more = len(rows) > limit
     rows = rows[:limit]
     summaries = await entity_summaries(session, [r.id for r in rows])
-    return Page(
-        total=total,
-        items=[summaries[r.id] for r in rows],
-        next_cursor=encode([rows[-1].last_seen.isoformat(), str(rows[-1].id)]) if more else None,
-    )
+    next_cursor = None
+    if more:
+        last = rows[-1]
+        keys = [last.last_seen.isoformat(), str(last.id)]
+        next_cursor = encode([float(last.risk), *keys] if sort == "risk" else keys)
+    return Page(total=total, items=[summaries[r.id] for r in rows], next_cursor=next_cursor)
+
+
+# Declared before /v1/entities/{entity_id}, which would otherwise match "facets".
+@router.get("/v1/entities/facets")
+async def entity_facets(
+    principal: EntitiesRead,
+    session: Session,
+    q: Search = None,
+    min_risk: Annotated[float | None, Query(ge=0)] = None,
+    source_id: uuid.UUID | None = None,
+) -> EntityFacets:
+    """How many entities of each kind match the filters, for the inventory's tabs (G28)."""
+    kinds = {
+        EntityKind(kind): int(n)
+        for kind, n in await session.execute(
+            select(Entity.kind, func.count())
+            .where(*_filters(None, q, source_id, min_risk))
+            .group_by(Entity.kind)
+        )
+    }
+    return EntityFacets(total=sum(kinds.values()), kinds=kinds)
 
 
 @router.get("/v1/entities/{entity_id}")

@@ -294,6 +294,41 @@ def test_entity_pages_follow_the_cursor(lab: Api) -> None:
     assert bad.status_code == 400 and bad.headers["content-type"] == "application/problem+json"
 
 
+def test_entities_carry_their_open_findings_and_facets_count_kinds(lab: Api) -> None:
+    hosts = lab.get("/v1/entities", kind="host", limit=500)["items"]
+    noble = next(h for h in hosts if h["display_name"] == "ubuntu-noble")
+    facets = lab.get("/v1/entities/facets")
+    everything = lab.get("/v1/entities", limit=500, count="true")
+
+    assert noble["open_findings"] > 0
+    assert noble["worst_severity"] == "high"  # the brute force alert, rule 40112
+    assert facets["kinds"]["host"] == len(hosts)
+    assert facets["total"] == everything["total"] == sum(facets["kinds"].values())
+    # Identifiers match too: the service ubuntu-noble:22/tcp is found by the host's name.
+    assert lab.get("/v1/entities/facets", q="ubuntu-noble")["kinds"]["host"] == 1
+
+
+def test_entities_page_by_risk_and_by_last_seen(lab: Api) -> None:
+    for sort in ("risk", "last_seen"):
+        every = lab.get("/v1/entities", sort=sort, limit=500)["items"]
+        paged: list[dict[str, Any]] = []
+        cursor = None
+        while True:
+            params: dict[str, Any] = {"sort": sort, "limit": 7}
+            if cursor:
+                params["cursor"] = cursor
+            page = lab.get("/v1/entities", **params)
+            paged += page["items"]
+            cursor = page["next_cursor"]
+            if not cursor:
+                break
+        assert [e["id"] for e in paged] == [e["id"] for e in every], sort
+    by_time = lab.get("/v1/entities", sort="last_seen", limit=500)["items"]
+    assert [e["last_seen"] for e in by_time] == sorted(
+        (e["last_seen"] for e in by_time), reverse=True
+    )
+
+
 def test_entity_detail_shows_identifiers_relationships_and_sources(lab: Api) -> None:
     noble = next(
         e

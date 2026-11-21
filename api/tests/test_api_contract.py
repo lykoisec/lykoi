@@ -21,6 +21,7 @@ OTHER = str(uuid.uuid4())
 # (method, path, scope, extra request arguments)
 ROUTES: list[tuple[str, str, Scope, dict[str, Any]]] = [
     ("GET", "/v1/entities", Scope.ENTITIES_READ, {}),
+    ("GET", "/v1/entities/facets", Scope.ENTITIES_READ, {}),
     ("GET", f"/v1/entities/{ID}", Scope.ENTITIES_READ, {}),
     ("GET", f"/v1/entities/{ID}/findings", Scope.FINDINGS_READ, {}),
     ("GET", f"/v1/entities/{ID}/merges", Scope.ENTITIES_READ, {}),

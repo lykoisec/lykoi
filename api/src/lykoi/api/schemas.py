@@ -81,6 +81,19 @@ class EntitySummary(Model):
     first_seen: AwareDatetime
     last_seen: AwareDatetime
     sources: list[str] = Field(description="Names of the sources that reported this entity.")
+    open_findings: int = Field(
+        default=0, ge=0, description="Open findings (new or in progress) that affect it."
+    )
+    worst_severity: Severity | None = Field(
+        default=None, description="The worst severity among those open findings."
+    )
+
+
+class EntityFacets(Model):
+    """Counts for the inventory's kind tabs, with the same filters as the list (gap G28)."""
+
+    total: int = Field(ge=0)
+    kinds: dict[EntityKind, int]
 
 
 class RelationshipOut(Model):

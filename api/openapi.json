@@ -329,6 +329,13 @@
             "title": "Last Seen",
             "type": "string"
           },
+          "open_findings": {
+            "default": 0,
+            "description": "Open findings (new or in progress) that affect it.",
+            "minimum": 0.0,
+            "title": "Open Findings",
+            "type": "integer"
+          },
           "relationships": {
             "items": {
               "$ref": "#/components/schemas/RelationshipOut"
@@ -357,6 +364,17 @@
             },
             "title": "Sources",
             "type": "array"
+          },
+          "worst_severity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Severity"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worst severity among those open findings."
           }
         },
         "required": [
@@ -372,6 +390,33 @@
           "risk"
         ],
         "title": "EntityDetail",
+        "type": "object"
+      },
+      "EntityFacets": {
+        "additionalProperties": false,
+        "description": "Counts for the inventory's kind tabs, with the same filters as the list (gap G28).",
+        "properties": {
+          "kinds": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/EntityKind"
+            },
+            "title": "Kinds",
+            "type": "object"
+          },
+          "total": {
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "kinds"
+        ],
+        "title": "EntityFacets",
         "type": "object"
       },
       "EntityKind": {
@@ -421,6 +466,13 @@
             "title": "Last Seen",
             "type": "string"
           },
+          "open_findings": {
+            "default": 0,
+            "description": "Open findings (new or in progress) that affect it.",
+            "minimum": 0.0,
+            "title": "Open Findings",
+            "type": "integer"
+          },
           "risk_score": {
             "description": "Sum of the entity's risk contributions.",
             "minimum": 0.0,
@@ -434,6 +486,17 @@
             },
             "title": "Sources",
             "type": "array"
+          },
+          "worst_severity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Severity"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worst severity among those open findings."
           }
         },
         "required": [
@@ -3033,7 +3096,7 @@
     },
     "/v1/entities": {
       "get": {
-        "description": "List entities, most recently seen first. Merged entities are not listed.",
+        "description": "List entities, highest risk first by default. Merged entities are not listed.",
         "operationId": "list_entities_v1_entities_get",
         "parameters": [
           {
@@ -3053,7 +3116,7 @@
             }
           },
           {
-            "description": "Search names and identifiers.",
+            "description": "Search names and every identifier.",
             "in": "query",
             "name": "q",
             "required": false,
@@ -3067,7 +3130,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Search names and identifiers.",
+              "description": "Search names and every identifier.",
               "title": "Q"
             }
           },
@@ -3103,6 +3166,22 @@
                 }
               ],
               "title": "Source Id"
+            }
+          },
+          {
+            "description": "`risk`: highest risk first. `last_seen`: most recently seen first.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "risk",
+              "description": "`risk`: highest risk first. `last_seen`: most recently seen first.",
+              "enum": [
+                "risk",
+                "last_seen"
+              ],
+              "title": "Sort",
+              "type": "string"
             }
           },
           {
@@ -3215,6 +3294,135 @@
           }
         ],
         "summary": "List Entities",
+        "tags": [
+          "entities"
+        ]
+      }
+    },
+    "/v1/entities/facets": {
+      "get": {
+        "description": "How many entities of each kind match the filters, for the inventory's tabs (G28).",
+        "operationId": "entity_facets_v1_entities_facets_get",
+        "parameters": [
+          {
+            "description": "Search names and every identifier.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search names and every identifier.",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_risk",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Risk"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityFacets"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unprocessable Content"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not Implemented"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "LykoiSession": []
+          }
+        ],
+        "summary": "Entity Facets",
         "tags": [
           "entities"
         ]
