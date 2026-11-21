@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** A small fake of the /v1 API for shell tests, with a session that signs in and out. */
+/** A small fake of the /v1 API for the screen tests, with a session and sources that change. */
 import type { Page, Route } from "@playwright/test";
 
 import {
@@ -16,8 +16,11 @@ import {
   GROUPS,
   groupDetail,
   SEVERITY_COUNTS,
+  RUNS,
+  source,
   SOURCES,
 } from "./fixtures";
+import connector from "./wazuh-connector.json" with { type: "json" };
 
 export const TOKEN = "lykoi_test-token-for-the-fake-api";
 export const RUNNER = "lykoi_runner-token-for-the-fake-api";
@@ -38,6 +41,8 @@ export interface FakeOptions {
   signedIn?: boolean;
   scopes?: string[];
   failingSources?: number;
+  /** Start with no sources at all, as a fresh install. */
+  empty?: boolean;
 }
 
 function json(route: Route, status: number, body: unknown) {
@@ -58,6 +63,22 @@ const unauthorized = {
 export async function fakeApi(page: Page, options: FakeOptions = {}) {
   let signedIn = options.signedIn ?? false;
   let dismissed = false;
+  let created = 0;
+  let lastPassword = "";
+  const sources: Record<string, unknown>[] = options.empty
+    ? []
+    : [
+        ...SOURCES.map((s) => ({ ...s })),
+        ...Array.from({ length: options.failingSources ?? 0 }, (_, n) =>
+          source({
+            id: `00000000-0000-4000-8000-00000000f0${n}0`,
+            name: `Wazuh EU ${n}`,
+            status: "error",
+            status_detail:
+              "The Wazuh server API refused the user 'lykoi-reader' (HTTP 401). Check the user name and password.",
+          }),
+        ),
+      ];
   const scopes = options.scopes ?? ALL;
   const me = () => ({
     token_id: "00000000-0000-4000-8000-000000000001",
@@ -99,24 +120,88 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
     if (path === "/v1/me") {
       return json(route, 200, me());
     }
-    if (path === "/v1/sources") {
-      const failing = options.failingSources ?? 0;
-      return json(route, 200, {
-        items: [
-          ...SOURCES,
-          ...Array.from({ length: failing }, (_, n) => ({
-            id: `s${n}`,
-            name: `Source ${n}`,
-            status: "error",
-          })),
-        ],
-        next_cursor: null,
+    if (path === "/v1/connectors") {
+      return json(route, 200, [connector]);
+    }
+    if (path === "/v1/runners") {
+      return json(route, 200, [
+        {
+          connector: "prowler",
+          state: "not_running",
+          last_seen_at: null,
+          token_id: null,
+          token_name: "prowler runner",
+        },
+      ]);
+    }
+    if (path === "/v1/sources" && request.method() === "POST") {
+      const body = request.postDataJSON() as Record<string, unknown>;
+      created += 1;
+      lastPassword = String((body.secrets as Record<string, string>)?.manager_password ?? "");
+      const made = source({
+        id: `00000000-0000-4000-8000-0000000001${String(created).padStart(2, "0")}`,
+        name: body.name,
+        config: body.config,
+        status: "unknown",
+        status_detail: null,
+        last_run_at: null,
+        last_success_at: null,
       });
+      sources.push(made);
+      return json(route, 201, made);
+    }
+    if (path === "/v1/sources") {
+      return json(route, 200, { items: sources, next_cursor: null });
+    }
+    const one = /^\/v1\/sources\/([^/]+)(\/.*)?$/.exec(path);
+    if (one) {
+      const [, id, rest] = one;
+      const found = sources.find((s) => s.id === id);
+      if (!found) return json(route, 404, { type: "about:blank", status: 404, title: "Not Found" });
+      if (!rest && request.method() === "PATCH") {
+        const body = request.postDataJSON() as Record<string, unknown>;
+        const secrets = body.secrets as Record<string, string> | undefined;
+        if (secrets?.manager_password) lastPassword = secrets.manager_password;
+        Object.assign(found, { ...body, secrets: undefined, secrets_stored: true });
+        return json(route, 200, found);
+      }
+      if (!rest && request.method() === "DELETE") {
+        sources.splice(sources.indexOf(found), 1);
+        return route.fulfill({ status: 204 });
+      }
+      if (!rest) return json(route, 200, found);
+      if (rest === "/test") {
+        if (lastPassword === "wrong") {
+          return json(route, 200, {
+            ok: false,
+            code: "auth",
+            detail:
+              "The Wazuh server API refused the user 'lykoi-reader' (HTTP 401). Check the user name and password.",
+            source_version: null,
+            supported_source_versions: ">=4.8,<5",
+          });
+        }
+        Object.assign(found, { status: "ok", status_detail: null });
+        return json(route, 200, {
+          ok: true,
+          code: "ok",
+          detail: "Wazuh server API 4.14.9, indexer 7.10.2.",
+          source_version: "4.14.9",
+          supported_source_versions: ">=4.8,<5",
+        });
+      }
+      if (rest === "/runs" && request.method() === "POST") {
+        return json(route, 202, { ...RUNS[0], status: "queued", result: null, finished_at: null });
+      }
+      if (rest === "/runs") return json(route, 200, { items: RUNS, next_cursor: null });
     }
     const search = new URL(request.url()).searchParams;
     const notFound = { type: "about:blank", status: 404, title: "Not Found" };
     if (path === "/v1/entities/facets") {
       return json(route, 200, FACETS);
+    }
+    if (path === "/v1/entities" && search.get("source_id")) {
+      return json(route, 200, { items: [], next_cursor: null, total: 447 });
     }
     if (path === "/v1/entities") {
       const kind = search.get("kind");
@@ -155,6 +240,9 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
     if (path.startsWith("/v1/findings/groups/")) {
       const detail = groupDetail(decodeURIComponent(path.slice("/v1/findings/groups/".length)));
       return detail ? json(route, 200, detail) : json(route, 404, notFound);
+    }
+    if (path === "/v1/findings" && search.get("source_id")) {
+      return json(route, 200, { items: [], next_cursor: null, total: 10385 });
     }
     if (path === "/v1/findings") {
       const items = findingsFor(search.get("problem_key") ?? "");

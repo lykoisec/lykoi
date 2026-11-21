@@ -44,10 +44,13 @@ export function ConnectForm({
   source,
   submitLabel,
   onSaved,
+  primary = true,
 }: {
   connector: Connector;
   source?: Source;
   submitLabel: string;
+  /** False when another action already holds the screen's one amber button (DESIGN.md). */
+  primary?: boolean;
   onSaved?: (source: Source, check: Check) => void;
 }) {
   const queries = useQueryClient();
@@ -159,12 +162,14 @@ export function ConnectForm({
         fields={configFields}
         values={values}
         onChange={(field, value) => setValues((current) => ({ ...current, [field]: value }))}
-      />
-      <SchemaFields
-        fields={secretFields}
-        values={secrets}
-        secretsStored={saved?.secrets_stored ?? false}
-        onChange={(field, value) => setSecrets((current) => ({ ...current, [field]: value }))}
+        beforeMore={
+          <SchemaFields
+            fields={secretFields}
+            values={secrets}
+            secretsStored={saved?.secrets_stored ?? false}
+            onChange={(field, value) => setSecrets((current) => ({ ...current, [field]: value }))}
+          />
+        }
       />
       <p className={styles.muted}>
         Lykoi only reads from {tool}. Give it a user with read-only permissions.
@@ -172,7 +177,7 @@ export function ConnectForm({
       <div className={styles.formActions}>
         <Button
           type="submit"
-          variant="primary"
+          variant={primary ? "primary" : "strong"}
           isWorking={working === "save"}
           workingLabel="Saving and testing"
         >

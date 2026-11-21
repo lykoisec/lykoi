@@ -100,6 +100,7 @@ export function Setup() {
                   <ConnectForm
                     connector={connector}
                     submitLabel={`Connect ${connector.display_name}`}
+                    primary={!(ready && !only)}
                   />
                 </>
               ) : (

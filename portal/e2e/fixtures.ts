@@ -8,7 +8,55 @@ const HOST = "00000000-0000-4000-8000-0000000000b1";
 const IP = "00000000-0000-4000-8000-0000000000b2";
 const LONG = "00000000-0000-4000-8000-0000000000b3";
 
-export const SOURCES = [{ id: SOURCE, name: "Wazuh (demo)", connector: "wazuh", status: "ok" }];
+export function source(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: SOURCE,
+    connector: "wazuh",
+    name: "Wazuh (demo)",
+    mode: "connect",
+    enabled: true,
+    status: "ok",
+    status_detail: "10526 records, 447 entities, 10385 new and 0 updated findings",
+    schedule_minutes: 15,
+    last_run_at: "2026-11-21T11:58:00Z",
+    last_success_at: "2026-11-21T11:58:00Z",
+    config: {
+      manager_url: "https://wazuh.demo.invalid:55000/",
+      indexer_url: "https://wazuh.demo.invalid:9200/",
+      manager_username: "lykoi-reader",
+      indexer_username: "lykoi-reader",
+      instance: "wazuh-demo",
+      verify_tls: true,
+    },
+    secrets_stored: true,
+    ...overrides,
+  };
+}
+
+export const SOURCES = [source()];
+
+export const RUNS = [
+  {
+    id: "00000000-0000-4000-8000-0000000000e1",
+    source_id: SOURCE,
+    kind: "collect",
+    status: "succeeded",
+    params: {},
+    attempts: 1,
+    created_at: "2026-11-21T11:57:50Z",
+    started_at: "2026-11-21T11:57:50Z",
+    finished_at: "2026-11-21T11:58:00Z",
+    error: null,
+    result: {
+      records: 10526,
+      skipped: 0,
+      entities: 447,
+      findings_new: 10385,
+      findings_updated: 0,
+      relationships: 141,
+    },
+  },
+];
 
 export const GROUPS = [
   {

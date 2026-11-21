@@ -4,6 +4,7 @@
  * portal code. Required fields come first; optional ones sit under "More settings".
  */
 import { ChevronDown } from "lucide-react";
+import type { ReactNode } from "react";
 import { Button as AriaButton, Disclosure, DisclosurePanel, Heading } from "react-aria-components";
 
 import { Checkbox, TextField } from "../../components/Fields";
@@ -74,6 +75,8 @@ export interface SchemaFieldsProps {
   errors?: Record<string, string>;
   /** Secrets already stored for this source: shown as "Set", never their value. */
   secretsStored?: boolean;
+  /** Shown after the main fields and before "More settings" (credentials). */
+  beforeMore?: ReactNode;
 }
 
 function Field({
@@ -123,6 +126,7 @@ export function SchemaFields(props: SchemaFieldsProps) {
       {main.map((field) => (
         <Field key={field.name} {...props} field={field} />
       ))}
+      {props.beforeMore}
       {optional.length > 0 && (
         <Disclosure className={styles.more}>
           <Heading level={3} className={styles.moreHeading}>
