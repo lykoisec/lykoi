@@ -69,6 +69,7 @@ Defined in [ADR 0004](adr/0004-entity-model-and-resolution.md). The schema lives
 
 - **Correlation:** typed Python rules over OCSF (ATT&CK techniques, severities, roles) and the graph, never over one tool's rule numbers, grouping signals from different domains into incidents with a stored explanation ([ADR 0010](adr/0010-correlation-and-risk.md)).
 - **Risk score:** 0 to 100 per entity, higher is worse, capped per domain and always explainable (which problem or incident adds what). State findings a collection no longer sees are resolved, and incidents resolve when what they rest on is gone ([ADR 0010](adr/0010-correlation-and-risk.md)).
+- **Imported files:** the API stores uploads (gzip accepted) in PostgreSQL in chunks, in an unlogged table, until the worker spools and parses them; an S3 store can replace it behind the same interface. A file is the whole state of the entities it names, so it resolves only their findings ([ADR 0011](adr/0011-import-file-storage.md)).
 - **Enrichment:** IPs, domains and hashes checked against OpenCTI.
 
 ### API (`api/`)
