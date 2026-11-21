@@ -175,6 +175,9 @@ def test_the_ssh_brute_force_success_alert() -> None:
         body["finding_info"]["title"] == "Multiple authentication failures followed by a success."
     )
     assert {"name": "data.srcip", "type_id": 2, "value": "203.0.113.45"} in body["observables"]
+    # ATT&CK goes where OCSF expects it, so correlation rules need no Wazuh knowledge.
+    assert [a["technique"]["uid"] for a in body["finding_info"]["attacks"]] == ["T1078", "T1110"]
+    assert body["finding_info"]["attacks"][0]["technique"]["name"] == "Valid Accounts"
     # The rule is the OCSF analytic, so the core groups every alert of it into one problem.
     assert body["finding_info"]["analytic"] == {
         "uid": "40112",
@@ -391,3 +394,13 @@ def test_check_tells_tls_failures_from_unreachable_hosts() -> None:
 
 def test_check_flags_something_that_is_not_wazuh() -> None:
     assert _failure(lambda request: httpx.Response(404, text="<html>")).code == "invalid_response"
+
+
+def test_sub_techniques_also_name_their_parent() -> None:
+    from lykoi.connectors.wazuh.mapping import attacks
+
+    (found,) = attacks({"id": ["T1098.004"], "technique": ["SSH Authorized Keys"]}) or []
+
+    assert found.technique is not None and found.technique.uid == "T1098"
+    assert found.sub_technique is not None and found.sub_technique.uid == "T1098.004"
+    assert attacks({}) is None

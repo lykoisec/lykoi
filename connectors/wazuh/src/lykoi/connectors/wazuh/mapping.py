@@ -37,6 +37,7 @@ from py_ocsf_models.objects.cve import CVE
 from py_ocsf_models.objects.cvss import CVSSScore
 from py_ocsf_models.objects.finding_info import FindingInformation
 from py_ocsf_models.objects.metadata import Metadata
+from py_ocsf_models.objects.mitre_attack import MITREAttack, SubTechnique, Technique
 from py_ocsf_models.objects.observable import Observable
 from py_ocsf_models.objects.observable import TypeID as ObservableType
 from py_ocsf_models.objects.product import Product
@@ -333,6 +334,27 @@ def _vulnerability_finding(instance: str, record: RawRecord) -> DetectionFinding
     )
 
 
+def attacks(mitre: dict[str, Any]) -> list[MITREAttack] | None:
+    """Wazuh's rule.mitre (parallel lists of IDs and names) as OCSF ATT&CK objects.
+
+    A sub-technique (T1098.004) also names its parent technique (T1098), so rules
+    that match the technique match it too.
+    """
+    ids = [_str(i) for i in mitre.get("id") or [] if _str(i)]
+    names = [_str(n) for n in mitre.get("technique") or []]
+    found: list[MITREAttack] = []
+    for index, uid in enumerate(ids):
+        name = names[index] if index < len(names) and names[index] else uid
+        parent, _, sub = uid.partition(".")
+        found.append(
+            MITREAttack(
+                technique=Technique(uid=parent, name=name if not sub else parent),
+                sub_technique=SubTechnique(uid=uid, name=name) if sub else None,
+            )
+        )
+    return found or None
+
+
 def _alert_finding(instance: str, record: RawRecord) -> DetectionFinding:
     data = _data(record)
     agent = data.get("agent") or {}
@@ -365,6 +387,7 @@ def _alert_finding(instance: str, record: RawRecord) -> DetectionFinding:
             uid=f"alert:{data.get('id')}",
             title=_str(rule.get("description")) or f"Wazuh rule {rule.get('id')}",
             types=[_str(g) for g in rule.get("groups") or []] or None,
+            attacks=attacks(mitre),
             analytic=Analytic(
                 uid=_str(rule.get("id")),
                 name=_str(rule.get("description")) or f"Wazuh rule {rule.get('id')}",
