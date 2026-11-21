@@ -80,6 +80,12 @@ class Connector(ABC):
     def entities(self, record: RawRecord) -> Iterable[EntityRef | RelationshipRef]:
         """Extract the entities and relationships one raw record reveals."""
 
+    def resolves(self, record: RawRecord) -> Iterable[str]:
+        """Finding keys (``finding_info.uid``) this record says are fixed, for example a
+        passing check. The core resolves those findings of this source if open
+        (ADR 0012). Most connectors say nothing: the default is none."""
+        return ()
+
     @classmethod
     def modes(cls) -> frozenset[IngestMode]:
         """The ingest modes this connector supports, from the classes it extends."""

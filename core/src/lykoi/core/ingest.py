@@ -70,6 +70,7 @@ class _Context:
     source_id: uuid.UUID
     stats: IngestStats
     collected_at: datetime
+    job_id: uuid.UUID | None = None
     resolved: dict[tuple[str, ...], uuid.UUID] = field(default_factory=dict)
     partitions: set[str] = field(default_factory=set)
 
@@ -204,6 +205,22 @@ async def _record(ctx: _Context, connector: Connector, record: RawRecord) -> Non
             await _relationship(ctx, ref, record.observed_at)
     for model in findings:
         await _finding(ctx, connector.info.name, model, links)
+    for key in connector.resolves(record):
+        await _resolve(ctx, key)
+
+
+async def _resolve(ctx: _Context, dedup_key: str) -> None:
+    """The source says this finding is fixed, for example a passing check (ADR 0012)."""
+    result = await ctx.session.execute(
+        update(Finding)
+        .where(
+            Finding.source_id == ctx.source_id,
+            Finding.dedup_key == dedup_key,
+            Finding.status.in_(("new", "in_progress")),
+        )
+        .values(status="resolved", resolved_at=func.now(), resolved_job_id=ctx.job_id)
+    )
+    ctx.stats.resolved += int(result.rowcount)  # type: ignore[attr-defined]
 
 
 async def ingest(
@@ -213,13 +230,17 @@ async def ingest(
     records: AsyncIterable[RawRecord] | Iterable[RawRecord],
     *,
     collected_at: datetime | None = None,
+    job_id: uuid.UUID | None = None,
 ) -> IngestStats:
     """Store every record. Commits every ``COMMIT_EVERY`` records and at the end.
 
     ``collected_at`` marks every state finding seen, so the ones not seen can be
-    resolved after a full collection (lykoi.core.resolution).
+    resolved after a full collection (lykoi.core.resolution). Findings a record
+    says are fixed (``Connector.resolves``) are resolved by ``job_id``.
     """
-    ctx = _Context(session, source_id, IngestStats(), collected_at or datetime.now(UTC))
+    ctx = _Context(
+        session, source_id, IngestStats(), collected_at or datetime.now(UTC), job_id=job_id
+    )
 
     async def handle(record: RawRecord) -> None:
         ctx.stats.records += 1

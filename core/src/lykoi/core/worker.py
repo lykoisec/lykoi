@@ -62,7 +62,12 @@ async def run_collect(factory: async_sessionmaker[AsyncSession], job: Job) -> No
                 raise SourceError(f"The {source.connector} connector cannot collect from an API.")
             since = source.last_success_at - OVERLAP if source.last_success_at else None
             stats = await ingest(
-                session, source.id, connector, connector.collect(since=since), collected_at=started
+                session,
+                source.id,
+                connector,
+                connector.collect(since=since),
+                collected_at=started,
+                job_id=job.id,
             )
             if connector.full_state:
                 stats.resolved = await resolve_missing(
@@ -119,7 +124,12 @@ async def run_import(factory: async_sessionmaker[AsyncSession], job: Job) -> Non
             stream = await spool(store.read(session, import_id, size), max_expanded=_max_expanded())
             with stream:
                 stats = await ingest(
-                    session, source_id, connector, connector.parse(stream), collected_at=started
+                    session,
+                    source_id,
+                    connector,
+                    connector.parse(stream),
+                    collected_at=started,
+                    job_id=job.id,
                 )
             if connector.full_state:
                 stats.resolved = await resolve_missing(
