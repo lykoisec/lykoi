@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The demo: loaded through the real pipeline, with the scenario and the hard cases."""
+
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from lykoi.api.app import create_app
+from lykoi.api.demo import DemoError, load, wazuh
+from lykoi.api.settings import Settings
+
+NOW = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
+FINDING_KINDS = {"sca_check", "vulnerability", "alert"}
+
+
+class Demo:
+    def __init__(self, client: TestClient, token: str) -> None:
+        self.client = client
+        self.headers = {"Authorization": f"Bearer {token}"}
+
+    def get(self, path: str, **params: Any) -> Any:
+        response = self.client.get(path, headers=self.headers, params=params)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+
+@pytest.fixture
+def demo(fresh_database_url: str) -> Iterator[Demo]:
+    loaded = load(fresh_database_url, NOW, scale=0.05)
+    with TestClient(create_app(Settings(database_url=fresh_database_url))) as client:
+        yield Demo(client, loaded.token)
+
+
+def test_the_full_demo_has_over_ten_thousand_findings_and_is_the_same_every_time() -> None:
+    first = [r.model_dump() for r in wazuh.records(NOW)]
+    second = [r.model_dump() for r in wazuh.records(NOW)]
+
+    assert first == second
+    assert sum(r["kind"] in FINDING_KINDS for r in first) > 10_000
+    assert all(r["observed_at"] <= NOW for r in first)
+
+
+def test_sources_and_runners_show_every_state(demo: Demo) -> None:
+    sources = {s["name"]: s for s in demo.get("/v1/sources")["items"]}
+    runners = demo.get("/v1/runners")
+
+    assert sources["Wazuh (demo)"]["status"] == "ok"
+    assert sources["Wazuh EU (demo)"]["status"] == "error"
+    assert "refused" in sources["Wazuh EU (demo)"]["status_detail"]
+    assert [(r["connector"], r["state"]) for r in runners] == [("prowler", "not_running")]
+    main = sources["Wazuh (demo)"]["id"]
+    (run,) = demo.get(f"/v1/sources/{main}/runs")["items"]
+    assert run["status"] == "succeeded" and run["result"]["records"] > 0
+
+
+def test_the_brute_force_on_web_prod_03_is_there_with_its_actors(demo: Demo) -> None:
+    (group,) = demo.get("/v1/findings/groups", q="followed by a success")["items"]
+    (finding,) = demo.get("/v1/findings", problem_key=group["key"])["items"]
+
+    assert group["severity"] == "high"
+    assert sorted((e["kind"], e["display_name"], e["role"]) for e in finding["entities"]) == [
+        ("host", "web-prod-03", "affected"),
+        ("ip", wazuh.ATTACKER, "actor"),
+        ("user", "deploy", "target"),
+    ]
+    cve = demo.get("/v1/findings/groups/cve:CVE-2024-6387")
+    assert cve["entities"] == 5 and cve["severity"] == "high"
+
+
+def test_the_hard_cases_are_present(demo: Demo) -> None:
+    hosts = {e["display_name"] for e in demo.get("/v1/entities", kind="host", limit=500)["items"]}
+    users = {e["display_name"] for e in demo.get("/v1/entities", kind="user")["items"]}
+    ipv6 = demo.get("/v1/entities", kind="ip", q="2001:db8:85a3")["items"]
+    hostile = demo.get("/v1/findings/groups", q="suspicious user agent")["items"]
+    (probe,) = demo.get("/v1/findings", problem_key=hostile[0]["key"])["items"]
+    long_rule = demo.get("/v1/findings/groups/wazuh:rule:100310")
+
+    assert wazuh.LONG_HOST in hosts and len(wazuh.LONG_HOST) == 63
+    assert {"josé.martínez", "김민준"} <= users
+    assert [e["display_name"] for e in ipv6] == ["2001:db8:85a3::8a2e:370:7334"]
+    assert wazuh.HTML in probe["title"]
+    assert wazuh.HTML in demo.get(f"/v1/findings/{probe['id']}")["ocsf"]["raw_data"]
+    assert len(long_rule["title"]) > 150
+
+
+def test_a_reinstalled_agent_is_suggested_as_a_merge(demo: Demo) -> None:
+    current = next(
+        e
+        for e in demo.get("/v1/entities", kind="host", q="web-prod-03")["items"]
+        if e["last_seen"].startswith("2026-11-21")
+    )
+
+    (suggestion,) = demo.get(f"/v1/entities/{current['id']}/merge-suggestions")
+
+    assert suggestion["entity"]["display_name"] == "web-prod-03"
+    assert ("hostname", "web-prod-03") in {(i["scheme"], i["value"]) for i in suggestion["shared"]}
+
+
+def test_the_demo_only_loads_into_an_empty_install(fresh_database_url: str) -> None:
+    load(fresh_database_url, NOW, scale=0.01)
+
+    with pytest.raises(DemoError, match="already has sources"):
+        load(fresh_database_url, NOW, scale=0.01)
