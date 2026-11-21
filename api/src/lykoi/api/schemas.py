@@ -379,7 +379,7 @@ class Me(Model):
     name: str
     kind: Literal["user", "runner"]
     scopes: list[str]
-    source_id: uuid.UUID | None = None
+    connector: str | None = Field(default=None, description="For runner tokens: the connector.")
     expires_at: AwareDatetime | None = Field(default=None, description="When the token expires.")
     session_ends_at: AwareDatetime | None = Field(
         default=None,
@@ -400,7 +400,10 @@ class TokenOut(Model):
     kind: Literal["user", "runner"]
     prefix: str = Field(description="First characters of the token, to recognise it.")
     scopes: list[str]
-    source_id: uuid.UUID | None = None
+    connector: str | None = Field(
+        default=None,
+        description="For runner tokens: the connector whose sources it serves (ADR 0006).",
+    )
     created_at: AwareDatetime
     expires_at: AwareDatetime | None = None
     last_used_at: AwareDatetime | None = None
@@ -408,15 +411,33 @@ class TokenOut(Model):
 
 
 class TokenCreate(Model):
+    """A user token. Runner tokens are created at install, on the server (ADR 0006)."""
+
     name: str = Field(min_length=1, max_length=100)
-    kind: Literal["user", "runner"] = "user"
+    kind: Literal["user"] = "user"
     scopes: list[str] = Field(min_length=1)
-    source_id: uuid.UUID | None = Field(default=None, description="Required for runner tokens.")
     expires_at: AwareDatetime | None = None
 
 
 class TokenCreated(TokenOut):
     token: str = Field(description="The token itself. Shown only in this response: store it now.")
+
+
+class RunnerOut(Model):
+    """A managed-scanner runner, as Lykoi sees it through its token (ADR 0006, gap G15)."""
+
+    connector: str
+    state: Literal["connected", "not_running", "no_token"] = Field(
+        description=(
+            "`connected`: called the API recently. `not_running`: has a token but has not "
+            "called lately. `no_token`: the connector runs scanners but no runner token exists."
+        )
+    )
+    last_seen_at: AwareDatetime | None = Field(
+        default=None, description="Last call from the runner. It polls for jobs while idle."
+    )
+    token_id: uuid.UUID | None = None
+    token_name: str | None = None
 
 
 class AuditOut(Model):

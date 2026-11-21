@@ -53,16 +53,16 @@ def test_me_describes_the_token(client: TestClient, make_token: MakeToken) -> No
     assert body["kind"] == "user"
     assert body["name"] == "test"
     assert body["scopes"] == ["audit:read", "entities:read"]
-    assert body["source_id"] is None
+    assert body["connector"] is None
     assert body["expires_at"] is None
     assert body["session_ends_at"] is None
 
 
-def test_runner_tokens_carry_their_source(client: TestClient, make_token: MakeToken) -> None:
+def test_runner_tokens_carry_their_connector(client: TestClient, make_token: MakeToken) -> None:
     body = client.get("/v1/me", headers=_auth(make_token("runner", kind="runner"))).json()
 
     assert body["kind"] == "runner"
-    assert body["source_id"] is not None
+    assert body["connector"] == "prowler"
 
 
 def test_every_v1_call_is_audited(

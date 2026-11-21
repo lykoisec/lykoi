@@ -1459,6 +1459,18 @@
         "additionalProperties": false,
         "description": "The caller's own token.",
         "properties": {
+          "connector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For runner tokens: the connector.",
+            "title": "Connector"
+          },
           "expires_at": {
             "anyOf": [
               {
@@ -1503,18 +1515,6 @@
             ],
             "description": "With a portal session: when it ends if it is not used again.",
             "title": "Session Ends At"
-          },
-          "source_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source Id"
           },
           "token_id": {
             "format": "uuid",
@@ -2155,6 +2155,68 @@
         "title": "RiskContributionOut",
         "type": "object"
       },
+      "RunnerOut": {
+        "additionalProperties": false,
+        "description": "A managed-scanner runner, as Lykoi sees it through its token (ADR 0006, gap G15).",
+        "properties": {
+          "connector": {
+            "title": "Connector",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last call from the runner. It polls for jobs while idle.",
+            "title": "Last Seen At"
+          },
+          "state": {
+            "description": "`connected`: called the API recently. `not_running`: has a token but has not called lately. `no_token`: the connector runs scanners but no runner token exists.",
+            "enum": [
+              "connected",
+              "not_running",
+              "no_token"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "token_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Id"
+          },
+          "token_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token Name"
+          }
+        },
+        "required": [
+          "connector",
+          "state"
+        ],
+        "title": "RunnerOut",
+        "type": "object"
+      },
       "SessionCreate": {
         "additionalProperties": false,
         "properties": {
@@ -2424,6 +2486,7 @@
       },
       "TokenCreate": {
         "additionalProperties": false,
+        "description": "A user token. Runner tokens are created at install, on the server (ADR 0006).",
         "properties": {
           "expires_at": {
             "anyOf": [
@@ -2438,11 +2501,8 @@
             "title": "Expires At"
           },
           "kind": {
+            "const": "user",
             "default": "user",
-            "enum": [
-              "user",
-              "runner"
-            ],
             "title": "Kind",
             "type": "string"
           },
@@ -2459,19 +2519,6 @@
             "minItems": 1,
             "title": "Scopes",
             "type": "array"
-          },
-          "source_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Required for runner tokens.",
-            "title": "Source Id"
           }
         },
         "required": [
@@ -2484,6 +2531,18 @@
       "TokenCreated": {
         "additionalProperties": false,
         "properties": {
+          "connector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For runner tokens: the connector whose sources it serves (ADR 0006).",
+            "title": "Connector"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -2553,18 +2612,6 @@
             },
             "title": "Scopes",
             "type": "array"
-          },
-          "source_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source Id"
           },
           "token": {
             "description": "The token itself. Shown only in this response: store it now.",
@@ -2587,6 +2634,18 @@
       "TokenOut": {
         "additionalProperties": false,
         "properties": {
+          "connector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For runner tokens: the connector whose sources it serves (ADR 0006).",
+            "title": "Connector"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -2656,18 +2715,6 @@
             },
             "title": "Scopes",
             "type": "array"
-          },
-          "source_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source Id"
           }
         },
         "required": [
@@ -5065,7 +5112,7 @@
     },
     "/v1/runner/jobs/next": {
       "post": {
-        "description": "Claim the next queued job for this runner's source, if any.",
+        "description": "Claim the next queued job for any enabled source of this runner's connector, if any.",
         "operationId": "claim_next_job_v1_runner_jobs_next_post",
         "responses": {
           "200": {
@@ -5320,6 +5367,84 @@
           }
         ],
         "summary": "Report Job Status",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
+    "/v1/runners": {
+      "get": {
+        "description": "Runners by connector, and whether each is running, from its token's last call (G15).\n\nConnectors that run scanners but have no runner token are listed as `no_token`.",
+        "operationId": "list_runners_v1_runners_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RunnerOut"
+                  },
+                  "title": "Response List Runners V1 Runners Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unprocessable Content"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not Implemented"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "LykoiSession": []
+          }
+        ],
+        "summary": "List Runners",
         "tags": [
           "runners"
         ]
@@ -6442,7 +6567,7 @@
         ]
       },
       "post": {
-        "description": "Create a token. The response is the only time the token itself is shown.",
+        "description": "Create a user token. The response is the only time the token itself is shown.\n\nRunner tokens are created at install, on the server, and never shown here (ADR 0006).",
         "operationId": "create_api_token_v1_tokens_post",
         "requestBody": {
           "content": {

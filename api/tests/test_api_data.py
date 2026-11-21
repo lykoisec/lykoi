@@ -14,6 +14,7 @@ from sqlalchemy import create_engine, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Session
 
+from lykoi.api.admin import create_runner_token, revoke_runner_tokens, write_secret
 from lykoi.api.app import create_app
 from lykoi.api.security import Scope, generate_token
 from lykoi.api.settings import Settings
@@ -566,22 +567,50 @@ def test_tokens_are_created_shown_once_and_revoked(api: Api) -> None:
 
 
 def test_token_rules(api: Api) -> None:
-    source = api.call("POST", "/v1/sources", json=WAZUH).json()
     cases = [
         {"name": "x", "scopes": ["runner"]},
         {"name": "x", "scopes": ["everything"]},
         {"name": "x", "kind": "runner", "scopes": ["runner"]},
-        {"name": "x", "kind": "runner", "scopes": ["entities:read"], "source_id": source["id"]},
+        {"name": "x", "scopes": ["runner"], "connector": "prowler"},
         {"name": "x", "scopes": ["entities:read"], "expires_at": "2000-01-01T00:00:00Z"},
     ]
-    runner = api.call(
-        "POST",
-        "/v1/tokens",
-        json={"name": "r", "kind": "runner", "scopes": ["runner"], "source_id": source["id"]},
-    )
 
     assert [api.call("POST", "/v1/tokens", json=c).status_code for c in cases] == [422] * len(cases)
-    assert runner.status_code == 201 and runner.json()["source_id"] == source["id"]
+
+
+def test_runner_tokens_are_created_on_the_server_and_rotated(api: Api, tmp_path: Path) -> None:
+    secret = tmp_path / "runner-prowler"
+    first_id, first = create_runner_token(api.url, "prowler")
+    write_secret(secret, first)
+    with pytest.raises(ValueError, match="connector"):
+        create_runner_token(api.url, "Not A Connector")
+
+    me = api.client.get("/v1/me", headers={"Authorization": f"Bearer {first}"}).json()
+    second_id, second = create_runner_token(api.url, "prowler")
+    write_secret(secret, second)
+    revoked = revoke_runner_tokens(api.url, "prowler", keep=second_id)
+
+    assert (me["kind"], me["connector"], me["scopes"]) == ("runner", "prowler", ["runner"])
+    assert secret.read_text() == second + "\n"
+    assert secret.stat().st_mode & 0o777 == 0o600
+    assert revoked == 1
+    listed = {t["id"]: t for t in api.get("/v1/tokens")["items"]}
+    assert listed[str(first_id)]["revoked_at"] is not None
+    assert listed[str(second_id)]["connector"] == "prowler"
+
+
+def test_runners_report_whether_they_are_running(api: Api) -> None:
+    assert api.get("/v1/runners") == []
+
+    _, plain = create_runner_token(api.url, "prowler")
+    idle = api.get("/v1/runners")
+    api.client.get("/v1/me", headers={"Authorization": f"Bearer {plain}"})
+    running = api.get("/v1/runners")
+
+    assert [(r["connector"], r["state"], r["token_name"]) for r in idle] == [
+        ("prowler", "not_running", "prowler runner")
+    ]
+    assert running[0]["state"] == "connected" and running[0]["last_seen_at"]
 
 
 def test_the_audit_log_lists_calls_newest_first(api: Api) -> None:

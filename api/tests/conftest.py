@@ -2,19 +2,18 @@
 """API fixtures: an app on the session database and helpers to mint tokens."""
 
 import os
-import uuid
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, insert, select
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from lykoi.api.app import create_app
 from lykoi.api.security import generate_token
 from lykoi.api.settings import Settings
-from lykoi.core.db.models import ApiToken, AuditEntry, Source
+from lykoi.core.db.models import ApiToken, AuditEntry
 from lykoi.core.secrets import generate_key
 
 MakeToken = Callable[..., str]
@@ -42,17 +41,6 @@ def make_token(database_url: str) -> Iterator[MakeToken]:
         token = generate_token()
         now = datetime.now(UTC)
         with Session(engine) as session:
-            source_id = None
-            if kind == "runner":
-                source_id = uuid.uuid4()
-                session.execute(
-                    insert(Source).values(
-                        id=source_id,
-                        connector="prowler",
-                        name=f"prowler-{source_id}",
-                        mode="managed",
-                    )
-                )
             session.add(
                 ApiToken(
                     name="test",
@@ -60,7 +48,7 @@ def make_token(database_url: str) -> Iterator[MakeToken]:
                     token_hash=token.digest,
                     prefix=token.prefix,
                     scopes=list(scopes),
-                    source_id=source_id,
+                    connector="prowler" if kind == "runner" else None,
                     revoked_at=now if revoked else None,
                     expires_at=now - timedelta(minutes=1) if expired else None,
                 )

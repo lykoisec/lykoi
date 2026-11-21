@@ -12,7 +12,7 @@ from lykoi.api.pagination import count_of, decode, encode
 from lykoi.api.routes.common import Count, Cursor, Limit, TokensAdmin
 from lykoi.api.schemas import Page, TokenCreate, TokenCreated, TokenOut
 from lykoi.api.security import Scope, generate_token
-from lykoi.core.db.models import ApiToken, Source
+from lykoi.core.db.models import ApiToken
 
 router = APIRouter(tags=["tokens"])
 
@@ -63,21 +63,14 @@ async def list_tokens(
 async def create_api_token(
     body: TokenCreate, principal: TokensAdmin, session: Session
 ) -> TokenCreated:
-    """Create a token. The response is the only time the token itself is shown."""
+    """Create a user token. The response is the only time the token itself is shown.
+
+    Runner tokens are created at install, on the server, and never shown here (ADR 0006).
+    """
     scopes = sorted(set(body.scopes))
-    if body.kind == "runner":
-        if body.source_id is None or scopes != [Scope.RUNNER.value]:
-            raise HTTPException(
-                422, "A runner token needs a source_id and exactly the runner scope."
-            )
-        if await session.get(Source, body.source_id) is None:
-            raise HTTPException(422, "There is no source with that ID.")
-    else:
-        if body.source_id is not None:
-            raise HTTPException(422, "Only runner tokens belong to a source.")
-        unknown = sorted(set(scopes) - USER_SCOPES)
-        if unknown:
-            raise HTTPException(422, f"Unknown or non-user scopes: {', '.join(unknown)}.")
+    unknown = sorted(set(scopes) - USER_SCOPES)
+    if unknown:
+        raise HTTPException(422, f"Unknown or non-user scopes: {', '.join(unknown)}.")
     if body.expires_at is not None and body.expires_at <= datetime.now(UTC):
         raise HTTPException(422, "The expiry must be in the future.")
 
@@ -88,7 +81,6 @@ async def create_api_token(
         token_hash=new.digest,
         prefix=new.prefix,
         scopes=scopes,
-        source_id=body.source_id,
         expires_at=body.expires_at,
     )
     session.add(token)

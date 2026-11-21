@@ -62,6 +62,7 @@ ROUTES: list[tuple[str, str, Scope, dict[str, Any]]] = [
         {"files": {"file": ("r.json", b"[]")}},
     ),
     ("GET", f"/v1/imports/{ID}", Scope.SOURCES_READ, {}),
+    ("GET", "/v1/runners", Scope.SOURCES_READ, {}),
     ("POST", "/v1/runner/jobs/next", Scope.RUNNER, {}),
     ("POST", f"/v1/runner/jobs/{ID}/status", Scope.RUNNER, {"json": {"status": "running"}}),
     ("POST", f"/v1/runner/jobs/{ID}/results", Scope.RUNNER, {"files": {"file": ("r.json", b"[]")}}),

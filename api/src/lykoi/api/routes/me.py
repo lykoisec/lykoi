@@ -17,7 +17,7 @@ def me_of(principal: Principal) -> Me:
         name=principal.name,
         kind="runner" if principal.kind == "runner" else "user",
         scopes=sorted(principal.scopes),
-        source_id=principal.source_id,
+        connector=principal.connector,
         expires_at=principal.expires_at,
         session_ends_at=principal.session_ends_at,
     )

@@ -46,7 +46,7 @@ class Scope(StrEnum):
 
 @dataclass(frozen=True)
 class Principal:
-    """Who is calling: the token, its kind, scopes and (for runners) source.
+    """Who is calling: the token, its kind, scopes and (for runners) connector.
 
     ``session_id`` is set when the call came with a portal session cookie.
     """
@@ -54,7 +54,7 @@ class Principal:
     token_id: uuid.UUID
     kind: str
     scopes: frozenset[str]
-    source_id: uuid.UUID | None
+    connector: str | None
     name: str = ""
     expires_at: datetime | None = None
     session_id: uuid.UUID | None = None
@@ -157,7 +157,7 @@ def principal_for(
         token_id=token.id,
         kind=token.kind,
         scopes=frozenset(token.scopes),
-        source_id=token.source_id,
+        connector=token.connector,
         name=token.name,
         expires_at=token.expires_at,
         session_id=api_session.id if api_session else None,
