@@ -186,6 +186,24 @@ class EntityMerge(Base):
     undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class MergeDismissal(Base):
+    """A person said two entities are not the same: stop suggesting the merge (gap G8)."""
+
+    __tablename__ = "merge_dismissals"
+    __table_args__ = (CheckConstraint("entity_a < entity_b", name="ordered"),)
+
+    entity_a: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("entities.id", ondelete="CASCADE"), primary_key=True
+    )
+    entity_b: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("entities.id", ondelete="CASCADE"), primary_key=True
+    )
+    token_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("api_tokens.id", ondelete="SET NULL")
+    )
+    dismissed_at: Mapped[datetime] = _now()
+
+
 class Finding(Base):
     """An OCSF record. Partitioned by month on ``time`` (see the migration)."""
 

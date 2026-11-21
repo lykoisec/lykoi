@@ -9,7 +9,7 @@ Weak identifiers are stored but never decide anything.
 """
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import and_, delete, func, insert, or_, select, update
@@ -65,6 +65,10 @@ async def _owners(
     return owners
 
 
+def _iso(moment: datetime) -> str:
+    return moment.isoformat()
+
+
 async def merge(
     session: AsyncSession,
     survivor: uuid.UUID,
@@ -73,9 +77,23 @@ async def merge(
     reason: str,
     identifier: Identifier | None = None,
     token_id: uuid.UUID | None = None,
-) -> None:
-    """Fold ``merged`` into ``survivor``: identifiers, relationships, links and risk move over."""
-    # Identifiers the survivor already has are dropped; the rest move and are recorded.
+) -> uuid.UUID:
+    """Fold ``merged`` into ``survivor``: identifiers, relationships, links and risk move over.
+
+    Everything that moves or is dropped is written to the merge record, so
+    :func:`undo` can put it back. Returns the merge record's ID.
+    """
+    journal: dict[str, list[Any]] = {
+        "identifier_ids": [],
+        "dropped_identifiers": [],
+        "relationships": [],
+        "dropped_relationships": [],
+        "finding_links": [],
+        "incident_links": [],
+        "risk_ids": [],
+    }
+
+    # Identifiers the survivor already has are dropped; the rest move.
     survivor_keys = {
         (s, v)
         for s, v in await session.execute(
@@ -84,20 +102,27 @@ async def merge(
             )
         )
     }
-    moved: list[int] = []
-    for ident_id, scheme, value in await session.execute(
-        select(EntityIdentifier.id, EntityIdentifier.scheme, EntityIdentifier.value).where(
-            EntityIdentifier.entity_id == merged
-        )
-    ):
-        if (scheme, value) in survivor_keys:
-            await session.execute(delete(EntityIdentifier).where(EntityIdentifier.id == ident_id))
+    for ident in (
+        await session.scalars(select(EntityIdentifier).where(EntityIdentifier.entity_id == merged))
+    ).all():
+        if (ident.scheme, ident.value) in survivor_keys:
+            journal["dropped_identifiers"].append(
+                {
+                    "scheme": ident.scheme,
+                    "value": ident.value,
+                    "strength": ident.strength,
+                    "source_id": str(ident.source_id) if ident.source_id else None,
+                    "first_seen": _iso(ident.first_seen),
+                    "last_seen": _iso(ident.last_seen),
+                }
+            )
+            await session.execute(delete(EntityIdentifier).where(EntityIdentifier.id == ident.id))
         else:
-            moved.append(ident_id)
-    if moved:
+            journal["identifier_ids"].append(ident.id)
+    if journal["identifier_ids"]:
         await session.execute(
             update(EntityIdentifier)
-            .where(EntityIdentifier.id.in_(moved))
+            .where(EntityIdentifier.id.in_(journal["identifier_ids"]))
             .values(entity_id=survivor)
         )
 
@@ -108,23 +133,33 @@ async def merge(
             if column is Relationship.from_entity_id
             else Relationship.from_entity_id
         )
-        for rel_id, kind, other_id in await session.execute(
-            select(Relationship.id, Relationship.kind, other).where(column == merged)
-        ):
+        for rel in (await session.scalars(select(Relationship).where(column == merged))).all():
+            other_id = getattr(rel, other.key)
             ends = {column.key: survivor, other.key: other_id}
             clash = await session.scalar(
                 select(Relationship.id).where(
-                    Relationship.kind == kind,
+                    Relationship.kind == rel.kind,
                     Relationship.from_entity_id == ends["from_entity_id"],
                     Relationship.to_entity_id == ends["to_entity_id"],
                 )
             )
             if clash is not None or other_id == survivor:
-                await session.execute(delete(Relationship).where(Relationship.id == rel_id))
+                journal["dropped_relationships"].append(
+                    {
+                        "kind": rel.kind,
+                        "from_entity_id": str(rel.from_entity_id),
+                        "to_entity_id": str(rel.to_entity_id),
+                        "source_id": str(rel.source_id) if rel.source_id else None,
+                        "first_seen": _iso(rel.first_seen),
+                        "last_seen": _iso(rel.last_seen),
+                    }
+                )
+                await session.execute(delete(Relationship).where(Relationship.id == rel.id))
             else:
+                journal["relationships"].append({"id": str(rel.id), "end": column.key})
                 await session.execute(
                     update(Relationship)
-                    .where(Relationship.id == rel_id)
+                    .where(Relationship.id == rel.id)
                     .values({column.key: survivor})
                 )
 
@@ -134,25 +169,36 @@ async def merge(
             FindingEntity.entity_id == merged
         )
     ):
-        await session.execute(
+        added = await session.scalar(
             pg_insert(FindingEntity)
             .values(finding_id=finding_id, finding_time=finding_time, entity_id=survivor, role=role)
             .on_conflict_do_nothing()
+            .returning(FindingEntity.finding_id)
+        )
+        journal["finding_links"].append(
+            [str(finding_id), _iso(finding_time), role, added is not None]
         )
     await session.execute(delete(FindingEntity).where(FindingEntity.entity_id == merged))
     for (incident_id,) in await session.execute(
         select(IncidentEntity.incident_id).where(IncidentEntity.entity_id == merged)
     ):
-        await session.execute(
+        added = await session.scalar(
             pg_insert(IncidentEntity)
             .values(incident_id=incident_id, entity_id=survivor)
             .on_conflict_do_nothing()
+            .returning(IncidentEntity.incident_id)
         )
+        journal["incident_links"].append([str(incident_id), added is not None])
     await session.execute(delete(IncidentEntity).where(IncidentEntity.entity_id == merged))
-    await session.execute(
-        update(RiskContribution)
-        .where(RiskContribution.entity_id == merged)
-        .values(entity_id=survivor)
+    journal["risk_ids"] = list(
+        (
+            await session.scalars(
+                update(RiskContribution)
+                .where(RiskContribution.entity_id == merged)
+                .values(entity_id=survivor)
+                .returning(RiskContribution.id)
+            )
+        ).all()
     )
 
     seen = (
@@ -169,17 +215,159 @@ async def merge(
         )
     )
     await session.execute(update(Entity).where(Entity.id == merged).values(merged_into=survivor))
-    await session.execute(
-        insert(EntityMerge).values(
+    merge_id: uuid.UUID | None = await session.scalar(
+        insert(EntityMerge)
+        .values(
             survivor_id=survivor,
             merged_id=merged,
             reason=reason,
             scheme=identifier.scheme if identifier else None,
             value=identifier.value if identifier else None,
             token_id=token_id,
-            moved={"identifier_ids": moved},
+            moved=journal,
         )
+        .returning(EntityMerge.id)
     )
+    if merge_id is None:  # pragma: no cover - INSERT ... RETURNING always returns
+        raise RuntimeError("merge record was not written")
+    return merge_id
+
+
+class MergeError(Exception):
+    """A merge or undo that cannot be done, with a message for people."""
+
+
+async def merge_by_hand(
+    session: AsyncSession, survivor: uuid.UUID, other: uuid.UUID, *, token_id: uuid.UUID | None
+) -> uuid.UUID:
+    """An analyst says ``other`` is the same thing as ``survivor`` (ADR 0004)."""
+    survivor, other = await canonical(session, survivor), await canonical(session, other)
+    if survivor == other:
+        raise MergeError("These are already the same entity.")
+    rows = await session.execute(
+        select(Entity.id, Entity.kind).where(Entity.id.in_((survivor, other)))
+    )
+    kinds: dict[uuid.UUID, str] = {entity_id: kind for entity_id, kind in rows}
+    if survivor not in kinds:
+        raise LookupError(survivor)
+    if other not in kinds:
+        raise MergeError("There is no entity with the other ID.")
+    if kinds[survivor] != kinds[other]:
+        raise MergeError(f"A {kinds[other]} cannot be merged into a {kinds[survivor]}.")
+    return await merge(session, survivor, other, reason="manual", token_id=token_id)
+
+
+async def undo(session: AsyncSession, merge_id: uuid.UUID) -> EntityMerge:
+    """Split a merged entity back out, putting back what the merge moved.
+
+    Data that arrived after the merge stays with the survivor. A strong
+    identifier both entities shared stays with the survivor, so a source that
+    still reports it on both will merge them again.
+    """
+    record = await session.get(EntityMerge, merge_id, with_for_update=True)
+    if record is None:
+        raise LookupError(merge_id)
+    if record.undone_at is not None:
+        raise MergeError("This merge has already been undone.")
+    journal = record.moved
+    if "finding_links" not in journal:
+        raise MergeError(
+            "This merge was recorded before Lykoi could undo merges, so it cannot be undone."
+        )
+    survivor, merged = record.survivor_id, record.merged_id
+    if await session.scalar(select(Entity.merged_into).where(Entity.id == survivor)) is not None:
+        raise MergeError("The surviving entity was merged again later. Undo that merge first.")
+    if await session.scalar(select(Entity.merged_into).where(Entity.id == merged)) != survivor:
+        raise MergeError("The merged entity has moved since. Undo the later merge first.")
+
+    if journal["identifier_ids"]:
+        await session.execute(
+            update(EntityIdentifier)
+            .where(
+                EntityIdentifier.id.in_(journal["identifier_ids"]),
+                EntityIdentifier.entity_id == survivor,
+            )
+            .values(entity_id=merged)
+        )
+    for ident in journal["dropped_identifiers"]:
+        if ident["strength"] == "strong":
+            continue  # a strong identifier names one entity: it stays with the survivor
+        await session.execute(
+            pg_insert(EntityIdentifier)
+            .values(
+                entity_id=merged,
+                scheme=ident["scheme"],
+                value=ident["value"],
+                strength=ident["strength"],
+                source_id=ident["source_id"],
+                first_seen=datetime.fromisoformat(ident["first_seen"]),
+                last_seen=datetime.fromisoformat(ident["last_seen"]),
+            )
+            .on_conflict_do_nothing()
+        )
+
+    for moved in journal["relationships"]:
+        await session.execute(
+            update(Relationship)
+            .where(Relationship.id == uuid.UUID(moved["id"]))
+            .values({moved["end"]: merged})
+        )
+    for rel in journal["dropped_relationships"]:
+        await session.execute(
+            pg_insert(Relationship)
+            .values(
+                kind=rel["kind"],
+                from_entity_id=uuid.UUID(rel["from_entity_id"]),
+                to_entity_id=uuid.UUID(rel["to_entity_id"]),
+                source_id=rel["source_id"],
+                first_seen=datetime.fromisoformat(rel["first_seen"]),
+                last_seen=datetime.fromisoformat(rel["last_seen"]),
+            )
+            .on_conflict_do_nothing()
+        )
+
+    for finding_id, finding_time, role, added in journal["finding_links"]:
+        key = {
+            "finding_id": uuid.UUID(finding_id),
+            "finding_time": datetime.fromisoformat(finding_time),
+            "role": role,
+        }
+        await session.execute(
+            pg_insert(FindingEntity).values(**key, entity_id=merged).on_conflict_do_nothing()
+        )
+        if added:
+            await session.execute(
+                delete(FindingEntity).where(
+                    FindingEntity.finding_id == key["finding_id"],
+                    FindingEntity.finding_time == key["finding_time"],
+                    FindingEntity.role == role,
+                    FindingEntity.entity_id == survivor,
+                )
+            )
+    for incident_id, added in journal["incident_links"]:
+        await session.execute(
+            pg_insert(IncidentEntity)
+            .values(incident_id=uuid.UUID(incident_id), entity_id=merged)
+            .on_conflict_do_nothing()
+        )
+        if added:
+            await session.execute(
+                delete(IncidentEntity).where(
+                    IncidentEntity.incident_id == uuid.UUID(incident_id),
+                    IncidentEntity.entity_id == survivor,
+                )
+            )
+    if journal["risk_ids"]:
+        await session.execute(
+            update(RiskContribution)
+            .where(RiskContribution.id.in_(journal["risk_ids"]))
+            .values(entity_id=merged)
+        )
+
+    await session.execute(update(Entity).where(Entity.id == merged).values(merged_into=None))
+    record.undone_at = datetime.now(UTC)
+    await session.flush()
+    return record
 
 
 async def resolve(

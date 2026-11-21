@@ -35,7 +35,7 @@ from lykoi.core.db.models import (
     Source,
 )
 from lykoi.core.ingest import ingest
-from lykoi.core.resolve import canonical, resolve
+from lykoi.core.resolve import canonical, resolve, undo
 
 FIXTURE = (
     Path(__file__).resolve().parents[2]
@@ -180,6 +180,7 @@ def test_two_strong_identifiers_of_one_thing_merge_into_the_oldest(fresh_databas
             ),
             "relationship_from": await session.scalar(select(Relationship.from_entity_id)),
             "merge": (merge.survivor_id, merge.merged_id, merge.reason, merge.scheme),
+            **(await _undo_and_look(session, merge.id, ec2)),
         }
 
     result = run(fresh_database_url, scenario)
@@ -188,6 +189,32 @@ def test_two_strong_identifiers_of_one_thing_merge_into_the_oldest(fresh_databas
     assert result["survivor_ids"] == {"m:001", "i-0abc"}
     assert result["relationship_from"] == result["agent"]
     assert result["merge"] == (result["agent"], result["ec2"], "identifier", "aws_instance_id")
+    # Undoing puts the EC2 entity back with its identifier and relationship.
+    assert result["after_undo"] == {
+        "canonical_ec2": result["ec2"],
+        "ec2_ids": {"i-0abc"},
+        "relationship_from": result["ec2"],
+    }
+
+
+async def _undo_and_look(
+    session: AsyncSession, merge_id: uuid.UUID, ec2: uuid.UUID
+) -> dict[str, Any]:
+    await undo(session, merge_id)
+    await session.commit()
+    return {
+        "after_undo": {
+            "canonical_ec2": await canonical(session, ec2),
+            "ec2_ids": set(
+                (
+                    await session.scalars(
+                        select(EntityIdentifier.value).where(EntityIdentifier.entity_id == ec2)
+                    )
+                ).all()
+            ),
+            "relationship_from": await session.scalar(select(Relationship.from_entity_id)),
+        }
+    }
 
 
 # Ingest
