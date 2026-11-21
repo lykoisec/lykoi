@@ -17,6 +17,7 @@ from lykoi.connectors.sdk.connector import (
     NoSettings,
     RunnerSpec,
 )
+from lykoi.connectors.sdk.jsonstream import iter_json_array
 from lykoi.connectors.sdk.models import (
     STRENGTH,
     ConnectorInfo,
@@ -54,4 +55,5 @@ __all__ = [
     "RelationshipRef",
     "RunnerSpec",
     "Strength",
+    "iter_json_array",
 ]
