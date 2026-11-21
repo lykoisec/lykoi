@@ -1,0 +1,131 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.toastRegion {
+  position: fixed;
+  bottom: var(--space-6);
+  left: 50%;
+  z-index: 20;
+  transform: translateX(-50%);
+}
+
+.toast {
+  animation: rise 200ms var(--ease-out);
+}
+
+.toastBody {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 48px;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+}
+
+.success .toastIcon {
+  color: var(--teal);
+}
+
+.error .toastIcon {
+  color: var(--danger);
+}
+
+.alert {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+}
+
+.alertIcon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--danger);
+}
+
+.alertText {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.alertTitle {
+  font-weight: 600;
+}
+
+.alertBody {
+  color: var(--ink-muted);
+}
+
+.alertAction {
+  margin-top: var(--space-2);
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: var(--backdrop);
+}
+
+.overlay[data-entering] {
+  animation: fade 200ms var(--ease-out);
+}
+
+.modal[data-entering] {
+  animation: scale-in 200ms var(--ease-out);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(440px, calc(100vw - 32px));
+  padding: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+  outline: none;
+}
+
+.dialogTitle {
+  font: var(--text-h3);
+}
+
+.dialogBody {
+  color: var(--ink-muted);
+  text-wrap: pretty;
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}

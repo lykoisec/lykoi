@@ -1,0 +1,47 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 20px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  color: var(--on-signal);
+  font: var(--text-caption);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.critical {
+  background: var(--sev-critical);
+}
+
+.high {
+  background: var(--sev-high);
+}
+
+.medium {
+  background: var(--sev-medium);
+}
+
+.low {
+  background: var(--sev-low);
+}
+
+/* Info and Unknown are not alarming: an outline in muted ink, still with the word. */
+.info,
+.unknown {
+  background: transparent;
+  color: var(--ink-muted);
+  border: 1px solid var(--line);
+}
+
+.unknown {
+  border-style: dashed;
+}

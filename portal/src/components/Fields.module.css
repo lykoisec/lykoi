@@ -1,0 +1,146 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.label {
+  font-weight: 500;
+}
+
+.input {
+  height: 40px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--ground);
+  color: var(--ink);
+  font: var(--text-body-sm);
+}
+
+.mono {
+  font: var(--text-code);
+}
+
+.input::placeholder {
+  color: var(--ink-muted);
+}
+
+.input[data-focus-visible],
+.input[data-focused] {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.input[data-invalid] {
+  border-color: var(--danger);
+}
+
+.input[data-disabled] {
+  color: var(--ink-muted);
+  background: transparent;
+}
+
+.help {
+  color: var(--ink-muted);
+  font: var(--text-caption);
+  font-weight: 400;
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--danger);
+  font: var(--text-caption);
+  font-weight: 400;
+}
+
+.checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 40px;
+  cursor: pointer;
+}
+
+.box {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: transparent;
+}
+
+.checkbox[data-selected] .box {
+  border-color: var(--amber);
+  background: var(--amber);
+  color: var(--on-amber);
+}
+
+.checkbox[data-focus-visible] .box {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.radios {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.card {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.card[data-selected] {
+  border-color: var(--ink);
+  background: var(--surface);
+}
+
+.card[data-focus-visible] {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.dot {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+}
+
+.card[data-selected] .dot {
+  border: 5px solid var(--amber);
+}
+
+.cardText {
+  display: flex;
+  flex-direction: column;
+}
+
+.cardLabel {
+  font-weight: 600;
+}
+
+.cardDescription {
+  color: var(--ink-muted);
+}

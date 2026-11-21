@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 140px 110px;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 52px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.selected {
+  background: var(--surface);
+  box-shadow: inset 2px 0 0 var(--ink);
+}
+
+/* Quieter text only: fading the whole row would drop the pill below 4.5:1 (DESIGN.md). */
+.dimmed {
+  color: var(--ink-muted);
+}
+
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .row:hover {
+    background: var(--surface);
+  }
+}

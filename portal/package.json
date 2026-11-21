@@ -14,12 +14,15 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "api:types": "openapi-typescript ../api/openapi.json --output src/api/schema.d.ts"
+    "api:types": "openapi-typescript ../api/openapi.json --output src/api/schema.d.ts",
+    "test:e2e": "playwright test",
+    "test:e2e:docker": "docker run --rm --init --ipc=host -e CI -v \"$PWD/..:/src\" -v /src/portal/node_modules -w /src/portal mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579 sh -c 'npm ci --no-audit --no-fund && npx playwright test \"$@\"' --"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "5.3.0",
     "@fontsource/space-grotesk": "5.3.0",
     "@tanstack/react-query": "5.108.2",
+    "lucide-react": "1.77.0",
     "openapi-fetch": "0.17.0",
     "react": "19.3.1",
     "react-aria-components": "1.22.1",
@@ -27,7 +30,9 @@
     "react-router": "8.5.2"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
     "@eslint/js": "9.39.5",
+    "@playwright/test": "1.65.1",
     "@types/node": "24.19.2",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",

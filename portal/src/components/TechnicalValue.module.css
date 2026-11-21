@@ -1,0 +1,46 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.value {
+  position: relative;
+  font: var(--text-code);
+  white-space: nowrap;
+}
+
+.wraps {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tooltip {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 2;
+  display: none;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+  font: var(--text-code);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.value:focus-visible .tooltip {
+  display: block;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .value:hover .tooltip {
+    display: block;
+  }
+}

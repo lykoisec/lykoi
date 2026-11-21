@@ -1,0 +1,137 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-muted);
+  font: var(--text-body-sm);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* 32 px to look at, 40 px to hit (DESIGN.md, Accessibility). */
+.chip::after,
+.segment::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+
+.chip[data-selected],
+.on {
+  border-color: var(--ink-muted);
+  color: var(--ink);
+}
+
+.chip[data-focus-visible],
+.segment[data-focus-visible] {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.count {
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+}
+
+.critical {
+  background: var(--sev-critical);
+}
+
+.high {
+  background: var(--sev-high);
+}
+
+.medium {
+  background: var(--sev-medium);
+}
+
+.low {
+  background: var(--sev-low);
+}
+
+.info,
+.unknown {
+  border: 1px solid var(--ink-muted);
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.segment {
+  position: relative;
+  height: 32px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-muted);
+  font: var(--text-body-sm);
+  cursor: pointer;
+}
+
+.segment[data-selected] {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.popover {
+  min-width: 200px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+}
+
+.popover[data-entering] {
+  animation: enter 150ms var(--ease-out);
+}
+
+.menu {
+  padding: var(--space-1);
+  outline: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  outline: none;
+}
+
+.item[data-focused] {
+  background: var(--ground);
+}
+
+.item[data-selected]::before {
+  content: "✓";
+  margin-right: var(--space-2);
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}

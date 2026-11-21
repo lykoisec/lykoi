@@ -1,0 +1,43 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.icon {
+  flex: none;
+}
+
+.word {
+  font-weight: 500;
+}
+
+.detail {
+  color: var(--ink-muted);
+}
+
+.good .icon {
+  color: var(--teal);
+}
+
+.busy .icon {
+  color: var(--ink);
+  animation: spin 900ms linear infinite;
+}
+
+.bad .icon,
+.bad .word {
+  color: var(--danger);
+}
+
+.idle .icon {
+  color: var(--ink-muted);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}

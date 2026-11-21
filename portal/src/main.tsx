@@ -12,6 +12,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 
+import { ToastProvider } from "./components/Feedback";
 import { Placeholder } from "./Placeholder";
 
 const queries = new QueryClient({
@@ -26,7 +27,18 @@ const queries = new QueryClient({
   },
 });
 
-const router = createBrowserRouter([{ path: "*", element: <Placeholder /> }]);
+const router = createBrowserRouter([
+  // The components gallery exists in development builds only; production drops it.
+  ...(import.meta.env.DEV
+    ? [
+        {
+          path: "/gallery",
+          lazy: async () => ({ Component: (await import("./gallery/Gallery")).Gallery }),
+        },
+      ]
+    : []),
+  { path: "*", element: <Placeholder /> },
+]);
 
 const root = document.getElementById("root");
 if (root === null) {
@@ -35,7 +47,9 @@ if (root === null) {
 createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queries}>
-      <RouterProvider router={router} />
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
     </QueryClientProvider>
   </StrictMode>,
 );
