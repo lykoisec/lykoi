@@ -14,7 +14,7 @@ COPY assets/brand /src/assets/brand
 COPY portal/ ./
 RUN npm run build
 
-FROM python:3.12-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS build
+FROM python:3.15-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928 AS build
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -26,7 +26,7 @@ COPY . .
 # which the core discovers through their entry points.
 RUN uv sync --locked --no-dev --no-editable
 
-FROM python:3.12-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+FROM python:3.15-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
 RUN groupadd --system --gid 10001 lykoi \
     && useradd --system --uid 10001 --gid lykoi --no-create-home --shell /usr/sbin/nologin lykoi \
     && install -d -o lykoi -g lykoi /run/lykoi
