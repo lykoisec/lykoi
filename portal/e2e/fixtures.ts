@@ -526,6 +526,74 @@ export const TRIVY_CONNECTOR = {
   max_upload_bytes: 100 * 1024 * 1024,
 };
 
+// Managed with optional settings: empty regions scan them all.
+export const PROWLER_CONNECTOR = {
+  name: "prowler",
+  display_name: "Prowler",
+  description: "Cloud and Kubernetes posture checks, from Prowler json-ocsf reports.",
+  version: "0.1.0",
+  supported_source_versions: ">=5.0,<6",
+  modes: ["import", "managed"],
+  config_schema: {
+    additionalProperties: false,
+    properties: {
+      regions: {
+        anyOf: [
+          {
+            items: {
+              type: "string",
+            },
+            maxItems: 40,
+            type: "array",
+          },
+          {
+            type: "null",
+          },
+        ],
+        default: null,
+        description:
+          "Separated by commas, for example eu-west-1, us-east-1. Empty scans every region enabled in the account.",
+        title: "Regions",
+      },
+      role_arn: {
+        anyOf: [
+          {
+            type: "string",
+          },
+          {
+            type: "null",
+          },
+        ],
+        default: null,
+        description:
+          "To scan another account: a read-only role there that the runner's own credentials can assume. Empty scans the runner's own account.",
+        title: "Role to assume",
+      },
+      external_id: {
+        anyOf: [
+          {
+            type: "string",
+          },
+          {
+            type: "null",
+          },
+        ],
+        default: null,
+        description: "If the role's trust policy asks for one.",
+        title: "External ID",
+      },
+    },
+    type: "object",
+  },
+  secrets_schema: {
+    type: "object",
+    properties: {},
+  },
+  import_command:
+    "prowler aws --output-formats json-ocsf --output-directory . --output-filename report",
+  max_upload_bytes: 104857600,
+};
+
 export function imported(id: string, sourceId: string, filename: string, status: string) {
   return {
     id,

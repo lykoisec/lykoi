@@ -26,7 +26,7 @@ test("an empty install opens setup, and connecting tests and reports why it fail
   await open(page, "/", { empty: true });
   await expect(page).toHaveURL(/\/setup$/);
   await expect(page.getByRole("heading", { name: "Set up your sources" })).toBeVisible();
-  await expect(page.getByText(/On the way: Prowler/)).toBeVisible();
+  await expect(page.getByText(/On the way: OpenCTI/)).toBeVisible();
 
   await page.getByLabel("Wazuh API URL").fill("https://wazuh.example:55000");
   await page.getByLabel("Wazuh indexer URL").fill("https://wazuh.example:9200");
@@ -107,7 +107,10 @@ test("matches the approved screenshots", async ({ page }) => {
 test("an Import tool is set up by uploading its first results file", async ({ page }) => {
   await open(page, "/setup", { empty: true });
   await page.getByRole("button", { name: /Trivy/ }).first().click();
-  await page.getByText("Yes, I'll upload its reports").click();
+  await page
+    .getByRole("group", { name: /^Trivy/ })
+    .getByText("Yes, I'll upload its reports")
+    .click();
   await expect(
     page.getByText("trivy image --format json --output report.json IMAGE"),
   ).toBeVisible();
@@ -135,7 +138,10 @@ test("a file that is not a report says why, and one too large never leaves the p
 }, testInfo) => {
   await open(page, "/setup", { empty: true });
   await page.getByRole("button", { name: /Trivy/ }).first().click();
-  await page.getByText("Yes, I'll upload its reports").click();
+  await page
+    .getByRole("group", { name: /^Trivy/ })
+    .getByText("Yes, I'll upload its reports")
+    .click();
 
   let chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Choose file" }).click();
@@ -168,6 +174,29 @@ test("a tool nobody runs yet is set up for Lykoi's runner and scanned", async ({
 
   await page.getByLabel("Images to scan").fill("nginx:1.27, ghcr.io/acme/web:1.4");
   await page.getByRole("button", { name: "Set up Trivy" }).click();
+  await page.getByRole("button", { name: "Run first scan now" }).click();
+  await expect(page.getByText("First scan queued.")).toBeVisible();
+});
+
+test("a managed source with optional settings can be set up with none of them", async ({
+  page,
+}) => {
+  await open(page, "/setup", { empty: true, prowlerRunner: "connected" });
+  await page
+    .getByRole("button", { name: /Prowler/ })
+    .first()
+    .click();
+
+  await expect(page.getByText("Prowler runner connected")).toBeVisible();
+  // Every setting is in view, and none is required: empty regions scan them all.
+  for (const label of ["Regions", "Role to assume", "External ID"]) {
+    await expect(page.getByLabel(label)).toBeVisible();
+    await expect(page.getByLabel(label)).not.toHaveAttribute("aria-required", "true");
+  }
+  await expect(page.getByText("More settings")).toBeHidden();
+  await axe(page);
+
+  await page.getByRole("button", { name: "Set up Prowler" }).click();
   await page.getByRole("button", { name: "Run first scan now" }).click();
   await expect(page.getByText("First scan queued.")).toBeVisible();
 });

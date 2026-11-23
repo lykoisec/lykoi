@@ -18,6 +18,8 @@ export interface FieldSpec {
   description?: string;
   type: "string" | "integer" | "boolean" | "list" | "secret";
   required: boolean;
+  /** The schema accepts null: leaving it empty is a valid answer. */
+  nullable: boolean;
   default?: unknown;
   format?: string;
 }
@@ -41,6 +43,7 @@ export function fieldsOf(schema: Json | undefined, secret = false): FieldSpec[] 
       description: property.description as string | undefined,
       type,
       required: required.has(name),
+      nullable: variants.some((v) => v.type === "null"),
       default: property.default,
       format: main.format as string | undefined,
     };
@@ -77,6 +80,8 @@ export interface SchemaFieldsProps {
   secretsStored?: boolean;
   /** Shown after the main fields and before "More settings" (credentials). */
   beforeMore?: ReactNode;
+  /** Show every field, none under "More settings". */
+  allInView?: boolean;
 }
 
 function Field({
@@ -119,8 +124,9 @@ function Field({
 
 export function SchemaFields(props: SchemaFieldsProps) {
   // Required fields and switches stay in view; the rest wait under "More settings".
-  const main = props.fields.filter((f) => f.required || f.type === "boolean");
-  const optional = props.fields.filter((f) => !f.required && f.type !== "boolean");
+  const inView = (f: FieldSpec) => props.allInView || f.required || f.type === "boolean";
+  const main = props.fields.filter(inView);
+  const optional = props.fields.filter((f) => !inView(f));
   return (
     <>
       {main.map((field) => (

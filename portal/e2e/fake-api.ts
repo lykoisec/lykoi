@@ -26,6 +26,7 @@ import {
   token,
   TOKENS,
   SOURCES,
+  PROWLER_CONNECTOR,
   TRIVY_CONNECTOR,
   imported,
 } from "./fixtures";
@@ -52,6 +53,7 @@ export interface FakeOptions {
   failingSources?: number;
   /** The Trivy runner: not running until the page checks again, unless "connected". */
   trivyRunner?: "connected" | "not_running";
+  prowlerRunner?: "connected" | "not_running";
   /** Start with no sources at all, as a fresh install. */
   empty?: boolean;
 }
@@ -184,7 +186,7 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
       });
     }
     if (path === "/v1/connectors") {
-      return json(route, 200, [connector, TRIVY_CONNECTOR]);
+      return json(route, 200, [connector, TRIVY_CONNECTOR, PROWLER_CONNECTOR]);
     }
     if (path === "/v1/runners") {
       runnerChecks += 1;
@@ -192,8 +194,8 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
       return json(route, 200, [
         {
           connector: "prowler",
-          state: "not_running",
-          last_seen_at: null,
+          state: options.prowlerRunner ?? "not_running",
+          last_seen_at: options.prowlerRunner === "connected" ? "2026-11-21T11:59:50Z" : null,
           token_id: null,
           token_name: "prowler runner",
         },

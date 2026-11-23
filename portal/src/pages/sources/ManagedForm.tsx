@@ -65,8 +65,12 @@ export function ManagedForm({
   primary?: boolean;
 }) {
   const queries = useQueryClient();
-  // What to scan is the point of a managed source: every field shows, and is required.
-  const fields = fieldsOf(connector.config_schema).map((field) => ({ ...field, required: true }));
+  // What to scan is the point of a managed source: every field shows, and each is
+  // required unless the connector says empty is an answer (Prowler's regions: all).
+  const fields = fieldsOf(connector.config_schema).map((field) => ({
+    ...field,
+    required: field.required || !field.nullable,
+  }));
   const [name, setName] = useState(source?.name ?? connector.display_name);
   const [values, setValues] = useState<Record<string, string | boolean>>(() =>
     Object.fromEntries(fields.map((f) => [f.name, display(f, source?.config[f.name])])),
@@ -132,6 +136,7 @@ export function ManagedForm({
         help="How this source appears in Lykoi."
       />
       <SchemaFields
+        allInView
         fields={fields}
         values={values}
         onChange={(field, value) => setValues((all) => ({ ...all, [field]: value }))}
