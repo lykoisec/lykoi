@@ -29,6 +29,7 @@ from lykoi.connectors.sdk import (
     RunnerSpec,
     Strength,
     address_identifier,
+    image_entity,
     strength,
 )
 from lykoi.connectors.sdk.testing import load_recorded
@@ -306,3 +307,28 @@ def test_raw_record_is_immutable() -> None:
 def test_connector_name_format() -> None:
     with pytest.raises(ValidationError):
         ConnectorInfo(name="Wazuh Manager", version="0", supported_source_versions="*")
+
+
+def test_image_names_take_dockers_canonical_form() -> None:
+    def name(value: str) -> str:
+        return Identifier(scheme="image_name", value=value).value
+
+    assert (
+        name("nginx:1.27") == name("docker.io/library/nginx:1.27") == "docker.io/library/nginx:1.27"
+    )
+    assert name("nginx") == "docker.io/library/nginx:latest"
+    assert name("acme/web:2") == "docker.io/acme/web:2"
+    assert name("ghcr.io/Acme/Web:1.4") == "ghcr.io/acme/web:1.4"
+    assert name("registry:5000/team/app:v1") == "registry:5000/team/app:v1"
+
+
+def test_an_image_reference_is_named_by_digest_and_tag() -> None:
+    digest = "sha256:" + "b" * 64
+    pinned = image_entity(f"ghcr.io/acme/web:1.4@{digest}")
+    by_digest = image_entity(f"ghcr.io/acme/web@{digest}")
+    by_tag = image_entity("nginx:1.27")
+
+    assert pinned and [i.scheme for i in pinned.identifiers] == ["image_digest", "image_name"]
+    assert by_digest and [i.scheme for i in by_digest.identifiers] == ["image_digest"]  # not latest
+    assert by_tag and by_tag.reference_identifiers == by_tag.identifiers
+    assert image_entity("") is None

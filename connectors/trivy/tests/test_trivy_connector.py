@@ -50,7 +50,7 @@ def test_a_report_is_one_image_and_its_vulnerabilities() -> None:
     assert image.kind is EntityKind.CONTAINER_IMAGE
     assert {(i.scheme, i.value) for i in image.identifiers} == {
         ("image_digest", DIGEST),
-        ("image_name", "python:3.12-slim-trixie"),
+        ("image_name", "docker.io/library/python:3.12-slim-trixie"),
     }
 
 

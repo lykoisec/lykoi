@@ -207,6 +207,25 @@ def _url_origin(value: str) -> str:
     return f"{scheme}://{_host(parts.hostname)}:{port}"
 
 
+def _image_name(value: str) -> str:
+    """An image reference in Docker's canonical form, so ``nginx:1.27`` from a pod and
+    ``docker.io/library/nginx:1.27`` from a scanner are one name: registry (docker.io
+    when there is none), repository (``library/`` for official images) and tag
+    (``latest`` when there is none). A digest suffix is not part of the name."""
+    name = value.split("@", 1)[0]
+    first, _, rest = name.partition("/")
+    if rest and ("." in first or ":" in first or first == "localhost"):
+        registry, path = first.lower(), rest
+    else:
+        registry, path = "docker.io", name
+    if registry == "docker.io" and "/" not in path:
+        path = f"library/{path}"
+    repository, _, tag = path.rpartition(":") if ":" in path.rsplit("/", 1)[-1] else (path, "", "")
+    if not repository:
+        raise ValueError("an image name has a repository")
+    return f"{registry}/{repository.lower()}:{tag or 'latest'}"
+
+
 def _scoped_ip(value: str) -> str:
     scope, separator, address = value.rpartition("|")
     if not separator or not scope.strip():
@@ -249,6 +268,8 @@ class Identifier(_Frozen):
                 return _url_origin(value)
             case "fqdn":
                 return value.lower().rstrip(".")
+            case "image_name":
+                return _image_name(value)
             case "sha256":
                 if len(value) != 64 or any(c not in "0123456789abcdefABCDEF" for c in value):
                     raise ValueError("a sha256 is 64 hexadecimal characters")
@@ -330,6 +351,26 @@ class EntityRef(_Frozen):
         """Weak identifiers that may stand for this entity (ADR 0015)."""
         names = REFERENCE_IDENTIFIERS.get(self.kind, frozenset())
         return tuple(i for i in self.identifiers if i.scheme in names)
+
+
+def image_entity(reference: object) -> EntityRef | None:
+    """The ``container_image`` a reference such as ``nginx:1.27`` or
+    ``ghcr.io/acme/web@sha256:…`` names: by digest when it has one, which is strong,
+    and always by name, which a later reference with the digest adopts (ADR 0015)."""
+    text = str(reference or "").strip()
+    name, _, digest = text.partition("@")
+    identifiers: list[Identifier] = []
+    if digest.startswith("sha256:") and len(digest) == 71:
+        identifiers.append(Identifier(scheme="image_digest", value=digest))
+    # Pinned by digest alone, the name has no tag: it is not "latest", so it names nothing.
+    tagged = ":" in name.rsplit("/", 1)[-1]
+    if name and (tagged or not identifiers):
+        identifiers.append(Identifier(scheme="image_name", value=name))
+    if not identifiers:
+        return None
+    return EntityRef(
+        kind=EntityKind.CONTAINER_IMAGE, identifiers=tuple(identifiers), display_name=name or digest
+    )
 
 
 def ip_entity(value: object, scope: str, role: FindingRole = "affected") -> EntityRef | None:

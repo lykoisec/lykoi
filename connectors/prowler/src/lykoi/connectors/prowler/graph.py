@@ -23,7 +23,7 @@ role, a function its execution role, a load balancer its targets.
 import re
 from typing import Any
 
-from lykoi.connectors.sdk import EntityKind, address_identifier
+from lykoi.connectors.sdk import EntityKind, address_identifier, image_entity
 
 Node = dict[str, Any]
 Link = list[Any]
@@ -368,13 +368,14 @@ def kubernetes(
             *((metadata.get("containers") or {}).values()),
             *((metadata.get("init_containers") or {}).values()),
         ]:
-            image = _str(container.get("image")) if isinstance(container, dict) else ""
-            if image:
+            image = image_entity(container.get("image")) if isinstance(container, dict) else None
+            if image is not None:
+                ids = [[i.scheme, i.value] for i in image.identifiers]
                 links.append(
                     [
                         "runs_image",
                         "self",
-                        node(EntityKind.CONTAINER_IMAGE, [["image_name", image]], image),
+                        node(EntityKind.CONTAINER_IMAGE, ids, image.display_name or ""),
                     ]
                 )
     if kind is EntityKind.HOST:

@@ -317,3 +317,38 @@ def test_an_aws_report_draws_identity_three_hops_from_the_account(api: Api) -> N
     assert hops["SecurityAudit"] == 2
     kinds = {n["kind"] for n in graph["nodes"]}
     assert {"cloud_account", "user", "group", "role", "policy"} <= kinds
+
+
+def test_a_pods_image_and_trivys_scan_of_it_are_one_image(api: Api) -> None:
+    """ADR 0015: a pod names its image by tag; Trivy's report of it brings the digest and
+    adopts that placeholder, so the pod's workload reaches the image's vulnerabilities."""
+    results: list[dict[str, Any]] = json.loads(PROWLER.read_text())
+    pod = next(
+        r
+        for r in results
+        if (r["resources"][0].get("data") or {}).get("metadata", {}).get("containers")
+    )
+    pod = json.loads(json.dumps(pod))
+    containers = pod["resources"][0]["data"]["metadata"]["containers"]
+    for container in containers.values():
+        container["image"] = "python:3.12-slim-trixie"
+    assert api.imported(api.source("prowler"), json.dumps([pod]).encode())["status"] == "done"
+
+    trivy = (
+        Path(__file__).parents[2] / "connectors/trivy/tests/fixtures/python-3.12-slim-trixie.json"
+    )
+    assert api.imported(api.source("trivy"), trivy.read_bytes())["status"] == "done"
+
+    def get(path: str, **params: Any) -> Any:
+        response = api.client.get(path, params=params, headers=api.headers)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    (image,) = get("/v1/entities", kind="container_image")["items"]
+    detail = get(f"/v1/entities/{image['id']}")
+    schemes = {i["scheme"] for i in detail["identifiers"]}
+    assert {"image_digest", "image_name"} <= schemes  # the placeholder was adopted
+    assert {(r["kind"], r["direction"], r["entity"]["kind"]) for r in detail["relationships"]} >= {
+        ("runs_image", "incoming", "workload")
+    }
+    assert image["open_findings"] > 0  # Trivy's vulnerabilities, on the image the pod runs
