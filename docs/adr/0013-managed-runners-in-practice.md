@@ -4,7 +4,7 @@ Date: 2026-11-23
 
 ## Status
 
-Accepted. Builds on [ADR 0003](0003-ingest-modes-and-managed-runners.md) (Managed mode) and [ADR 0006](0006-runner-tokens-per-connector.md) (runner tokens). The Trivy runner is built; Prowler follows with its own decision on credentials.
+Accepted. Builds on [ADR 0003](0003-ingest-modes-and-managed-runners.md) (Managed mode) and [ADR 0006](0006-runner-tokens-per-connector.md) (runner tokens). The Trivy runner is built; the Prowler runner followed, with its credentials decided in [ADR 0014](0014-cloud-credentials-for-runners.md).
 
 ## Context
 
