@@ -16,6 +16,7 @@ from lykoi.core.correlation.evidence import (
     EntityRole,
     Evidence,
     exposed_services,
+    indicator_matches,
     open_vulnerabilities,
     with_techniques,
 )
@@ -57,6 +58,8 @@ class Match:
     window_end: datetime
     conditions: list[Condition] = field(default_factory=list)
     entities: dict[uuid.UUID, EntityRole] = field(default_factory=dict)
+    path: list[tuple[str, str, str]] = field(default_factory=list)
+    """For rules over the graph: the steps that make the match (source, relationship, target)."""
 
     def add(self, condition: Condition) -> None:
         self.conditions.append(condition)
@@ -121,7 +124,59 @@ EXPOSED = Rule(
     ),
 )
 
-RULES = (ACCESS, PERSISTENCE, VULNERABLE, EXPOSED)
+KNOWN_THREAT = Rule(
+    id="lykoi.access-from-known-threat",
+    name="Access from a known malicious address",
+    description=(
+        "A successful login came from an address a threat intelligence feed lists as "
+        "malicious (ADR 0017)."
+    ),
+    severity_id=CRITICAL,
+    next_steps=(
+        "Treat the account as compromised: disable it and end its sessions.",
+        "Block the address, and look for other hosts it reached.",
+    ),
+    priority=1,
+)
+EXPLOITED_EXPOSED = Rule(
+    id="lykoi.exploited-vulnerability-exposed",
+    name="Exploited vulnerability exposed to the internet",
+    description=(
+        "Something the internet reaches has an open vulnerability that CISA lists as "
+        "exploited in the wild, on it or in the image it runs."
+    ),
+    severity_id=CRITICAL,
+    next_steps=(
+        "Patch the vulnerability first: it is being exploited now.",
+        "Until then, take it off the internet or put it behind a filter.",
+        "Look for signs it was already exploited.",
+    ),
+)
+ADMIN_WITHOUT_MFA = Rule(
+    id="lykoi.admin-without-mfa",
+    name="Administrator rights without MFA",
+    description=(
+        "An account that signs in without multi-factor authentication reaches "
+        "administrator rights, directly, through a group or through a role it can assume."
+    ),
+    severity_id=CRITICAL,
+    next_steps=(
+        "Turn on MFA for the account.",
+        "Remove administrator rights it does not need, or put them behind a role that "
+        "asks for MFA.",
+    ),
+)
+
+RULES = (
+    ACCESS,
+    PERSISTENCE,
+    VULNERABLE,
+    EXPOSED,
+    KNOWN_THREAT,
+    EXPLOITED_EXPOSED,
+    ADMIN_WITHOUT_MFA,
+)
+PATH_RULES = (EXPLOITED_EXPOSED, ADMIN_WITHOUT_MFA)
 WINDOW = timedelta(hours=1)
 BRUTE_FORCE_MINIMUM = 3
 
@@ -166,6 +221,13 @@ async def persistence_after_access(session: AsyncSession, base: Match) -> list[C
 async def access_to_vulnerable_host(session: AsyncSession, base: Match) -> list[Condition]:
     found = await open_vulnerabilities(session, base.host.id, min_severity=HIGH)
     return [Condition("Vulnerable host", f"Open on the host: {v.title}", v) for v in found]
+
+
+async def access_from_known_threat(session: AsyncSession, base: Match) -> list[Condition]:
+    if base.actor is None:
+        return []
+    found = await indicator_matches(session, base.actor.id)
+    return [Condition("Known threat", f"{base.actor.name} is listed: {f.title}", f) for f in found]
 
 
 async def brute_force_on_exposed_service(

@@ -492,3 +492,26 @@ def test_an_unused_default_security_group_joins_only_when_it_fails() -> None:
     assert isinstance(failing, dict) and failing["self"] is not None  # its finding needs it
     used = _graph(in_use, "aws", "123456789012", "eu-west-1", "PASS")
     assert isinstance(used, dict) and used["self"] is not None
+
+
+def test_users_and_policies_carry_the_facts_rules_read() -> None:
+    """MFA and administrator rights as facts of the graph, never as a check's name."""
+    _, _, user_facts = graph.aws(
+        {"type": "AwsIamUser", "data": {"metadata": {"mfa_devices": [], "console_access": True}}},
+        EntityKind.USER,
+        "us-east-1",
+        "123456789012",
+    )
+    admin = {"Statement": [{"Effect": "Allow", "Action": "*", "Resource": "*"}]}
+    read = {"Statement": [{"Effect": "Allow", "Action": ["s3:Get*"], "Resource": "*"}]}
+    deny = {"Statement": [{"Effect": "Deny", "Action": "*", "Resource": "*"}]}
+
+    assert user_facts == {"mfa": False, "console": True}
+    for document, expected in ((admin, True), (read, False), (deny, False)):
+        _, _, facts = graph.aws(
+            {"type": "AwsIamPolicy", "data": {"metadata": {"document": document}}},
+            EntityKind.POLICY,
+            "us-east-1",
+            "123456789012",
+        )
+        assert facts == {"privileged": expected}

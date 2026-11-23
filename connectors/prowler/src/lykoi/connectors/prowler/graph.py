@@ -125,6 +125,21 @@ def _principal(value: str) -> Node | None:
     return None  # an assumed-role session or a federated user: not a lasting principal
 
 
+def privileged(document: Any) -> bool:
+    """Whether a policy document allows every action on every resource: administrator
+    rights, whatever the policy is called (AdministratorAccess, or one written by hand)."""
+    if not isinstance(document, dict):
+        return False
+    for statement in _list(document.get("Statement")):
+        if not isinstance(statement, dict) or _str(statement.get("Effect")) != "Allow":
+            continue
+        actions = {_str(a) for a in _list(statement.get("Action"))}
+        resources = {_str(r) for r in _list(statement.get("Resource"))}
+        if "*" in actions and "*" in resources:
+            return True
+    return False
+
+
 def _trust(document: Any) -> tuple[list[Link], dict[str, Any]]:
     """Who may assume a role, from its trust policy. Service and federated principals
     are kept as names in attributes; they are not entities Lykoi tracks."""
@@ -282,9 +297,16 @@ def aws(
     facts: dict[str, Any] = {}
     if kind in (EntityKind.USER, EntityKind.ROLE, EntityKind.GROUP):
         links += _policies(metadata)
+    # Facts rules read (ADR 0015): never a check's name, only what is true of the thing.
+    if kind is EntityKind.USER and "mfa_devices" in metadata:
+        facts["mfa"] = bool(metadata.get("mfa_devices"))
+        facts["console"] = bool(metadata.get("console_access"))
+    if kind is EntityKind.POLICY and "document" in metadata:
+        facts["privileged"] = privileged(metadata.get("document"))
     if kind is EntityKind.ROLE:
-        trust, facts = _trust(metadata.get("assume_role_policy"))
+        trust, trusted = _trust(metadata.get("assume_role_policy"))
         links += trust
+        facts.update(trusted)
     if kind is EntityKind.GROUP:
         for user in _list(metadata.get("users")):
             if isinstance(user, dict) and (

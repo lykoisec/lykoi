@@ -67,7 +67,9 @@ Defined in [ADR 0004](adr/0004-entity-model-and-resolution.md) and [ADR 0015](ad
 
 ### Core (`core/`)
 
-- **Correlation:** typed Python rules over OCSF (ATT&CK techniques, severities, roles) and the graph, never over one tool's rule numbers, grouping signals from different domains into incidents with a stored explanation ([ADR 0010](adr/0010-correlation-and-risk.md)).
+- **Correlation:** typed Python rules over OCSF (ATT&CK techniques, severities, roles) and the graph, never over one tool's rule numbers, grouping signals from different domains into incidents with a stored explanation ([ADR 0010](adr/0010-correlation-and-risk.md)). Two kinds:
+  - *Sequences of events*: access after brute force, made worse by persistence, a vulnerable host, or an address a threat feed lists; a login from a listed address on its own.
+  - *Paths in the graph*: an exploited vulnerability (CISA KEV) on something the internet reaches, directly or in the image it runs; an account without MFA that reaches administrator rights through a group or a role. They read relationships and the facts connectors publish on entities (`mfa`, `privileged`), store the path in the explanation, and resolve when the path no longer exists.
 - **Risk score:** 0 to 100 per entity, higher is worse, capped per domain and always explainable (which problem or incident adds what). State findings a collection no longer sees are resolved, and incidents resolve when what they rest on is gone ([ADR 0010](adr/0010-correlation-and-risk.md)).
 - **Imported files:** the API stores uploads (gzip accepted) in PostgreSQL in chunks, in an unlogged table, until the worker spools and parses them; an S3 store can replace it behind the same interface. A file is the whole state of the entities it names, so it resolves only their findings ([ADR 0011](adr/0011-import-file-storage.md)).
 - **Explicit resolution:** a connector can say a record fixes a finding (`resolves`), as Prowler PASS results do for their FAIL; filtered scans then never close what they did not look at ([ADR 0012](adr/0012-prowler-reports.md)).

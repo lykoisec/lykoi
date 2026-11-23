@@ -11,8 +11,8 @@ from sqlalchemy import and_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lykoi.core.correlation import rules
-from lykoi.core.correlation.evidence import Evidence, with_techniques
+from lykoi.core.correlation import paths, rules
+from lykoi.core.correlation.evidence import Evidence, indicator_matches, with_techniques
 from lykoi.core.correlation.rules import Condition, Match
 from lykoi.core.db.models import Finding, Incident, IncidentEntity, IncidentFinding
 from lykoi.core.risk import recompute
@@ -63,6 +63,7 @@ def _explanation(match: Match, extra_rules: list[rules.Rule]) -> dict[str, Any]:
             {"id": str(e.id), "kind": e.kind, "name": e.name, "role": e.role}
             for e in sorted(match.entities.values(), key=lambda e: (e.role, e.kind, str(e.id)))
         ],
+        "path": [{"from": a, "relationship": r, "to": b} for a, r, b in match.path],
         "next_steps": list(match.rule.next_steps)
         + [s for r in extra_rules for s in r.next_steps if s not in match.rule.next_steps],
     }
@@ -73,8 +74,12 @@ async def _store(
 ) -> None:
     # The incident spans the attack: state evidence (a CVE found days ago) does not move it.
     events = [c.evidence.finding_time for c in match.conditions if not c.evidence.state]
-    times = events or [c.evidence.finding_time for c in match.conditions]
-    title = f"{match.rule.name} on {match.host.name or 'a host'}"
+    times = events or [c.evidence.finding_time for c in match.conditions] or [match.window_end]
+    title = (
+        f"{match.rule.name}: {match.host.name or 'an entity'}"
+        if match.path
+        else (f"{match.rule.name} on {match.host.name or 'a host'}")
+    )
     existing = await session.scalar(select(Incident).where(Incident.dedup_key == key))
     if existing is None:
         incident = Incident(
@@ -160,6 +165,7 @@ async def _access(
             {
                 rules.PERSISTENCE: await rules.persistence_after_access(session, base),
                 rules.VULNERABLE: await rules.access_to_vulnerable_host(session, base),
+                rules.KNOWN_THREAT: await rules.access_from_known_threat(session, base),
             },
         )
         anchor = f"{match.host.id}:{actor.id}:{_bucket(login.finding_time)}"
@@ -190,6 +196,65 @@ async def _brute_force(
         match = await rules.brute_force_on_exposed_service(session, host, actor, tries)
         if match is not None:
             await _store(session, f"brute-force:{host_id}:{actor_id}:{bucket}", match, [], stats)
+
+
+async def _threat_logins(
+    session: AsyncSession, since: datetime | None, covered: set[str], stats: CorrelationStats
+) -> None:
+    """A login from a listed address, with no brute force before it: its own incident."""
+    for login in await with_techniques(session, rules.VALID_ACCOUNTS, start=since):
+        hosts, actors = login.with_role("affected", "host"), login.with_role("actor", "ip")
+        if not hosts or not actors:
+            continue
+        host, actor = hosts[0], actors[0]
+        anchor = f"{host.id}:{actor.id}:{_bucket(login.finding_time)}"
+        if anchor in covered:
+            continue  # the access incident already tells it, with the feed as evidence
+        listed = await indicator_matches(session, actor.id)
+        if not listed:
+            continue
+        match = rules.Match(
+            rules.KNOWN_THREAT, "access", host, actor, login.finding_time, login.finding_time
+        )
+        match.add(Condition("Access", f"Successful login from {actor.name}", login))
+        for found in listed:
+            match.add(Condition("Known threat", f"{actor.name} is listed: {found.title}", found))
+        await _store(session, f"threat-login:{anchor}", match, [], stats)
+
+
+async def _paths(session: AsyncSession, now: datetime, stats: CorrelationStats) -> None:
+    """Rules over the graph (ADR 0015): one incident per entity a path makes dangerous,
+    resolved when the path no longer exists."""
+    graph = await paths.Graph.read(session)
+    current: set[str] = set()
+    for rule, find in (
+        (rules.EXPLOITED_EXPOSED, paths.exploited_and_exposed),
+        (rules.ADMIN_WITHOUT_MFA, paths.admin_without_mfa),
+    ):
+        for found in await find(session, graph):
+            times = [e.finding_time for e in found.evidence] or [now]
+            match = rules.Match(rule, "path", found.subject, None, min(times), max(times))
+            for evidence in found.evidence:
+                match.add(Condition(rule.name, evidence.title, evidence))
+            match.entities.update(found.entities)
+            match.path = [(s.source, s.relationship, s.target) for s in found.path]
+            current.add(found.key)
+            await _store(session, found.key, match, [], stats)
+    gone = await session.execute(
+        update(Incident)
+        .where(
+            Incident.rule_id.in_([r.id for r in rules.PATH_RULES]),
+            Incident.status.in_(("open", "acknowledged")),
+            Incident.dedup_key.not_in(current) if current else Incident.dedup_key.is_not(None),
+        )
+        .values(
+            status="resolved",
+            resolved_at=now,
+            resolved_by={"kind": "path", "detail": "The path no longer exists."},
+            updated_at=now,
+        )
+    )
+    stats.resolved += int(gone.rowcount)  # type: ignore[attr-defined]
 
 
 async def _resolve_quiet(session: AsyncSession, now: datetime, stats: CorrelationStats) -> None:
@@ -253,6 +318,8 @@ async def correlate(
     stats = CorrelationStats()
     covered = await _access(session, since, stats)
     await _brute_force(session, since, covered, stats)
+    await _threat_logins(session, since, covered, stats)
+    await _paths(session, now, stats)
     await session.flush()
     await _resolve_quiet(session, now, stats)
     await recompute(session)

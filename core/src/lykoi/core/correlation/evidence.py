@@ -43,7 +43,7 @@ def _technique(uid: str) -> object:
     return Finding.ocsf.contains({"finding_info": {"attacks": [{"technique": {"uid": uid}}]}})
 
 
-async def _attach(
+async def attach(
     session: AsyncSession, rows: Sequence[tuple[Finding, str | None]]
 ) -> list[Evidence]:
     ids = [f.id for f, _ in rows]
@@ -105,7 +105,7 @@ async def with_techniques(
                 )
             )
     rows = [(f, name) for f, name in (await session.execute(query.order_by(Finding.time))).all()]
-    return await _attach(session, rows)
+    return await attach(session, rows)
 
 
 async def open_vulnerabilities(
@@ -134,7 +134,7 @@ async def open_vulnerabilities(
         .order_by(Finding.severity_id.desc(), Finding.time)
     )
     rows = [(f, name) for f, name in (await session.execute(query)).all()]
-    return await _attach(session, rows)
+    return await attach(session, rows)
 
 
 async def exposed_services(session: AsyncSession, host: uuid.UUID) -> list[tuple[uuid.UUID, str]]:
@@ -145,3 +145,26 @@ async def exposed_services(session: AsyncSession, host: uuid.UUID) -> list[tuple
         .where(Relationship.from_entity_id == host, Relationship.kind == "exposes")
     )
     return [(entity_id, name or str(entity_id)) for entity_id, name in rows]
+
+
+async def indicator_matches(session: AsyncSession, entity: uuid.UUID) -> list[Evidence]:
+    """Open threat intelligence matches on an entity: a feed lists it (ADR 0017)."""
+    query = (
+        select(Finding, Source.name)
+        .outerjoin(Source, Source.id == Finding.source_id)
+        .join(
+            FindingEntity,
+            and_(
+                FindingEntity.finding_id == Finding.id,
+                FindingEntity.finding_time == Finding.time,
+                FindingEntity.entity_id == entity,
+            ),
+        )
+        .where(
+            Finding.problem_key.contains(":rule:indicator:"),
+            Finding.status.in_(("new", "in_progress")),
+        )
+        .order_by(Finding.time)
+    )
+    rows = [(f, name) for f, name in (await session.execute(query)).all()]
+    return await attach(session, rows)
