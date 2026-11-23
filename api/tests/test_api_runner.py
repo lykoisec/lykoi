@@ -207,3 +207,27 @@ def test_due_managed_sources_are_scheduled_and_disabled_ones_are_not(lab: Lab) -
     runs = lab.call("GET", f"/v1/sources/{active}/runs", lab.person).json()["items"]
     assert len(runs) == 2
     assert json.dumps(runs).count("redis") == 0
+
+
+def test_a_runner_asking_for_work_is_audited_only_when_it_gets_some(lab: Lab) -> None:
+    """Empty polls every few seconds would be most of the audit log and say nothing."""
+    from lykoi.core.db.models import AuditEntry
+
+    def polls() -> list[int]:
+        with Session(lab.engine) as session:
+            return [
+                e.status
+                for e in session.query(AuditEntry).filter(
+                    AuditEntry.route == "/v1/runner/jobs/next"
+                )
+            ]
+
+    for _ in range(5):
+        assert lab.claim(lab.trivy).status_code == 204
+    assert polls() == []
+
+    source = lab.managed(IMAGES[:1]).json()["id"]
+    lab.call("POST", f"/v1/sources/{source}/runs", lab.person)
+    assert lab.claim(lab.trivy).status_code == 200
+    assert lab.claim(lab.person).status_code == 403  # a refusal is always recorded
+    assert sorted(polls()) == [200, 403]

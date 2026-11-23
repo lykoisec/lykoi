@@ -4,6 +4,11 @@
 Records who (token), what (method and route template), which resource, the
 status and the outcome. Never request or response bodies. If the audit entry
 cannot be written, the caller gets an error instead of an unaudited answer.
+
+One request is not recorded: a runner asking for work and told there is none
+(204). Each runner asks every few seconds, so these would be most of the log,
+50,000 rows a day, and they say nothing. Claiming a job, and every refusal, is
+recorded.
 """
 
 import ipaddress
@@ -35,6 +40,10 @@ def _outcome(status: int) -> str:
     return "allowed"
 
 
+# Routes whose answer with this status is not recorded: polling that found nothing.
+QUIET = {"/v1/runner/jobs/next": 204}
+
+
 class AuditMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         response = await call_next(request)
@@ -46,6 +55,9 @@ class AuditMiddleware(BaseHTTPMiddleware):
             return response  # no database: the route already answered 503
 
         route = request.scope.get("route")
+        path = str(getattr(route, "path", "unmatched"))
+        if QUIET.get(path) == response.status_code:
+            return response
         principal = getattr(request.state, "principal", None)
         resource_id = next(
             (str(v) for k, v in request.path_params.items() if k == "id" or k.endswith("_id")), None
@@ -53,7 +65,7 @@ class AuditMiddleware(BaseHTTPMiddleware):
         entry = AuditEntry(
             token_id=principal.token_id if principal else None,
             method=request.method,
-            route=getattr(route, "path", "unmatched"),
+            route=path,
             resource_id=resource_id,
             status=response.status_code,
             outcome=_outcome(response.status_code),
