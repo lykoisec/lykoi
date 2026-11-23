@@ -11,6 +11,7 @@ dependencies = [
     "lykoi-cli",
     "lykoi-connector-sdk",
     "lykoi-connector-prowler",
+    "lykoi-runner",
     "lykoi-connector-trivy",
     "lykoi-connector-wazuh",
     "lykoi-core",
@@ -36,6 +37,7 @@ members = [
     "connectors/prowler",
     "connectors/trivy",
     "connectors/wazuh",
+    "runners/client",
     "mcp",
     "cli",
 ]
@@ -47,6 +49,7 @@ lykoi-connector-sdk = { workspace = true }
 lykoi-connector-prowler = { workspace = true }
 lykoi-connector-trivy = { workspace = true }
 lykoi-connector-wazuh = { workspace = true }
+lykoi-runner = { workspace = true }
 lykoi-core = { workspace = true }
 lykoi-mcp = { workspace = true }
 
@@ -62,6 +65,7 @@ src = [
     "connectors/prowler/src",
     "connectors/trivy/src",
     "connectors/wazuh/src",
+    "runners/client/src",
     "mcp/src",
     "cli/src",
 ]
@@ -89,6 +93,7 @@ mypy_path = [
     "connectors/prowler/src",
     "connectors/trivy/src",
     "connectors/wazuh/src",
+    "runners/client/src",
     "mcp/src",
     "cli/src",
 ]
@@ -99,6 +104,7 @@ files = [
     "connectors/prowler/src",
     "connectors/trivy/src",
     "connectors/wazuh/src",
+    "runners/client/src",
     "mcp/src",
     "cli/src",
     "conftest.py",
@@ -109,6 +115,7 @@ files = [
     "connectors/prowler/tests",
     "connectors/trivy/tests",
     "connectors/wazuh/tests",
+    "runners/client/tests",
 ]
 plugins = ["pydantic.mypy"]
 
@@ -132,4 +139,5 @@ testpaths = [
     "connectors/prowler/tests",
     "connectors/trivy/tests",
     "connectors/wazuh/tests",
+    "runners/client/tests",
 ]

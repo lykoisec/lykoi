@@ -8,6 +8,7 @@
 !connectors/
 !mcp/
 !cli/
+!runners/
 !portal/
 !assets/brand/
 portal/node_modules/

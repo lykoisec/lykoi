@@ -1,0 +1,173 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""The runner loop against a small fake of the runner API and a fake trivy binary."""
+
+import gzip
+import json
+import os
+import stat
+import sys
+import threading
+from collections.abc import Iterator
+from email.parser import BytesParser
+from email.policy import HTTP
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from lykoi.connectors.trivy import TrivyConnector
+from lykoi.runner import Runner, RunnerApi, Settings
+from lykoi.runner.loop import load_connector
+
+REPORT = Path(__file__).parents[3] / "connectors/trivy/tests/fixtures/python-3.12-slim-trixie.json"
+TOKEN = "lykoi_test-runner-token"  # noqa: S105 - a test value, not a credential
+
+
+class FakeApi:
+    def __init__(self) -> None:
+        self.jobs: list[dict[str, Any]] = []
+        self.calls: list[tuple[str, Any]] = []
+        self.pushed: bytes = b""
+
+
+def serve(fake: FakeApi) -> ThreadingHTTPServer:
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args: Any) -> None:
+            pass
+
+        def do_POST(self) -> None:
+            assert self.headers["Authorization"] == f"Bearer {TOKEN}"
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            if self.path == "/v1/runner/jobs/next":
+                fake.calls.append(("next", None))
+                if not fake.jobs:
+                    self.send_response(204)
+                    self.end_headers()
+                    return
+                self._json(200, fake.jobs.pop(0))
+            elif self.path.endswith("/status"):
+                fake.calls.append(("status", json.loads(body)))
+                self.send_response(204)
+                self.end_headers()
+            elif self.path.endswith("/results"):
+                header = f"Content-Type: {self.headers['Content-Type']}\r\n\r\n".encode()
+                message = BytesParser(policy=HTTP).parsebytes(header + body)
+                (part,) = message.iter_parts()
+                payload = part.get_payload(decode=True)
+                assert isinstance(payload, bytes)
+                fake.pushed = gzip.decompress(payload)
+                fake.calls.append(("results", part.get_filename()))
+                self._json(202, {"id": "import-1"})
+
+        def _json(self, status: int, value: Any) -> None:
+            raw = json.dumps(value).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+@pytest.fixture
+def fake_trivy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A trivy that records its arguments and writes the recorded report, or fails."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "argv.json"
+    script = bin_dir / "trivy"
+    script.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, shutil, sys\n"
+        f"json.dump(sys.argv[1:], open({str(log)!r}, 'w'))\n"
+        "leaked = sorted(k for k in os.environ if k.startswith('LYKOI'))\n"
+        f"json.dump(leaked, open({str(log)!r} + '.env', 'w'))\n"
+        "if sys.argv[-1].startswith('missing'):\n"
+        "    sys.stderr.write('FATAL unable to find the image\\n'); sys.exit(1)\n"
+        "out = sys.argv[sys.argv.index('--output') + 1]\n"
+        f"shutil.copy({str(REPORT)!r}, out)\n"
+    )
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("LYKOI_SECRET_THAT_MUST_NOT_LEAK", "x")
+    return log
+
+
+@pytest.fixture
+def api() -> Iterator[tuple[FakeApi, RunnerApi]]:
+    fake = FakeApi()
+    server = serve(fake)
+    yield fake, RunnerApi(f"http://127.0.0.1:{server.server_port}", TOKEN)
+    server.shutdown()
+
+
+def runner(client: RunnerApi, tmp_path: Path, timeout: float = 30) -> Runner:
+    settings = Settings(
+        api_url="unused",
+        connector="trivy",
+        token_file=tmp_path / "token",
+        timeout_seconds=timeout,
+        work_dir=tmp_path,
+    )
+    return Runner(settings, client, TrivyConnector)
+
+
+def test_a_run_executes_the_tool_and_pushes_its_file(
+    api: tuple[FakeApi, RunnerApi], fake_trivy: Path, tmp_path: Path
+) -> None:
+    fake, client = api
+    fake.jobs.append({"id": "job-1", "params": {"image": "python:3.12-slim-trixie"}})
+
+    assert runner(client, tmp_path).run_once() is True
+
+    argv = json.loads(fake_trivy.read_text())
+    assert argv[0] == "image" and argv[-2:] == ["--", "python:3.12-slim-trixie"]
+    assert json.loads(Path(f"{fake_trivy}.env").read_text()) == []  # no LYKOI_ variable leaks
+    assert fake.pushed == REPORT.read_bytes()
+    assert fake.calls[-1] == ("results", "results.json.gz")
+    assert [p.name for p in tmp_path.iterdir() if p.name.startswith("run-")] == []  # cleaned
+
+
+def test_a_failing_tool_reports_why(
+    api: tuple[FakeApi, RunnerApi], fake_trivy: Path, tmp_path: Path
+) -> None:
+    fake, client = api
+    fake.jobs.append({"id": "job-2", "params": {"image": "missing:1"}})
+
+    runner(client, tmp_path).run_once()
+
+    kind, body = fake.calls[-1]
+    assert kind == "status" and body["status"] == "failed"
+    assert body["error"] == "FATAL unable to find the image (trivy exited with code 1)"
+
+
+def test_parameters_are_checked_before_anything_runs(
+    api: tuple[FakeApi, RunnerApi], fake_trivy: Path, tmp_path: Path
+) -> None:
+    fake, client = api
+    fake.jobs.append({"id": "job-3", "params": {"image": "--output=/etc/passwd"}})
+
+    runner(client, tmp_path).run_once()
+
+    assert not fake_trivy.exists()  # the tool never ran
+    kind, body = fake.calls[-1]
+    assert kind == "status" and "not valid" in body["error"]
+
+
+def test_no_job_means_nothing_runs(api: tuple[FakeApi, RunnerApi], tmp_path: Path) -> None:
+    fake, client = api
+
+    assert runner(client, tmp_path).run_once() is False
+    assert fake.calls == [("next", None)]
+
+
+def test_only_managed_connectors_load() -> None:
+    assert load_connector("trivy") is TrivyConnector
+    with pytest.raises(SystemExit, match="cannot run a tool"):
+        load_connector("wazuh")
+    with pytest.raises(SystemExit, match="not installed"):
+        load_connector("nessus")

@@ -16,6 +16,7 @@ members = [
     "lykoi-connector-wazuh",
     "lykoi-core",
     "lykoi-mcp",
+    "lykoi-runner",
     "lykoi-workspace",
 ]
 
@@ -685,6 +686,17 @@ version = "0.0.0"
 source = { editable = "mcp" }
 
 [[package]]
+name = "lykoi-runner"
+version = "0.1.0"
+source = { editable = "runners/client" }
+dependencies = [
+    { name = "lykoi-connector-sdk" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "lykoi-connector-sdk", editable = "connectors/sdk" }]
+
+[[package]]
 name = "lykoi-workspace"
 version = "0.0.0"
 source = { virtual = "." }
@@ -697,6 +709,7 @@ dependencies = [
     { name = "lykoi-connector-wazuh" },
     { name = "lykoi-core" },
     { name = "lykoi-mcp" },
+    { name = "lykoi-runner" },
 ]
 
 [package.dev-dependencies]
@@ -717,6 +730,7 @@ requires-dist = [
     { name = "lykoi-connector-wazuh", editable = "connectors/wazuh" },
     { name = "lykoi-core", editable = "core" },
     { name = "lykoi-mcp", editable = "mcp" },
+    { name = "lykoi-runner", editable = "runners/client" },
 ]
 
 [package.metadata.requires-dev]

@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Claim a run, run the tool, push the file (ADR 0013)."""
+
+import gzip
+import logging
+import os
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+from dataclasses import dataclass
+from importlib.metadata import entry_points
+from pathlib import Path
+from typing import Any
+
+from pydantic import ValidationError
+
+from lykoi.connectors.sdk import ManagedSource
+from lykoi.runner.api import ApiError, RunnerApi
+
+log = logging.getLogger("lykoi.runner")
+
+HEARTBEAT_SECONDS = 60.0
+# Only these reach the tool: never the runner's token or other LYKOI_ settings.
+PASSED_ENV = ("PATH", "HOME", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "SSL_CERT_FILE")
+PASSED_PREFIXES = ("TRIVY_",)
+
+
+@dataclass(frozen=True)
+class Settings:
+    api_url: str
+    connector: str
+    token_file: Path
+    poll_seconds: float = 5.0
+    timeout_seconds: float = 1800.0
+    work_dir: Path = Path(tempfile.gettempdir())
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        connector = os.environ.get("LYKOI_RUNNER_CONNECTOR", "")
+        if not connector:
+            raise SystemExit("Set LYKOI_RUNNER_CONNECTOR, for example trivy.")
+        return cls(
+            api_url=os.environ.get("LYKOI_API_URL", "http://api:8000"),
+            connector=connector,
+            token_file=Path(os.environ.get("LYKOI_RUNNER_TOKEN_FILE", "/run/lykoi/runner-token")),
+            poll_seconds=float(os.environ.get("LYKOI_RUNNER_POLL_SECONDS", "5")),
+            timeout_seconds=float(os.environ.get("LYKOI_RUNNER_TIMEOUT_SECONDS", "1800")),
+            work_dir=Path(os.environ.get("LYKOI_RUNNER_WORK_DIR", tempfile.gettempdir())),
+        )
+
+
+def load_connector(name: str) -> type[ManagedSource]:
+    found = entry_points(group="lykoi.connectors", name=name)
+    if not found:
+        raise SystemExit(f"The {name} connector is not installed in this runner.")
+    cls = next(iter(found)).load()
+    if not isinstance(cls, type) or not issubclass(cls, ManagedSource):
+        raise SystemExit(f"The {name} connector cannot run a tool.")
+    return cls
+
+
+def _tool_env() -> dict[str, str]:
+    return {
+        key: value
+        for key, value in os.environ.items()
+        if key in PASSED_ENV or key.startswith(PASSED_PREFIXES)
+    }
+
+
+def _tail(path: Path, limit: int = 2000) -> str:
+    try:
+        text = path.read_text("utf-8", "replace").strip()
+    except OSError:
+        return ""
+    return text[-limit:]
+
+
+class Runner:
+    def __init__(self, settings: Settings, api: RunnerApi, cls: type[ManagedSource]) -> None:
+        self.settings, self.api, self.cls = settings, api, cls
+        self.connector = cls.build({}, None)
+        self.stop = threading.Event()
+
+    def run_forever(self) -> None:
+        log.info("runner for %s started", self.settings.connector)
+        while not self.stop.is_set():
+            try:
+                ran = self.run_once()
+            except (ApiError, OSError) as error:
+                log.warning("cannot reach Lykoi: %s", error)
+                ran = False
+            if not ran:
+                self.stop.wait(self.settings.poll_seconds)
+        log.info("runner stopped")
+
+    def run_once(self) -> bool:
+        """Claim and run one job. Returns whether there was one."""
+        job = self.api.next_job()
+        if job is None:
+            return False
+        job_id = str(job["id"])
+        log.info("run %s claimed", job_id)
+        error = self._run(job_id, job.get("params") or {})
+        if error:
+            log.warning("run %s failed: %s", job_id, error)
+            self.api.failed(job_id, error)
+        return True
+
+    def _run(self, job_id: str, raw: dict[str, Any]) -> str | None:
+        """Run the tool for one job and push its file. Returns the reason if it failed."""
+        try:
+            params = self.cls.runner.params.model_validate(raw)
+        except ValidationError as error:
+            return f"The run's parameters are not valid: {error.errors()[0].get('msg')}"
+        workdir = Path(tempfile.mkdtemp(prefix="run-", dir=self.settings.work_dir))
+        try:
+            output = workdir / "results"
+            argv = self.connector.build_argv(params, str(output))
+            if not argv or argv[0] != self.cls.runner.tool:
+                return f"The connector built a command for {argv[:1]}, not {self.cls.runner.tool}."
+            stderr = workdir / "stderr"
+            with stderr.open("wb") as err:
+                code = self._execute(job_id, argv, workdir, err)
+            if code is None:
+                return f"The scan took longer than {int(self.settings.timeout_seconds)} s."
+            if code != 0 or not output.is_file() or output.stat().st_size == 0:
+                reason = self.cls.failure_reason(_tail(stderr, 20000)) or "no output"
+                return f"{reason} ({self.cls.runner.tool} exited with code {code})"
+            packed = workdir / "results.gz"
+            with output.open("rb") as source, gzip.open(packed, "wb") as target:
+                shutil.copyfileobj(source, target)
+            pushed = self.api.results(job_id, packed, "results.json.gz")
+            log.info("run %s pushed as import %s", job_id, pushed.get("id"))
+            return None
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+
+    def _execute(self, job_id: str, argv: list[str], cwd: Path, err: Any) -> int | None:
+        """Run without a shell, beating every minute. None if it timed out."""
+        process = subprocess.Popen(  # noqa: S603 - argv is a list built from validated params
+            argv,
+            cwd=cwd,
+            env=_tool_env(),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=err,
+        )
+        deadline = time.monotonic() + self.settings.timeout_seconds
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                process.kill()
+                process.wait()
+                return None
+            try:
+                return process.wait(timeout=min(HEARTBEAT_SECONDS, remaining))
+            except subprocess.TimeoutExpired:
+                try:
+                    self.api.running(job_id)
+                except (ApiError, OSError) as error:
+                    log.warning("heartbeat for run %s failed: %s", job_id, error)

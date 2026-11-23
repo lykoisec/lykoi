@@ -28,7 +28,8 @@ RUN uv sync --locked --no-dev --no-editable
 
 FROM python:3.12-slim-trixie@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
 RUN groupadd --system --gid 10001 lykoi \
-    && useradd --system --uid 10001 --gid lykoi --no-create-home --shell /usr/sbin/nologin lykoi
+    && useradd --system --uid 10001 --gid lykoi --no-create-home --shell /usr/sbin/nologin lykoi \
+    && install -d -o lykoi -g lykoi /run/lykoi
 COPY --from=build /opt/lykoi/venv /opt/lykoi/venv
 COPY --from=portal /src/portal/dist /opt/lykoi/portal
 ENV PATH=/opt/lykoi/venv/bin:$PATH \

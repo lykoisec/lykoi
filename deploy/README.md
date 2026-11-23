@@ -10,10 +10,12 @@ Files to run Lykoi.
 | --- | --- |
 | `postgres` | PostgreSQL 18, the only database |
 | `migrate` | Applies the database migrations, then exits |
-| `api` | The Lykoi API on `127.0.0.1:8000` |
-| `worker` | Runs scheduled and on-demand collections from Connect sources |
+| `api` | The Lykoi API and the portal on `127.0.0.1:8000` |
+| `worker` | Runs collections from Connect sources, parses imported files and schedules managed scans |
+| `runner-token-trivy` | Profile `runners`: keeps a valid token for the Trivy runner, then exits |
+| `runner-trivy` | Profile `runners`: runs Trivy for managed Trivy sources ([ADR 0013](../docs/adr/0013-managed-runners-in-practice.md)) |
 
-Ports are published on `127.0.0.1` only. There is no portal yet.
+Ports are published on `127.0.0.1` only. Runners publish none.
 
 ## Try it with demo data
 
@@ -96,9 +98,22 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec api pyth
 
 To stop: `docker compose -f deploy/docker-compose.yml --env-file deploy/.env down`. Add `-v` to delete the data as well.
 
+## Let Lykoi scan images with Trivy
+
+Start the runner with the rest of Lykoi:
+
+```sh
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env --profile runners up -d
+```
+
+Then, in the portal, add Trivy, answer "No, let Lykoi run it" and list the images to scan, separated by commas. Lykoi queues one scan per image on the schedule you set, or at once with "Run now"; the runner pulls each image straight from its registry, scans it and sends the report back. A vulnerability that is gone from the next report of an image is resolved.
+
+- The runner needs outbound access to the registries it scans and to `ghcr.io`, where Trivy's vulnerability database lives (kept in the `trivy-cache` volume). Public registries only for now.
+- Its token is created on first start and kept in a volume only the runner mounts. To replace it: `docker compose ... run --rm runner-token-trivy python -m lykoi.api.admin rotate-runner-token trivy --output /run/lykoi/runner-token`, then restart `runner-trivy`.
+- A scan stops after `LYKOI_RUNNER_TIMEOUT_SECONDS` (default 1800).
+
 ## What will go here
 
-- The portal, so the demo can be explored without `curl`. Starting Lykoi with the demo in under 10 minutes is a release requirement.
-- Trivy and OpenCTI data, and a correlated incident, in the demo scenario, once those connectors and correlation exist.
-- The `full` profile with a single-node Wazuh wired to Lykoi (ADR 0003).
+- Trivy and OpenCTI data in the demo scenario.
+- The Prowler runner, and the `full` profile with a single-node Wazuh wired to Lykoi (ADR 0003).
 - Later, a Helm chart and signed container images with an SBOM.

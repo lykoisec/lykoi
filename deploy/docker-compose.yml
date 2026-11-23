@@ -96,6 +96,58 @@ services:
       - ALL
     restart: unless-stopped
 
+  # Managed runners (ADR 0013), only with --profile runners or --profile full.
+  # The init step keeps a valid runner token in a volume that only that runner mounts.
+  runner-token-trivy:
+    image: lykoi-api:dev
+    build:
+      context: ..
+      dockerfile: api/Dockerfile
+    profiles: ["runners", "full"]
+    command: ["python", "-m", "lykoi.api.admin", "ensure-runner-token", "trivy", "--output", "/run/lykoi/runner-token"]
+    healthcheck:
+      disable: true
+    environment:
+      LYKOI_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    volumes:
+      - runner-trivy-token:/run/lykoi
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: "no"
+
+  # Scans the images of managed Trivy sources, straight from their registries: no Docker
+  # socket. It needs outbound access to those registries and to ghcr.io (Trivy's database).
+  runner-trivy:
+    image: lykoi-runner-trivy:dev
+    build:
+      context: ..
+      dockerfile: runners/trivy/Dockerfile
+    profiles: ["runners", "full"]
+    environment:
+      LYKOI_API_URL: http://api:8000
+      LYKOI_RUNNER_TIMEOUT_SECONDS: ${LYKOI_RUNNER_TIMEOUT_SECONDS:-1800}
+    volumes:
+      - runner-trivy-token:/run/lykoi:ro
+      - trivy-cache:/cache
+      - runner-trivy-tmp:/tmp
+    depends_on:
+      api:
+        condition: service_healthy
+      runner-token-trivy:
+        condition: service_completed_successfully
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+
   # Demo data, only with --profile demo: loads an invented environment into an empty
   # install, then exits. Its log shows a demo admin token: docker compose logs demo
   demo:
@@ -124,3 +176,6 @@ volumes:
   postgres-data:
   api-tmp:
   worker-tmp:
+  runner-trivy-token:
+  runner-trivy-tmp:
+  trivy-cache:
