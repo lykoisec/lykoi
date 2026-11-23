@@ -157,7 +157,7 @@ def test_cluster_wide_objects_are_named_without_a_namespace() -> None:
         if isinstance(ref, EntityRef) and ref.kind is EntityKind.CLOUD_RESOURCE
     }
 
-    assert not any(name.startswith("cluster-wide/") for name in names)
+    assert not any((name or "").startswith("cluster-wide/") for name in names)
     assert "shop/web" in names  # namespaced objects keep theirs
 
 
