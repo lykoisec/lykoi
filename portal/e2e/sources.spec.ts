@@ -200,3 +200,14 @@ test("a managed source with optional settings can be set up with none of them", 
   await page.getByRole("button", { name: "Run first scan now" }).click();
   await expect(page.getByText("First scan queued.")).toBeVisible();
 });
+
+test("the setup row open at first can be closed", async ({ page }) => {
+  await open(page, "/setup", { empty: true });
+  const first = page.getByRole("button", { name: /Wazuh/ }).first();
+  await expect(first).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByLabel("Wazuh API URL")).toBeVisible();
+
+  await first.click();
+  await expect(first).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByLabel("Wazuh API URL")).toBeHidden();
+});

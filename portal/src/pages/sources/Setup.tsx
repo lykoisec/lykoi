@@ -28,7 +28,8 @@ export function Setup() {
   const only = useParams().connector;
   const connectors = useConnectors();
   const sources = useSources(hasScope(me, "sources:read"));
-  const [expanded, setExpanded] = useState<string | null>(only ?? null);
+  // undefined until the user picks a row: then the first one opens. null is a closed row.
+  const [expanded, setExpanded] = useState<string | null | undefined>(only);
 
   if (!hasScope(me, "sources:write")) {
     return (
@@ -57,7 +58,7 @@ export function Setup() {
   }
   const list = (connectors.data ?? []).filter((c) => !only || c.name === only);
   const ready = (sources.data?.items ?? []).some((s) => s.status === "ok");
-  const open = expanded ?? list[0]?.name ?? null;
+  const open = expanded === undefined ? (list[0]?.name ?? null) : expanded;
   const installed = new Set((connectors.data ?? []).map((c) => c.name));
   const coming = Object.entries(COMING)
     .filter(([name]) => !installed.has(name))
