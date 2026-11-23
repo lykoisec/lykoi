@@ -45,20 +45,22 @@ test("an entity shows its identifiers, findings, a merge suggestion and its grap
   await expect(page.getByText("254 open findings, the worst high.")).toBeVisible();
   await expect(page.getByText(/The worst 5 of 254/)).toBeVisible();
 
-  const node = page.getByRole("button", {
-    name: /^22\/tcp \(sshd\)\s?Medium\s?, service, exposes/,
-  });
+  const node = page.getByRole("button", { name: /^22\/tcp \(sshd\)\s?Medium\s?, service/ });
   await node.click();
   await expect(node).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText(/exposes \(from this entity\)/)).toBeVisible();
+  const panel = page.getByRole("complementary", { name: "Selected entity" });
+  await expect(panel).toContainText("web-prod-03 exposes it");
+  const details = panel.getByRole("link", { name: "Open details in a new tab" });
+  await expect(details).toHaveAttribute("target", "_blank");
+  await expect(details).toHaveAttribute("href", "/entities/00000000-0000-4000-8000-0000000000c3");
   await axe(page);
 
-  // A full column: no node covers another's name or severity.
-  await expect(page.getByText("more services")).toBeVisible();
-  await expect(page.getByRole("button", { name: /^25\/tcp \(postfix\)/ })).toBeVisible();
+  // Every service is drawn, the critical one too, and no node covers another.
+  await expect(page.getByRole("button", { name: /^25\/tcp \(postfix\)\s?Critical/ })).toBeVisible();
   const boxes = await page
-    .locator("[class*=graph] button")
+    .locator(".react-flow__node")
     .evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().toJSON() as DOMRect));
+  expect(boxes).toHaveLength(10);
   for (const [i, a] of boxes.entries()) {
     for (const b of boxes.slice(i + 1)) {
       const apart =
@@ -70,6 +72,44 @@ test("an entity shows its identifiers, findings, a merge suggestion and its grap
   await page.getByRole("button", { name: "Not the same" }).click();
   await expect(page.getByRole("heading", { name: "Needs a decision" })).toBeHidden();
   await expect(page.getByText("Suggestion dismissed")).toBeVisible();
+});
+
+test("the graph grows by expanding a node or by hops, and moves and zooms", async ({ page }) => {
+  await open(page, `/entities/${HOST_ID}`);
+  const peer = page.getByRole("button", { name: /^203\.0\.113\.7\s?High\s?, IP,/ });
+  await expect(page.getByRole("button", { name: /^22\/tcp \(sshd\)/ })).toBeVisible();
+  await expect(peer).toBeHidden();
+
+  // The keyboard selects as a click does.
+  await page.getByRole("button", { name: /^22\/tcp \(sshd\)/ }).focus();
+  await page.keyboard.press("Enter");
+  const panel = page.getByRole("complementary", { name: "Selected entity" });
+  await panel.getByRole("button", { name: "Show its relationships" }).click();
+  await expect(peer).toBeVisible();
+  await expect(panel.getByRole("button", { name: "All 2 relationships shown" })).toBeDisabled();
+  await expect(panel).toContainText("11 entities, 10 relationships");
+
+  // Two hops from the start reach the same address.
+  await page.getByRole("radio", { name: "1 hop" }).click();
+  await page.getByRole("radio", { name: "2 hops" }).click();
+  await expect(page).toHaveURL(/hops=2/);
+  await expect(peer).toBeVisible();
+  await expect(peer).toHaveAccessibleName(/2 hops away/);
+
+  // Drag moves the picture; the buttons zoom it.
+  const viewport = page.locator(".react-flow__viewport");
+  const before = await viewport.getAttribute("style");
+  const pane = await page.locator(".react-flow__pane").boundingBox();
+  if (!pane) throw new Error("no pane");
+  await page.mouse.move(pane.x + 20, pane.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(pane.x + 140, pane.y + 90, { steps: 5 });
+  await page.mouse.up();
+  await expect(viewport).not.toHaveAttribute("style", before ?? "");
+  const moved = await viewport.getAttribute("style");
+  await page.getByRole("button", { name: "Zoom In" }).click();
+  await expect(viewport).not.toHaveAttribute("style", moved ?? "");
+  await axe(page);
 });
 
 test("the graph has a list view and a full screen that Esc leaves", async ({ page }) => {

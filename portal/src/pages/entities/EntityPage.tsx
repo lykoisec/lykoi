@@ -282,8 +282,7 @@ function Findings({ entity }: { entity: Detail }) {
 function Relationships({ entity }: { entity: Detail }) {
   const url = useUrlState();
   const view = url.get("graph") === "list" ? "list" : "graph";
-  const [selected, setSelected] = useState<string | null>(null);
-  const node = entity.relationships.find((r) => r.entity.id === selected);
+  const depth = hopsOf(url.get("hops"));
   return (
     <section aria-labelledby="relationships" className={styles.card}>
       <div className={styles.cardHead}>
@@ -300,7 +299,11 @@ function Relationships({ entity }: { entity: Detail }) {
               { id: "list", label: "List" },
             ]}
           />
-          <Link to={`?view=graph`} className={styles.toolLink}>
+          {view === "graph" && <Hops value={depth} onChange={(hops) => url.set({ hops })} />}
+          <Link
+            to={depth > 1 ? `?view=graph&hops=${String(depth)}` : "?view=graph"}
+            className={styles.toolLink}
+          >
             <Maximize2 aria-hidden size={16} strokeWidth={1.5} />
             Full screen
           </Link>
@@ -312,25 +315,29 @@ function Relationships({ entity }: { entity: Detail }) {
         <RelationshipTable entity={entity} />
       ) : (
         <>
-          <Graph
-            centre={entity}
-            relationships={entity.relationships}
-            selected={selected}
-            onSelect={setSelected}
-          />
+          {/* A new depth starts a new picture: nothing expanded, fitted to the view. */}
+          <Graph key={`${entity.id}-${String(depth)}`} root={entity} depth={depth} />
           <Legend />
-          {node && (
-            <p className={styles.nodeInfo}>
-              <KindIcon kind={node.entity.kind} />{" "}
-              <span className={styles.mono}>{node.entity.display_name ?? node.entity.id}</span>:{" "}
-              {RELATIONSHIP_WORD[node.kind]} ({node.direction === "outgoing" ? "from" : "to"} this
-              entity), seen <Time value={node.last_seen} />.{" "}
-              <Link to={`/entities/${node.entity.id}`}>Open its page</Link>
-            </p>
-          )}
         </>
       )}
     </section>
+  );
+}
+
+const HOPS = ["1", "2", "3"];
+
+function hopsOf(value: string | null): number {
+  return value && HOPS.includes(value) ? Number(value) : 1;
+}
+
+function Hops({ value, onChange }: { value: number; onChange: (hops: string | null) => void }) {
+  return (
+    <Segmented
+      label="Hops from this entity"
+      value={String(value)}
+      onChange={(hops) => onChange(hops === "1" ? null : hops)}
+      options={HOPS.map((h) => ({ id: h, label: h === "1" ? "1 hop" : `${h} hops` }))}
+    />
   );
 }
 
@@ -489,7 +496,8 @@ function MergeDialog({ entity, onClose }: { entity: Detail; onClose: () => void 
 }
 
 function FullScreenGraph({ entity }: { entity: Detail }) {
-  const [selected, setSelected] = useState<string | null>(null);
+  const url = useUrlState();
+  const depth = hopsOf(url.get("hops"));
   const navigate = useNavigate();
   const name = entity.display_name ?? entity.id;
   useEffect(() => {
@@ -503,20 +511,17 @@ function FullScreenGraph({ entity }: { entity: Detail }) {
     <div className={styles.full}>
       <div className={styles.fullHead}>
         <h1 className={styles.cardTitle}>Relationships of {name}</h1>
-        <Button
-          icon={<Minimize2 size={16} strokeWidth={1.5} />}
-          onPress={() => void navigate(`/entities/${entity.id}`)}
-        >
-          Exit full screen
-        </Button>
+        <div className={styles.toolbar}>
+          <Hops value={depth} onChange={(hops) => url.set({ hops })} />
+          <Button
+            icon={<Minimize2 size={16} strokeWidth={1.5} />}
+            onPress={() => void navigate(`/entities/${entity.id}`)}
+          >
+            Exit full screen
+          </Button>
+        </div>
       </div>
-      <Graph
-        centre={entity}
-        relationships={entity.relationships}
-        selected={selected}
-        onSelect={setSelected}
-        tall
-      />
+      <Graph key={`${entity.id}-${String(depth)}`} root={entity} depth={depth} tall />
       <Legend />
       <Link to={`/entities/${entity.id}?graph=list`} className={styles.toolLink}>
         <Table aria-hidden size={16} strokeWidth={1.5} /> Same data as a list

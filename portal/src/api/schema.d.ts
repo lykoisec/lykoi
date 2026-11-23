@@ -147,6 +147,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/entities/{entity_id}/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Entity Graph
+         * @description The entities within ``depth`` relationships of this one, and the relationships
+         *     between them. Past ``limit``, each hop keeps its worst entities first, so a
+         *     critical one is never the one left out. A merged entity answers with its survivor.
+         */
+        get: operations["get_entity_graph_v1_entities__entity_id__graph_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/entities/{entity_id}/merge-suggestions": {
         parameters: {
             query?: never;
@@ -931,6 +953,28 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** EntityGraph */
+        EntityGraph: {
+            /** Depth */
+            depth: number;
+            /**
+             * Edges
+             * @description Every relationship between two listed nodes.
+             */
+            edges: components["schemas"]["GraphEdge"][];
+            /** Nodes */
+            nodes: components["schemas"]["GraphNode"][];
+            /**
+             * Root
+             * Format: uuid
+             */
+            root: string;
+            /**
+             * Truncated
+             * @description More entities were in reach than the limit allowed. The worst were kept.
+             */
+            truncated: boolean;
+        };
         /**
          * EntityKind
          * @description The kinds of entity Lykoi tracks (ADR 0004).
@@ -1310,6 +1354,76 @@ export interface components {
             time: string;
             /** Title */
             title: string;
+        };
+        /** GraphEdge */
+        GraphEdge: {
+            /**
+             * First Seen
+             * Format: date-time
+             */
+            first_seen: string;
+            kind: components["schemas"]["RelationshipKind"];
+            /**
+             * Last Seen
+             * Format: date-time
+             */
+            last_seen: string;
+            /**
+             * Source
+             * Format: uuid
+             * @description The entity the relationship goes from.
+             */
+            source: string;
+            /**
+             * Target
+             * Format: uuid
+             * @description The entity the relationship goes to.
+             */
+            target: string;
+        };
+        /** GraphNode */
+        GraphNode: {
+            /** Display Name */
+            display_name?: string | null;
+            /**
+             * First Seen
+             * Format: date-time
+             */
+            first_seen: string;
+            /**
+             * Hop
+             * @description Relationships between this entity and the graph's root.
+             */
+            hop: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["EntityKind"];
+            /**
+             * Last Seen
+             * Format: date-time
+             */
+            last_seen: string;
+            /**
+             * Open Findings
+             * @description Open findings (new or in progress) that affect it.
+             * @default 0
+             */
+            open_findings: number;
+            /**
+             * Risk Score
+             * @description Sum of the entity's risk contributions.
+             */
+            risk_score: number;
+            /**
+             * Sources
+             * @description Names of the sources that reported this entity.
+             */
+            sources: string[];
+            /** @description The worst severity among those open findings. */
+            worst_severity?: components["schemas"]["Severity"] | null;
         };
         /**
          * Health
@@ -2538,6 +2652,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Page_FindingOut_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    get_entity_graph_v1_entities__entity_id__graph_get: {
+        parameters: {
+            query?: {
+                /** @description Relationships away from it. */
+                depth?: number;
+                /** @description Most entities, it included. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityGraph"];
                 };
             };
             /** @description Unauthorized */

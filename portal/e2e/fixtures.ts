@@ -298,6 +298,57 @@ export const HOST_DETAIL = {
   ],
 };
 
+// The graph around web-prod-03: its relationships, and an address that connected to
+// sshd one hop further out.
+export const SSHD_ID = "00000000-0000-4000-8000-0000000000c3";
+const PEER = summary("00000000-0000-4000-8000-0000000000cb", "ip", "203.0.113.7", {
+  open_findings: 4,
+  worst_severity: "high",
+});
+const PEER_EDGE = {
+  source: PEER.id,
+  target: SSHD_ID,
+  kind: "connected_to",
+  first_seen: "2026-11-20T12:00:00Z",
+  last_seen: "2026-11-21T11:00:00Z",
+};
+
+function edgeOf(r: (typeof HOST_DETAIL.relationships)[number]) {
+  const other = String(r.entity.id);
+  const [source, target] = r.direction === "outgoing" ? [HOST_ID, other] : [other, HOST_ID];
+  return { source, target, kind: r.kind, first_seen: r.first_seen, last_seen: r.last_seen };
+}
+
+export function graphOf(id: string, depth: number): Record<string, unknown> | null {
+  const hostEdges = HOST_DETAIL.relationships.map(edgeOf);
+  const host = { ...ENTITY_LIST[0] };
+  const neighbours = HOST_DETAIL.relationships.map((r) => ({ ...r.entity, hop: 1 }));
+  if (id === HOST_ID) {
+    return {
+      root: id,
+      depth,
+      nodes: [{ ...host, hop: 0 }, ...neighbours, ...(depth > 1 ? [{ ...PEER, hop: 2 }] : [])],
+      edges: [...hostEdges, ...(depth > 1 ? [PEER_EDGE] : [])],
+      truncated: false,
+    };
+  }
+  if (id === SSHD_ID) {
+    const sshd = neighbours.find((n) => (n as { id?: unknown }).id === SSHD_ID);
+    return {
+      root: id,
+      depth,
+      nodes: [
+        { ...sshd, hop: 0 },
+        { ...host, hop: 1 },
+        { ...PEER, hop: 1 },
+      ],
+      edges: [hostEdges.find((e) => e.target === SSHD_ID), PEER_EDGE],
+      truncated: false,
+    };
+  }
+  return null;
+}
+
 export const ENTITY_FINDINGS = findingsFor("wazuh:rule:40112").map((f) => ({
   ...f,
   entities: [{ id: HOST_ID, kind: "host", display_name: "web-prod-03", role: "affected" }],

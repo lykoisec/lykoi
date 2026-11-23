@@ -4,6 +4,7 @@ import type { Page, Route } from "@playwright/test";
 
 import {
   ENTITY_FINDINGS,
+  graphOf,
   ENTITY_LIST,
   FACETS,
   HOST_DETAIL,
@@ -330,6 +331,10 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
     const entity = /^\/v1\/entities\/([^/]+)(\/.*)?$/.exec(path);
     if (entity) {
       const [, id, rest] = entity;
+      if (rest === "/graph") {
+        const graph = graphOf(id ?? "", Number(search.get("depth") ?? "1"));
+        return graph ? json(route, 200, graph) : json(route, 404, notFound);
+      }
       const known = id === HOST_ID || id === MERGED_ID;
       if (!known) return json(route, 404, notFound);
       if (!rest) return json(route, 200, HOST_DETAIL);

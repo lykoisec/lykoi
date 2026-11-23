@@ -1,14 +1,55 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, unwrap } from "../../api/client";
 import { useToast } from "../../components/Feedback";
+import { merge, type Merged } from "../../lib/graphLayout";
 
 export function useEntity(id: string) {
   return useQuery({
     queryKey: ["entity", id],
     queryFn: async () =>
       unwrap(await api.GET("/v1/entities/{entity_id}", { params: { path: { entity_id: id } } })),
+  });
+}
+
+async function graphOf(id: string, depth: number) {
+  return unwrap(
+    await api.GET("/v1/entities/{entity_id}/graph", {
+      params: { path: { entity_id: id }, query: { depth } },
+    }),
+  );
+}
+
+/** The root's graph to ``depth`` hops, plus one hop around every expanded node. */
+export function useEntityGraph(root: string, depth: number, expanded: string[]) {
+  return useQueries({
+    queries: [
+      { queryKey: ["entity", root, "graph", depth], queryFn: () => graphOf(root, depth) },
+      ...expanded.map((id) => ({
+        queryKey: ["entity", id, "graph", 1],
+        queryFn: () => graphOf(id, 1),
+      })),
+    ],
+    combine: (results) => {
+      const [first, ...more] = results;
+      const answers = results.flatMap((r) => (r.data ? [r.data] : []));
+      return {
+        graph: first?.data ? merge(root, answers) : undefined,
+        isPending: first?.isPending ?? true,
+        error: first?.error ?? null,
+        refetch: () => void first?.refetch(),
+        expanding: more.some((r) => r.isFetching),
+        expandError: more.find((r) => r.error)?.error ?? null,
+      } satisfies {
+        graph: Merged | undefined;
+        isPending: boolean;
+        error: Error | null;
+        refetch: () => void;
+        expanding: boolean;
+        expandError: Error | null;
+      };
+    },
   });
 }
 
