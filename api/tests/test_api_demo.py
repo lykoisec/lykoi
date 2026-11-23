@@ -188,6 +188,10 @@ def test_the_demo_world_meets_across_sources(demo: Demo) -> None:
         if "AWS production (demo)" in h["sources"]
     ]
     assert {"Wazuh (demo)", "AWS production (demo)"} <= set(host["sources"])
+    # Wazuh declares the agents' network: AWS and Wazuh name one private address.
+    (private,) = demo.get("/v1/entities", kind="ip", q="10.20.1.13")["items"]
+    hosts = demo.get(f"/v1/entities/{private['id']}/graph", depth=1)["nodes"]
+    assert any(n["display_name"] == "web-prod-03" for n in hosts)
 
     incidents = {
         i["rule_name"]: i
@@ -198,6 +202,7 @@ def test_the_demo_world_meets_across_sources(demo: Demo) -> None:
         f"/v1/incidents/{incidents['Exploited vulnerability exposed to the internet']['id']}"
     )
     steps = {(s["from"], s["relationship"], s["to"]) for s in exposed["explanation"]["path"]}
+    assert {e["name"] for e in exposed["entities"]} >= {"203.0.113.10", "shop.example.com"}
     assert ("shop.example.com", "resolves to", "203.0.113.10") in steps
     assert ("web-prod-03", "has IP", "203.0.113.10") in steps
     admin = demo.get(f"/v1/incidents/{incidents['Administrator rights without MFA']['id']}")

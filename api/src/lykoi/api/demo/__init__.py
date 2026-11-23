@@ -38,6 +38,8 @@ WAZUH_CONFIG: dict[str, Any] = {
     "manager_username": "lykoi-reader",
     "indexer_username": "lykoi-reader",
     "instance": wazuh.INSTANCE,
+    # The agents run in the AWS subnet Prowler sees: their private addresses join (ADR 0015).
+    "network_scope": f"aws:{world.SUBNET}",
 }
 DEMO_SECRETS = {
     "manager_password": "demo-not-a-password",
