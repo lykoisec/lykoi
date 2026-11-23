@@ -272,7 +272,7 @@ function Findings({ entity }: { entity: Detail }) {
         findings.data.total !== null &&
         findings.data.total > 5 && (
           <p className={styles.muted}>
-            Latest 5 of {formatNumber(findings.data.total)}. The rest are on each problem page.
+            The worst 5 of {formatNumber(findings.data.total)}. The rest are on each problem page.
           </p>
         )}
     </section>

@@ -18,7 +18,10 @@ export function useEntityFindings(id: string, enabled: boolean) {
     queryFn: async () =>
       unwrap(
         await api.GET("/v1/entities/{entity_id}/findings", {
-          params: { path: { entity_id: id }, query: { limit: 5, count: true } },
+          params: {
+            path: { entity_id: id },
+            query: { open: true, sort: "worst", limit: 5, count: true },
+          },
         }),
       ),
     enabled,

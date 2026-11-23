@@ -319,7 +319,14 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
       if (!known) return json(route, 404, notFound);
       if (!rest) return json(route, 200, HOST_DETAIL);
       if (rest === "/findings") {
-        return json(route, 200, { items: ENTITY_FINDINGS, next_cursor: null, total: 254 });
+        const rank = ["info", "low", "medium", "high", "critical"];
+        const items =
+          search.get("sort") === "worst"
+            ? [...ENTITY_FINDINGS].sort(
+                (a, b) => rank.indexOf(b.severity) - rank.indexOf(a.severity),
+              )
+            : ENTITY_FINDINGS;
+        return json(route, 200, { items, next_cursor: null, total: 254 });
       }
       if (rest === "/merges") return json(route, 200, [MERGE]);
       if (rest === "/merge-suggestions") return json(route, 200, dismissed ? [] : [SUGGESTION]);
