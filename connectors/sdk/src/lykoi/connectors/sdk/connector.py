@@ -186,24 +186,21 @@ class FileSource(Connector):
 
 @dataclass(frozen=True)
 class RunnerSpec:
-    """How a Lykoi runner executes a tool (ADR 0003).
+    """How a Lykoi runner executes a tool (ADR 0003, 0013).
 
-    The runner uses the upstream image at a pinned version. Parameters are
-    typed: a pydantic model validates them before ``build_argv`` turns them
+    The runner image carries the tool at a pinned version. Parameters are typed:
+    the runner validates them with ``params`` before ``build_argv`` turns them
     into an argument list. There is never a shell or free text.
     """
 
-    image: str
-    """Upstream container image, without tag. For example ``"toniblyx/prowler"``."""
+    tool: str
+    """The tool's executable inside the runner image, for example ``"trivy"``."""
 
     version: str
-    """Pinned tool version, used as the image tag."""
+    """The pinned tool version the runner image carries."""
 
     params: type[BaseModel]
-    """Pydantic model for the job parameters (targets, checks, regions…)."""
-
-    output_path: str
-    """Where the tool writes its results inside the container, read by ``parse``."""
+    """Pydantic model for one job's parameters (one image, one account…)."""
 
 
 class ManagedSource(FileSource):
@@ -211,10 +208,30 @@ class ManagedSource(FileSource):
 
     runner: ClassVar[RunnerSpec]
 
+    @classmethod
+    def job_params(cls, settings: dict[str, Any]) -> list[BaseModel]:
+        """Split a managed source's settings (``config_model``) into one job per target.
+
+        Each job produces one file. Return an empty list when there is nothing to
+        run; the API then refuses the settings. The default is one job.
+        """
+        return [cls.runner.params.model_validate(settings)]
+
+    @classmethod
+    def failure_reason(cls, stderr: str) -> str:
+        """What a person should read when the tool fails, from its error output.
+
+        The default is the end of the output. Override it to keep the one line that
+        says what went wrong, without the tool's internals.
+        """
+        return stderr.strip()[-1000:]
+
     @abstractmethod
-    def build_argv(self, params: BaseModel) -> list[str]:
+    def build_argv(self, params: BaseModel, output: str) -> list[str]:
         """Build the tool's argument list from validated parameters.
 
-        Return a list for direct execution, never a shell string. ``params`` is
-        an instance of ``runner.params``.
+        Return a list for direct execution, never a shell string, writing the
+        results to ``output``. Put ``--`` before any target taken from the
+        parameters, so a value can never become an option. ``params`` is an
+        instance of ``runner.params``.
         """

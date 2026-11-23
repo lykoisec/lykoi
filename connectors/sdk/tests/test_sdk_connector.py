@@ -81,13 +81,11 @@ class ScanParams(BaseModel):
 
 class ExampleScanner(ManagedSource):
     info = ConnectorInfo(name="scanner", version="0.0.0", supported_source_versions=">=2")
-    runner = RunnerSpec(
-        image="example/scanner", version="2.1.0", params=ScanParams, output_path="/out/r.json"
-    )
+    runner = RunnerSpec(tool="scan", version="2.1.0", params=ScanParams)
 
-    def build_argv(self, params: BaseModel) -> list[str]:
+    def build_argv(self, params: BaseModel, output: str) -> list[str]:
         assert isinstance(params, ScanParams)
-        return ["scan", "--target", params.target, "--output", self.runner.output_path]
+        return ["scan", "--output", output, "--", params.target]
 
     def parse(self, stream: BinaryIO) -> Iterator[RawRecord]:
         for item in json.load(stream):
@@ -153,10 +151,11 @@ def test_managed_source_builds_an_argument_list() -> None:
     scanner = ExampleScanner()
     params = scanner.runner.params.model_validate({"target": "web-01; rm -rf /"})
 
-    argv = scanner.build_argv(params)
+    argv = scanner.build_argv(params, "/out/r.json")
 
-    # The hostile value stays one argument: there is no shell to interpret it.
-    assert argv == ["scan", "--target", "web-01; rm -rf /", "--output", "/out/r.json"]
+    # The hostile value stays one argument after --: no shell, never an option.
+    assert argv == ["scan", "--output", "/out/r.json", "--", "web-01; rm -rf /"]
+    assert [p.model_dump() for p in ExampleScanner.job_params({"target": "a"})] == [{"target": "a"}]
     assert next(scanner.parse(io.BytesIO(b'[{"id": 1}]'))).data == {"id": 1}
 
 

@@ -35,8 +35,8 @@ def finding(vulnerability_id: str) -> dict[str, Any]:
     return model.model_dump(mode="json", exclude_none=True)
 
 
-def test_declares_import_mode_and_versions() -> None:
-    assert TrivyConnector.modes() == {IngestMode.IMPORT}
+def test_declares_import_and_managed_modes() -> None:
+    assert TrivyConnector.modes() == {IngestMode.IMPORT, IngestMode.MANAGED}
     assert TrivyConnector.info.display_name == "Trivy"
 
 
@@ -130,3 +130,56 @@ def test_a_saved_image_is_named_by_its_tag_and_identified_by_its_image_id() -> N
     assert isinstance(image, EntityRef)
     assert image.display_name == "lykoi-api:dev"
     assert ("image_digest", image_id) in {(i.scheme, i.value) for i in image.identifiers}
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        "nginx",
+        "nginx:1.27",
+        "library/nginx:1.27-alpine",
+        "ghcr.io/acme/web:1.4",
+        "localhost:5000/app",
+        "registry.example.com:8443/team/app@sha256:" + "a" * 64,
+        "python:3.12-slim-trixie@sha256:" + "b" * 64,
+    ],
+)
+def test_managed_jobs_take_image_references(image: str) -> None:
+    (job,) = TrivyConnector.job_params({"images": [image]})
+
+    argv = connector().build_argv(job, "/work/report.json")
+
+    assert argv[-2:] == ["--", image]
+    assert argv[:2] == ["trivy", "image"] and "/work/report.json" in argv
+
+
+@pytest.mark.parametrize(
+    "image",
+    ["--help", "-o/etc/passwd", "nginx; rm -rf /", "nginx latest", "NGINX", "a" * 300, ""],
+)
+def test_anything_but_an_image_reference_is_refused(image: str) -> None:
+    with pytest.raises(ValueError):
+        TrivyConnector.job_params({"images": [image]})
+
+
+def test_a_source_splits_into_one_job_per_image() -> None:
+    jobs = TrivyConnector.job_params({"images": ["nginx:1.27", "redis:7"]})
+
+    assert [j.model_dump() for j in jobs] == [{"image": "nginx:1.27"}, {"image": "redis:7"}]
+    assert TrivyConnector.job_params({}) == []
+    assert TrivyConnector.modes() >= {IngestMode.IMPORT, IngestMode.MANAGED}
+
+
+def test_a_failed_pull_reads_as_one_sentence() -> None:
+    stderr = (
+        "2026-11-23T07:11:35Z\tFATAL\tFatal error\trun error: image scan error: unable to "
+        'find the specified image "ghcr.io/acme/nope:1" in ["docker" "remote"]: 2 errors '
+        "occurred:\n\t* docker error: unable to inspect the image\n\t* remote error: GET "
+        "https://ghcr.io/token?scope=x: DENIED: requested access to the resource is denied\n"
+    )
+
+    assert TrivyConnector.failure_reason(stderr) == (
+        "Trivy could not pull ghcr.io/acme/nope:1 from its registry: requested access to the "
+        "resource is denied"
+    )
+    assert TrivyConnector.failure_reason("x\tFATAL\tsomething broke") == "something broke"

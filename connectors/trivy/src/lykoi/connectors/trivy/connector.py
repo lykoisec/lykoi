@@ -27,11 +27,13 @@ from lykoi.connectors.sdk import (
     ConnectorInfo,
     EntityKind,
     EntityRef,
-    FileSource,
     Identifier,
+    ManagedSource,
     RawRecord,
     RelationshipRef,
+    RunnerSpec,
 )
+from lykoi.connectors.trivy.managed import TrivyJob, TrivySettings
 
 SEVERITY = {
     "CRITICAL": SeverityID.Critical,
@@ -105,7 +107,7 @@ def image_ref(digest: str | None, name: str) -> EntityRef:
     )
 
 
-class TrivyConnector(FileSource):
+class TrivyConnector(ManagedSource):
     info: ClassVar[ConnectorInfo] = ConnectorInfo(
         name="trivy",
         version="0.1.0",
@@ -115,6 +117,44 @@ class TrivyConnector(FileSource):
     )
     full_state: ClassVar[bool] = True  # a report lists every vulnerability in its image
     file_command: ClassVar[str] = "trivy image --format json --output report.json IMAGE"
+    config_model: ClassVar[type[BaseModel]] = TrivySettings
+    runner: ClassVar[RunnerSpec] = RunnerSpec(tool="trivy", version="0.76.2", params=TrivyJob)
+
+    @classmethod
+    def job_params(cls, settings: dict[str, Any]) -> list[BaseModel]:
+        """One job per image (ADR 0013)."""
+        return [TrivyJob(image=image) for image in TrivySettings.model_validate(settings).images]
+
+    @classmethod
+    def failure_reason(cls, stderr: str) -> str:
+        """Trivy's FATAL line without its internals, and what the registry said."""
+        lines = [line.strip() for line in stderr.splitlines() if line.strip()]
+        fatal = next((line for line in lines if "FATAL" in line), "")
+        if "unable to find the specified image" in fatal:
+            image = re.search(r'unable to find the specified image "([^"]+)"', fatal)
+            remote = next((line for line in lines if line.startswith("* remote error")), "")
+            said = remote.rsplit(": ", 1)[-1] if remote else ""
+            name = image.group(1) if image else "the image"
+            return f"Trivy could not pull {name} from its registry" + (f": {said}" if said else ".")
+        if fatal:
+            return re.sub(r"^\S+\s+FATAL\s+", "", fatal)[:1000]
+        return super().failure_reason(stderr)
+
+    def build_argv(self, params: BaseModel, output: str) -> list[str]:
+        job = TrivyJob.model_validate(params.model_dump())
+        return [
+            "trivy",
+            "image",
+            "--quiet",
+            "--scanners",
+            "vuln",
+            "--format",
+            "json",
+            "--output",
+            output,
+            "--",
+            job.image,
+        ]
 
     def parse(self, stream: BinaryIO) -> Iterator[RawRecord]:
         """One ``image`` record, then one ``vulnerability`` record per finding.
