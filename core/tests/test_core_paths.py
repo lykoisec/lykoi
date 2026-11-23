@@ -18,6 +18,7 @@ from lykoi.core.db.models import (
     Finding,
     FindingEntity,
     Incident,
+    IncidentFinding,
     Relationship,
     Source,
 )
@@ -263,4 +264,63 @@ def test_something_exposed_that_runs_as_an_administrator(fresh_database_url: str
         {"from": "web-prod-03", "relationship": "has IP", "to": "203.0.113.10"},
         {"from": "web-prod-03", "relationship": "runs as", "to": "web-server"},
         {"from": "web-server", "relationship": "has policy", "to": "AdministratorAccess"},
+    ]
+
+
+def test_path_evidence_comes_from_the_path_whichever_source_saw_it(
+    fresh_database_url: str,
+) -> None:
+    async def scenario(session: AsyncSession) -> dict[str, list[str]]:
+        world = await World(session).start()
+        web = await world.entity("host", "web-prod-03", ("aws_instance_id", "i-0abc"))
+        account = await world.entity("cloud_account", "acme", ("aws_account_id", "1"))
+        public = await world.entity("ip", "203.0.113.10", ("ip", "203.0.113.10"))
+        port = await world.entity("service", "203.0.113.10:443/tcp", ("endpoint", "x:443"))
+        shop = await world.entity("web_app", "https://shop.example.com", ("url_origin", "s"))
+        role = await world.entity("role", "web-prod", ("aws_arn", "arn:r/web"))
+        policy = await world.entity(
+            "policy", "AdministratorAccess", ("aws_arn", "arn:p/admin"), privileged=True
+        )
+        await world.link("has_ip", web, public)
+        await world.link("has_ip", port, public)
+        await world.link("served_by", shop, port)
+        await world.link("runs_as", web, role)
+        await world.link("has_policy", role, policy)
+        # The server's agent and a scan from outside see the same exploited CVE.
+        await world.finding("cve:CVE-2023-44487", "CVE-2023-44487 in nginx", (web, "affected"))
+        await world.finding("cve:CVE-2023-44487", "HTTP/2 Rapid Reset", (shop, "affected"))
+        await world.finding("nuclei:rule:admin", "Admin Panel Exposed", (shop, "affected"))
+        # The cloud says SSH is open to the world; the agent also reports noise.
+        await world.finding(
+            "prowler:check:ssh", "SSH exposed", (web, "affected"), (account, "affected")
+        )
+        await world.finding("wazuh:rule:31151", "Web server 400 errors", (web, "affected"))
+        await world.finding("prowler:check:iam_role_admin", "Role is admin", (role, "affected"))
+        session.add(
+            CveIntel(cve="CVE-2023-44487", source_id=world.source, kev=True, collected_at=NOW)
+        )
+        await session.commit()
+        await correlate(session, now=NOW)
+        rows = await session.execute(
+            select(Incident.rule_id, Finding.title)
+            .join(IncidentFinding, IncidentFinding.incident_id == Incident.id)
+            .join(Finding, Finding.id == IncidentFinding.finding_id)
+        )
+        found: dict[str, list[str]] = {}
+        for rule, title in rows:
+            found.setdefault(rule, []).append(title)
+        return {rule: sorted(titles) for rule, titles in found.items()}
+
+    found = run(fresh_database_url, scenario)
+
+    assert found["lykoi.exploited-vulnerability-exposed"] == [
+        "CVE-2023-44487 in nginx",
+        "HTTP/2 Rapid Reset",
+    ]
+    # What exposes it and what makes it powerful, never the host's unrelated noise.
+    assert found["lykoi.exposed-runs-as-admin"] == [
+        "Admin Panel Exposed",
+        "HTTP/2 Rapid Reset",
+        "Role is admin",
+        "SSH exposed",
     ]

@@ -88,25 +88,49 @@ class Graph:
         return [s for k, s in self.into.get(entity_id, []) if k == kind and s in self.entities]
 
     def exposure(self, target: uuid.UUID) -> tuple[list[Step], set[uuid.UUID]]:
-        """How the internet reaches this entity: a global address it (or a service it
-        exposes) has, and the names that resolve to it; and the entities on the way.
-        No steps if nothing does."""
+        """How the internet reaches this entity, and the entities on the way: a global
+        address it (or a service it exposes) has, the names that resolve to it, and what
+        listens there as seen from outside (a service on that address, the web app it
+        serves), where external scanners such as Nuclei report. No steps if nothing does."""
         steps: list[Step] = []
         on_the_way: set[uuid.UUID] = set()
         holders = [target, *self.next(target, "exposes")]
         for holder in holders:
             for ip in self.next(holder, "has_ip"):
-                if ip in self.global_ips:
-                    steps.append(Step(self.name(holder), "has IP", self.name(ip)))
-                    on_the_way |= {holder, ip}
-                    for domain in self.previous(ip, "resolves_to"):
-                        steps.insert(0, Step(self.name(domain), "resolves to", self.name(ip)))
-                        on_the_way.add(domain)
+                if ip not in self.global_ips:
+                    continue
+                for domain in self.previous(ip, "resolves_to"):
+                    steps.append(Step(self.name(domain), "resolves to", self.name(ip)))
+                    on_the_way.add(domain)
+                for service in self.previous(ip, "has_ip"):
+                    if service in holders or self.entities[service].kind != "service":
+                        continue
+                    for app in self.previous(service, "served_by"):
+                        steps.append(Step(self.name(app), "served by", self.name(service)))
+                        on_the_way.add(app)
+                    steps.append(Step(self.name(service), "has IP", self.name(ip)))
+                    on_the_way.add(service)
+                steps.append(Step(self.name(holder), "has IP", self.name(ip)))
+                on_the_way |= {holder, ip}
         for domain in self.previous(target, "resolves_to"):
             steps.insert(0, Step(self.name(domain), "resolves to", self.name(target)))
             on_the_way.add(domain)
         on_the_way.discard(target)
         return steps, on_the_way
+
+
+def _cloud_posture(evidence: Evidence) -> bool:
+    """A finding about how a cloud resource is set up: it names the cloud account too
+    (Prowler's do), unlike a host's own alerts, vulnerabilities or checks."""
+    return bool(evidence.with_role("affected", "cloud_account"))
+
+
+def _merge(into: list[Evidence], items: list[Evidence]) -> None:
+    seen = {e.finding_id for e in into}
+    for item in items:
+        if item.finding_id not in seen:
+            into.append(item)
+            seen.add(item.finding_id)
 
 
 async def _open_findings(
@@ -139,41 +163,43 @@ async def _open_findings(
 
 
 async def exploited_and_exposed(session: AsyncSession, graph: Graph) -> list[PathMatch]:
-    """A CVE in CISA KEV, open on something the internet reaches (or in the image it runs)."""
+    """A CVE in CISA KEV, open on something the internet reaches, in the image it runs,
+    or on what answers for it from outside (a scanner saw it on its address or name)."""
     kev = set(await session.scalars(select(CveIntel.cve).where(CveIntel.kev.is_(True))))
     if not kev:
         return []
-    candidates = [i for i, e in graph.entities.items() if e.kind in (*RUNS, "container_image")]
-    found = await _open_findings(session, candidates, cves=kev)
-    matches: dict[uuid.UUID, PathMatch] = {}
-    for holder, evidence in found.items():
-        kind = graph.entities[holder].kind
-        runners = [holder] if kind in RUNS else graph.previous(holder, "runs_image")
-        for target in runners:
-            exposure, on_the_way = graph.exposure(target)
-            if not exposure:
-                continue
-            match = matches.setdefault(
-                target,
-                PathMatch(
-                    key=f"exposed-kev:{target}",
-                    subject=graph.role(target, "affected"),
-                    path=exposure,
-                    evidence=[],
-                ),
-            )
-            for entity_id in on_the_way:
-                # The address, the names and the exposed services: how it is reached.
-                match.entities.setdefault(entity_id, graph.role(entity_id, "target"))
-            if holder != target:
-                match.path.append(Step(graph.name(target), "runs image", graph.name(holder)))
-                match.entities[holder] = graph.role(holder, "affected")
-            for item in evidence:
-                if item.finding_id not in {e.finding_id for e in match.evidence}:
-                    match.evidence.append(item)
-    for match in matches.values():
-        match.entities[match.subject.id] = match.subject
-    return list(matches.values())
+    exposed: dict[uuid.UUID, tuple[list[Step], set[uuid.UUID], list[uuid.UUID]]] = {}
+    for target, entity in graph.entities.items():
+        if entity.kind not in RUNS:
+            continue
+        steps, on_the_way = graph.exposure(target)
+        if steps:
+            exposed[target] = (steps, on_the_way, graph.next(target, "runs_image"))
+    wanted = {i for t, (_, way, images) in exposed.items() for i in (t, *way, *images)}
+    found = await _open_findings(session, sorted(wanted), cves=kev)
+    matches: list[PathMatch] = []
+    for target, (steps, on_the_way, images) in exposed.items():
+        match = PathMatch(
+            key=f"exposed-kev:{target}",
+            subject=graph.role(target, "affected"),
+            path=list(steps),
+            evidence=[],
+        )
+        _merge(match.evidence, found.get(target, []))
+        for image in images:
+            if found.get(image):
+                match.path.append(Step(graph.name(target), "runs image", graph.name(image)))
+                match.entities[image] = graph.role(image, "affected")
+                _merge(match.evidence, found[image])
+        for entity_id in sorted(on_the_way):
+            _merge(match.evidence, found.get(entity_id, []))
+        if not match.evidence:
+            continue
+        match.entities[target] = match.subject
+        for entity_id in on_the_way:
+            match.entities.setdefault(entity_id, graph.role(entity_id, "target"))
+        matches.append(match)
+    return matches
 
 
 def _privileged(graph: Graph, entity_id: uuid.UUID) -> list[uuid.UUID]:
@@ -247,12 +273,17 @@ async def exposed_runs_as_admin(session: AsyncSession, graph: Graph) -> list[Pat
         exposure, on_the_way = graph.exposure(target)
         if not exposure:
             continue
-        found = await _open_findings(session, [target, *sorted(involved)])
+        found = await _open_findings(session, [target, *sorted(involved | on_the_way)])
+        # What exposes it (its cloud setup, what scanners saw from outside) and what makes
+        # the role powerful; not everything else on the host.
+        evidence = [e for e in found.get(target, []) if _cloud_posture(e)]
+        for entity_id in sorted(on_the_way | involved):
+            _merge(evidence, found.get(entity_id, []))
         match = PathMatch(
             key=f"exposed-admin:{target}",
             subject=graph.role(target, "affected"),
             path=exposure + [step for route in routes for step in route],
-            evidence=[e for items in found.values() for e in items][:20],
+            evidence=evidence[:20],
         )
         match.entities[target] = match.subject
         for entity_id in involved | on_the_way:

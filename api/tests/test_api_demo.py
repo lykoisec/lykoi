@@ -222,3 +222,12 @@ def test_the_demo_world_meets_across_sources(demo: Demo) -> None:
     assert ("web-prod-03", "runs as", "web-prod") in {
         (s["from"], s["relationship"], s["to"]) for s in server["explanation"]["path"]
     }
+    # Their findings come from several tools, not only the path: the point of Lykoi.
+    assert {f["source_name"] for f in exposed["finding_list"]} == {
+        "Wazuh (demo)",
+        "Shop scan (demo)",
+    }
+    assert {f["source_name"] for f in server["finding_list"]} == {
+        "AWS production (demo)",
+        "Shop scan (demo)",
+    }
