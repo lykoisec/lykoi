@@ -123,7 +123,7 @@ These are design targets to validate with early users, not measurements.
 | Install | `docker compose up` with demo data in under 10 minutes |
 | Initial scale | Up to 1,000 assets and about 5 million events a day on one modest node |
 | Security | TLS everywhere, secrets outside code, RBAC from day one, audit of every call; runners with scoped tokens, no Docker socket, read-only cloud credentials |
-| Data | Configurable retention per type; nothing leaves the user's environment (no telemetry by default) |
+| Data | Retention per type, applied daily by the worker: resolved findings 90 days, runs 30, audit log 365, entities and relationships no source reports any more 180 (`LYKOI_RETENTION_*`). Open findings, evidence of open incidents and merge history are never removed. Nothing leaves the user's environment (no telemetry by default) |
 | Extensibility | Documented connector SDK; a new connector in under ~300 lines |
 | Quality | Recorded-data tests per connector; CI with SAST, dependency audit and image signing |
 | Licence | AGPL-3.0-or-later, SPDX headers, CLA for external contributions |

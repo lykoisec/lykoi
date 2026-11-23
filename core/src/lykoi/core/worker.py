@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from lykoi.connectors.sdk import ApiSource, FileSource, IntelSource
-from lykoi.core import intel, jobs
+from lykoi.core import intel, jobs, retention
 from lykoi.core.correlation import correlate
 from lykoi.core.db import normalise_url
 from lykoi.core.db.models import Import, Job, Source
@@ -36,6 +36,7 @@ OVERLAP = timedelta(minutes=5)
 
 
 CORRELATION_LOOKBACK = timedelta(hours=48)
+RETENTION_EVERY = timedelta(days=1)
 
 
 async def _correlate(session: AsyncSession, source_id: uuid.UUID, started: datetime) -> None:
@@ -214,9 +215,16 @@ async def main() -> None:
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, stop.set)
 
+    policy = retention.Policy.from_env()
+    last_retention: datetime | None = None
     log.info("worker %s started", worker_id)
     while not stop.is_set():
         try:
+            now = datetime.now(UTC)
+            if last_retention is None or now - last_retention >= RETENTION_EVERY:
+                last_retention = now  # once a day per worker; removing twice is harmless
+                async with factory() as session:
+                    await retention.apply(session, policy, now)
             ran = await run_once(factory, worker_id)
         except Exception:
             log.exception("worker loop error")
