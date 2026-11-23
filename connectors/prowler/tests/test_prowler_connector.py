@@ -42,9 +42,11 @@ def test_imports_reports_and_runs_on_aws() -> None:
 
 
 def test_a_run_scans_the_runners_own_account_by_default() -> None:
-    (job,) = ProwlerConnector.job_params({})
+    first, whole = ProwlerConnector.job_params({})
 
-    argv = connector().build_argv(job, "/work/run-1/results")
+    # A quick first look where the global IAM checks run, then the whole account.
+    assert connector().build_argv(first, "/w/results")[-2:] == ["--region", "us-east-1"]
+    argv = connector().build_argv(whole, "/work/run-1/results")
 
     assert argv[:2] == ["prowler", "aws"]
     assert "--ignore-exit-code-3" in argv
@@ -60,13 +62,14 @@ def test_a_run_can_assume_a_role_in_some_regions() -> None:
         "role_arn": "arn:aws:iam::123456789012:role/LykoiAudit",
         "external_id": "lykoi-7f3a",
     }
-    (job,) = ProwlerConnector.job_params(settings)
+    jobs = ProwlerConnector.job_params(settings)
 
-    argv = connector().build_argv(job, "/w/results")
-
-    assert argv[argv.index("--role") + 1] == "arn:aws:iam::123456789012:role/LykoiAudit"
-    assert argv[argv.index("--external-id") + 1] == "lykoi-7f3a"
-    assert argv[-3:] == ["--region", "eu-west-1", "us-east-1"]
+    # One job per region, so they run side by side and report as each finishes.
+    argvs = [connector().build_argv(job, "/w/results") for job in jobs]
+    assert [argv[-2:] for argv in argvs] == [["--region", "eu-west-1"], ["--region", "us-east-1"]]
+    for argv in argvs:
+        assert argv[argv.index("--role") + 1] == "arn:aws:iam::123456789012:role/LykoiAudit"
+        assert argv[argv.index("--external-id") + 1] == "lykoi-7f3a"
 
 
 @pytest.mark.parametrize(

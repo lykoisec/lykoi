@@ -34,6 +34,9 @@ class Settings:
     poll_seconds: float = 5.0
     timeout_seconds: float = 1800.0
     work_dir: Path = Path(tempfile.gettempdir())
+    concurrency: int = 1
+    """Runs at once. Scans of different targets do not wait for each other, so the first
+    results arrive sooner; each one is a process of the tool, so mind its memory."""
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -47,7 +50,21 @@ class Settings:
             poll_seconds=float(os.environ.get("LYKOI_RUNNER_POLL_SECONDS", "5")),
             timeout_seconds=float(os.environ.get("LYKOI_RUNNER_TIMEOUT_SECONDS", "1800")),
             work_dir=Path(os.environ.get("LYKOI_RUNNER_WORK_DIR", tempfile.gettempdir())),
+            concurrency=_concurrency(os.environ.get("LYKOI_RUNNER_CONCURRENCY", "1")),
         )
+
+
+MAX_CONCURRENCY = 16
+
+
+def _concurrency(value: str) -> int:
+    try:
+        number = int(value)
+    except ValueError:
+        raise SystemExit("LYKOI_RUNNER_CONCURRENCY is a whole number, for example 3.") from None
+    if not 1 <= number <= MAX_CONCURRENCY:
+        raise SystemExit(f"LYKOI_RUNNER_CONCURRENCY is between 1 and {MAX_CONCURRENCY}.")
+    return number
 
 
 def load_connector(name: str) -> type[ManagedSource]:
@@ -83,7 +100,24 @@ class Runner:
         self.stop = threading.Event()
 
     def run_forever(self) -> None:
-        log.info("runner for %s started", self.settings.connector)
+        """Run ``concurrency`` slots, each claiming and running one job at a time."""
+        log.info(
+            "runner for %s started, %d at a time",
+            self.settings.connector,
+            self.settings.concurrency,
+        )
+        slots = [
+            threading.Thread(target=self._slot, name=f"slot-{n}", daemon=True)
+            for n in range(1, self.settings.concurrency)
+        ]
+        for slot in slots:
+            slot.start()
+        self._slot()
+        for slot in slots:
+            slot.join()
+        log.info("runner stopped")
+
+    def _slot(self) -> None:
         while not self.stop.is_set():
             try:
                 ran = self.run_once()
@@ -92,7 +126,6 @@ class Runner:
                 ran = False
             if not ran:
                 self.stop.wait(self.settings.poll_seconds)
-        log.info("runner stopped")
 
     def run_once(self) -> bool:
         """Claim and run one job. Returns whether there was one."""

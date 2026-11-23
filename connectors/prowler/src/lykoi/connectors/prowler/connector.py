@@ -38,6 +38,8 @@ from lykoi.connectors.sdk import (
 )
 
 SUPPORTED = {"aws", "kubernetes"}
+# Where Prowler runs AWS's global checks (IAM, the root user): the first look at an account.
+FIRST_LOOK = "us-east-1"
 SEVERITY = {
     "critical": SeverityID.Critical,
     "high": SeverityID.High,
@@ -224,6 +226,17 @@ class ProwlerConnector(ManagedSource):
         env_prefixes=("AWS_",),
         output_suffix=".ocsf.json",
     )
+
+    @classmethod
+    def job_params(cls, settings: dict[str, Any]) -> list[BaseModel]:
+        """Jobs that show results early (ADR 0013): one per listed region, so they run side
+        by side; for the whole account, first a quick look at us-east-1, where Prowler runs
+        the account-wide IAM checks, then everything. Findings from both are one set."""
+        source = ProwlerSettings.model_validate(settings)
+        common = {"role_arn": source.role_arn, "external_id": source.external_id}
+        if source.regions:
+            return [ProwlerJob(regions=[region], **common) for region in source.regions]
+        return [ProwlerJob(regions=[FIRST_LOOK], **common), ProwlerJob(regions=None, **common)]
 
     @classmethod
     def failure_reason(cls, stderr: str) -> str:

@@ -132,6 +132,7 @@ services:
     environment:
       LYKOI_API_URL: http://api:8000
       LYKOI_RUNNER_TIMEOUT_SECONDS: ${LYKOI_RUNNER_TIMEOUT_SECONDS:-1800}
+      LYKOI_RUNNER_CONCURRENCY: ${LYKOI_TRIVY_CONCURRENCY:-3}
     volumes:
       - runner-trivy-token:/run/lykoi:ro
       - trivy-cache:/cache
@@ -182,6 +183,7 @@ services:
     environment:
       LYKOI_API_URL: http://api:8000
       LYKOI_RUNNER_TIMEOUT_SECONDS: ${LYKOI_NUCLEI_TIMEOUT_SECONDS:-3600}
+      LYKOI_RUNNER_CONCURRENCY: ${LYKOI_NUCLEI_CONCURRENCY:-3}
     volumes:
       - runner-nuclei-token:/run/lykoi:ro
       - runner-nuclei-home:/home/lykoi
@@ -233,6 +235,7 @@ services:
     environment:
       LYKOI_API_URL: http://api:8000
       LYKOI_RUNNER_TIMEOUT_SECONDS: ${LYKOI_PROWLER_TIMEOUT_SECONDS:-7200}
+      LYKOI_RUNNER_CONCURRENCY: ${LYKOI_PROWLER_CONCURRENCY:-2}
     volumes:
       - runner-prowler-token:/run/lykoi:ro
       - runner-prowler-work:/work

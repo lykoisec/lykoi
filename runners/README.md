@@ -40,3 +40,8 @@ Lykoi never holds AWS credentials ([ADR 0014](../docs/adr/0014-cloud-credentials
 A failed run says why, for example that there are no credentials, or that the role cannot be assumed.
 
 Adding a runner: give the connector a `RunnerSpec`, `job_params` if one source has several targets, `build_argv` (with `--` before any target, or the target as an option's value when the tool has no `--`, as Nuclei's `-u`; either way the job's validation refuses a target that starts with `-`) and, if useful, `failure_reason`; write a Dockerfile like `trivy/Dockerfile` (or `prowler/Dockerfile` for a tool that is a Python application); add the two Compose services.
+
+## Getting results early
+
+A runner runs `LYKOI_RUNNER_CONCURRENCY` scans at once (Compose sets 3 for Trivy and Nuclei, 2 for Prowler, whose scans take the most memory; up to 16). Connectors split a source into jobs that report as each one finishes: Trivy one per image, Nuclei one per target, Prowler one per listed region, or, for a whole account, a quick first look at `us-east-1`, where the account-wide IAM checks run, followed by the whole account. The first findings of a new source arrive in a minute or two, and the rest add up.
+

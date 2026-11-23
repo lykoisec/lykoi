@@ -89,6 +89,8 @@ def fake_trivy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         f"json.dump(sys.argv[1:], open({str(log)!r}, 'w'))\n"
         "leaked = sorted(k for k in os.environ if k.startswith(('LYKOI', 'AWS_')))\n"
         f"json.dump(leaked, open({str(log)!r} + '.env', 'w'))\n"
+        "if sys.argv[-1].startswith('slow'):\n"
+        "    import time; time.sleep(1)\n"
         "if sys.argv[-1].startswith('missing'):\n"
         "    sys.stderr.write('FATAL unable to find the image\\n'); sys.exit(1)\n"
         "out = sys.argv[sys.argv.index('--output') + 1]\n"
@@ -137,7 +139,11 @@ def api() -> Iterator[tuple[FakeApi, RunnerApi]]:
 
 
 def runner(
-    client: RunnerApi, tmp_path: Path, timeout: float = 30, cls: Any = TrivyConnector
+    client: RunnerApi,
+    tmp_path: Path,
+    timeout: float = 30,
+    cls: Any = TrivyConnector,
+    concurrency: int = 1,
 ) -> Runner:
     settings = Settings(
         api_url="unused",
@@ -145,6 +151,8 @@ def runner(
         token_file=tmp_path / "token",
         timeout_seconds=timeout,
         work_dir=tmp_path,
+        poll_seconds=0.1,
+        concurrency=concurrency,
     )
     return Runner(settings, client, cls)
 
@@ -220,3 +228,36 @@ def test_only_managed_connectors_load() -> None:
         load_connector("wazuh")
     with pytest.raises(SystemExit, match="not installed"):
         load_connector("nessus")
+
+
+def test_slots_run_scans_at_the_same_time(
+    api: tuple[FakeApi, RunnerApi], fake_trivy: Path, tmp_path: Path
+) -> None:
+    """Three one-second scans with three slots finish together, not one after another."""
+    import threading
+    import time
+
+    fake, client = api
+    for n in range(3):
+        fake.jobs.append({"id": f"job-{n}", "params": {"image": f"slow-{n}:1"}})
+    worker = runner(client, tmp_path, concurrency=3)
+    started = time.monotonic()
+    thread = threading.Thread(target=worker.run_forever)
+    thread.start()
+    deadline = started + 10
+    while sum(1 for c in fake.calls if c[0] == "results") < 3 and time.monotonic() < deadline:
+        time.sleep(0.05)
+    elapsed = time.monotonic() - started
+    worker.stop.set()
+    thread.join(timeout=5)
+
+    assert sum(1 for c in fake.calls if c[0] == "results") == 3
+    assert elapsed < 2.5, f"took {elapsed:.1f} s: the slots ran one after another"
+
+
+@pytest.mark.parametrize("value", ["0", "17", "three"])
+def test_concurrency_is_a_small_whole_number(value: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LYKOI_RUNNER_CONNECTOR", "trivy")
+    monkeypatch.setenv("LYKOI_RUNNER_CONCURRENCY", value)
+    with pytest.raises(SystemExit):
+        Settings.from_env()
