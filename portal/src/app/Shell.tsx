@@ -129,7 +129,8 @@ function SourceHealth({ me }: { me: Me | undefined }) {
     enabled: canRead,
     refetchInterval: 60_000,
   });
-  const failing = sources.data?.items.filter((s) => s.status === "error").length ?? 0;
+  // A source someone turned off is not an alarm, whatever its last run said.
+  const failing = sources.data?.items.filter((s) => s.enabled && s.status === "error").length ?? 0;
   if (!canRead || failing === 0) {
     return null;
   }

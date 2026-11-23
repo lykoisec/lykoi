@@ -51,6 +51,8 @@ export interface FakeOptions {
   signedIn?: boolean;
   scopes?: string[];
   failingSources?: number;
+  /** A failing source someone turned off: it must not raise the alarm. */
+  disabledFailingSource?: boolean;
   /** The Trivy runner: not running until the page checks again, unless "connected". */
   trivyRunner?: "connected" | "not_running";
   prowlerRunner?: "connected" | "not_running";
@@ -95,6 +97,17 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
               "The Wazuh server API refused the user 'lykoi-reader' (HTTP 401). Check the user name and password.",
           }),
         ),
+        ...(options.disabledFailingSource
+          ? [
+              source({
+                id: "00000000-0000-4000-8000-00000000f0d0",
+                name: "Old Wazuh",
+                enabled: false,
+                status: "error",
+                status_detail: "The Wazuh server API did not answer.",
+              }),
+            ]
+          : []),
       ];
   const scopes = options.scopes ?? ALL;
   const me = () => ({

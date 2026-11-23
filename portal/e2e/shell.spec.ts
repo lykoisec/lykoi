@@ -86,6 +86,15 @@ test.describe("shell", () => {
     await axe(page);
   });
 
+  test("a failing source that was turned off raises no alarm", async ({ page }) => {
+    await fakeApi(page, { signedIn: true, disabledFailingSource: true });
+    await page.goto("/");
+
+    await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
+    await expect(page.getByRole("link", { name: /in error/ })).toHaveCount(0);
+    await expect(page.getByText("Old Wazuh: in error")).toHaveCount(0);
+  });
+
   test("works with the keyboard: search, side menu, token menu", async ({ page }) => {
     await fakeApi(page, { signedIn: true });
     await page.goto("/incidents");

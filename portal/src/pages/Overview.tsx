@@ -72,8 +72,8 @@ function Tiles() {
   });
   const incidents = posture.data?.open_incidents ?? {};
   const open = Object.values(incidents).reduce((a, b) => a + (b ?? 0), 0);
-  const items = sources.data?.items ?? [];
-  const working = items.filter((s) => s.enabled && s.status === "ok").length;
+  const items = (sources.data?.items ?? []).filter((s) => s.enabled);
+  const working = items.filter((s) => s.status === "ok").length;
   const failing = items.find((s) => s.status === "error");
   return (
     <div className={styles.tiles}>
