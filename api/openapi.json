@@ -110,7 +110,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "description": "The tool's results file.",
+            "description": "The tool's results file, gzip allowed.",
             "title": "File",
             "type": "string"
           }
@@ -5797,7 +5797,7 @@
     },
     "/v1/runner/jobs/next": {
       "post": {
-        "description": "Claim the next queued job for any enabled source of this runner's connector, if any.",
+        "description": "Claim the next queued run for any enabled managed source of this runner's connector.\n\nThe job holds a lease (ADR 0013): report `running` at least every few minutes, then\npush the results or report `failed`. A job whose lease runs out is queued again.",
         "operationId": "claim_next_job_v1_runner_jobs_next_post",
         "responses": {
           "200": {
@@ -5874,7 +5874,7 @@
     },
     "/v1/runner/jobs/{job_id}/results": {
       "post": {
-        "description": "Push the tool's output for a job. It goes through the same parser as an import.",
+        "description": "Push the tool's output for a job. The worker parses it under the same job (ADR 0013),\nthrough the same parser as an upload.",
         "operationId": "push_job_results_v1_runner_jobs__job_id__results_post",
         "parameters": [
           {
@@ -5970,7 +5970,7 @@
     },
     "/v1/runner/jobs/{job_id}/status": {
       "post": {
-        "description": "Report that a job started or failed.",
+        "description": "`running` extends the job's lease while the tool works; `failed` ends it with the reason.",
         "operationId": "report_job_status_v1_runner_jobs__job_id__status_post",
         "parameters": [
           {
@@ -6966,7 +6966,7 @@
         ]
       },
       "post": {
-        "description": "Collect now (Connect) or run the scanner now (Managed).\n\nIf a collection is already queued or running, returns that job instead of adding one.",
+        "description": "Collect now (Connect) or run the scanner now (Managed: one run per target).\n\nIf work is already queued or running, returns that job instead of adding more.",
         "operationId": "start_run_v1_sources__source_id__runs_post",
         "parameters": [
           {

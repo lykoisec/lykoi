@@ -5,13 +5,16 @@
     python -m lykoi.api.admin revoke-token TOKEN_ID
     python -m lykoi.api.admin create-runner-token CONNECTOR --output FILE
     python -m lykoi.api.admin rotate-runner-token CONNECTOR --output FILE
+    python -m lykoi.api.admin ensure-runner-token CONNECTOR --output FILE
 
 Run it on the server, with LYKOI_DATABASE_URL set. This is how the first
 admin token is created: there is no unauthenticated endpoint for it.
 
 Runner tokens (ADR 0006) are written to FILE, readable only by its owner,
 and never printed. The deployment mounts that file into the runner's
-container. Rotating writes a new token, then revokes the old ones.
+container. Rotating writes a new token, then revokes the old ones. Ensuring
+keeps the token in FILE if it is still valid, and rotates otherwise: the
+deployment runs it on every start (ADR 0013).
 """
 
 import os
@@ -21,10 +24,10 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import create_engine, update
+from sqlalchemy import create_engine, or_, select, update
 from sqlalchemy.orm import Session
 
-from lykoi.api.security import Scope, generate_token
+from lykoi.api.security import Scope, generate_token, hash_token
 from lykoi.api.settings import get_settings
 from lykoi.core.db.models import ApiToken
 
@@ -92,6 +95,24 @@ def revoke_runner_tokens(url: str, connector: str, *, keep: uuid.UUID) -> int:
     return int(result.rowcount)  # type: ignore[attr-defined]
 
 
+def runner_token_is_valid(url: str, connector: str, plain: str) -> bool:
+    """Whether ``plain`` is an active runner token of ``connector``."""
+    now = datetime.now(UTC)
+    engine = create_engine(url)
+    with Session(engine) as session:
+        found = session.scalar(
+            select(ApiToken.id).where(
+                ApiToken.token_hash == hash_token(plain),
+                ApiToken.kind == "runner",
+                ApiToken.connector == connector,
+                ApiToken.revoked_at.is_(None),
+                or_(ApiToken.expires_at.is_(None), ApiToken.expires_at > now),
+            )
+        )
+    engine.dispose()
+    return found is not None
+
+
 def write_secret(path: Path, value: str) -> None:
     """Write ``value`` to ``path`` with owner-only permissions, replacing it atomically."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -136,6 +157,19 @@ def main(argv: list[str]) -> int:
             print(
                 f"Runner token {token_id} for {connector} written to {output}; "
                 f"{revoked} older token(s) revoked. Restart the runner to use it."
+            )
+        case ["ensure-runner-token", connector, "--output", output]:
+            path = Path(output)
+            current = path.read_text().strip() if path.is_file() else ""
+            if current and runner_token_is_valid(url, connector, current):
+                print(f"The runner token for {connector} in {output} is valid; kept.")
+                return 0
+            token_id, plain = create_runner_token(url, connector)
+            write_secret(path, plain)
+            revoked = revoke_runner_tokens(url, connector, keep=token_id)
+            print(
+                f"Runner token {token_id} for {connector} written to {output}; "
+                f"{revoked} older token(s) revoked."
             )
         case ["revoke-token", token_id]:
             revoked = revoke_token(url, uuid.UUID(token_id))

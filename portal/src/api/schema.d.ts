@@ -437,7 +437,10 @@ export interface paths {
         put?: never;
         /**
          * Claim Next Job
-         * @description Claim the next queued job for any enabled source of this runner's connector, if any.
+         * @description Claim the next queued run for any enabled managed source of this runner's connector.
+         *
+         *     The job holds a lease (ADR 0013): report `running` at least every few minutes, then
+         *     push the results or report `failed`. A job whose lease runs out is queued again.
          */
         post: operations["claim_next_job_v1_runner_jobs_next_post"];
         delete?: never;
@@ -457,7 +460,8 @@ export interface paths {
         put?: never;
         /**
          * Push Job Results
-         * @description Push the tool's output for a job. It goes through the same parser as an import.
+         * @description Push the tool's output for a job. The worker parses it under the same job (ADR 0013),
+         *     through the same parser as an upload.
          */
         post: operations["push_job_results_v1_runner_jobs__job_id__results_post"];
         delete?: never;
@@ -477,7 +481,7 @@ export interface paths {
         put?: never;
         /**
          * Report Job Status
-         * @description Report that a job started or failed.
+         * @description `running` extends the job's lease while the tool works; `failed` ends it with the reason.
          */
         post: operations["report_job_status_v1_runner_jobs__job_id__status_post"];
         delete?: never;
@@ -639,9 +643,9 @@ export interface paths {
         put?: never;
         /**
          * Start Run
-         * @description Collect now (Connect) or run the scanner now (Managed).
+         * @description Collect now (Connect) or run the scanner now (Managed: one run per target).
          *
-         *     If a collection is already queued or running, returns that job instead of adding one.
+         *     If work is already queued or running, returns that job instead of adding more.
          */
         post: operations["start_run_v1_sources__source_id__runs_post"];
         delete?: never;
@@ -763,7 +767,7 @@ export interface components {
         Body_push_job_results_v1_runner_jobs__job_id__results_post: {
             /**
              * File
-             * @description The tool's results file.
+             * @description The tool's results file, gzip allowed.
              */
             file: string;
         };

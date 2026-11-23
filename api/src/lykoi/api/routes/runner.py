@@ -8,16 +8,18 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, File, Response, UploadFile
+from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile
 from sqlalchemy import or_, select
 
 from lykoi.api.db import Session
-from lykoi.api.problems import not_implemented
 from lykoi.api.routes.common import Runner, SourcesRead
+from lykoi.api.routes.sources import max_import_bytes, store_upload
 from lykoi.api.schemas import ImportOut, JobOut, JobStatusUpdate, RunnerOut
+from lykoi.api.security import Principal
 from lykoi.connectors.sdk import ManagedSource
-from lykoi.core import connectors
-from lykoi.core.db.models import ApiToken
+from lykoi.core import connectors, jobs
+from lykoi.core.db.models import ApiToken, Job, Source
+from lykoi.core.sources import record_run
 
 router = APIRouter(tags=["runners"])
 
@@ -61,27 +63,85 @@ async def list_runners(principal: SourcesRead, session: Session) -> list[RunnerO
     return [runners[name] for name in sorted(runners)]
 
 
+def _lease() -> datetime:
+    return datetime.now(UTC) + jobs.RUNNER_LEASE
+
+
+async def _runner_job(session: Session, job_id: uuid.UUID, principal: Principal) -> Job:
+    """A running job of this runner's connector, or 404: runners see nothing else."""
+    job = await session.get(Job, job_id)
+    source = await session.get(Source, job.source_id) if job else None
+    if (
+        job is None
+        or source is None
+        or job.kind != "run"
+        or source.connector != principal.connector
+        or job.status != "running"
+        or "import_id" in job.params
+    ):
+        raise HTTPException(404, "There is no running job with that ID for this runner.")
+    return job
+
+
 @router.post(
     "/v1/runner/jobs/next",
     response_model=None,
     responses={200: {"model": JobOut}, 204: {"description": "No job waiting."}},
 )
-async def claim_next_job(principal: Runner) -> JobOut | Response:
-    """Claim the next queued job for any enabled source of this runner's connector, if any."""
-    raise not_implemented()
+async def claim_next_job(principal: Runner, session: Session) -> JobOut | Response:
+    """Claim the next queued run for any enabled managed source of this runner's connector.
+
+    The job holds a lease (ADR 0013): report `running` at least every few minutes, then
+    push the results or report `failed`. A job whose lease runs out is queued again.
+    """
+    if not principal.connector:
+        raise HTTPException(403, "This runner token is not bound to a connector.")
+    job = await jobs.claim(
+        session,
+        f"runner:{principal.name}",
+        jobs.for_runner(principal.connector),
+        lock=jobs.RUNNER_LEASE,
+    )
+    if job is None:
+        return Response(status_code=204)
+    return JobOut.model_validate(job, from_attributes=True)
 
 
 @router.post("/v1/runner/jobs/{job_id}/status", status_code=204, response_class=Response)
-async def report_job_status(job_id: uuid.UUID, body: JobStatusUpdate, principal: Runner) -> None:
-    """Report that a job started or failed."""
-    raise not_implemented()
+async def report_job_status(
+    job_id: uuid.UUID, body: JobStatusUpdate, principal: Runner, session: Session
+) -> None:
+    """`running` extends the job's lease while the tool works; `failed` ends it with the reason."""
+    job = await _runner_job(session, job_id, principal)
+    if body.status == "running":
+        job.locked_until = _lease()
+        await session.commit()
+        return
+    detail = f"The scan failed: {body.error or 'the runner gave no reason.'}"
+    started = job.started_at or datetime.now(UTC)
+    source_id = job.source_id
+    await record_run(session, source_id, started=started, ok=False, detail=detail[:4000])
+    await jobs.finish(session, job.id, error=detail)
 
 
 @router.post("/v1/runner/jobs/{job_id}/results", status_code=202)
 async def push_job_results(
     job_id: uuid.UUID,
-    file: Annotated[UploadFile, File(description="The tool's results file.")],
+    file: Annotated[UploadFile, File(description="The tool's results file, gzip allowed.")],
     principal: Runner,
+    session: Session,
+    request: Request,
 ) -> ImportOut:
-    """Push the tool's output for a job. It goes through the same parser as an import."""
-    raise not_implemented()
+    """Push the tool's output for a job. The worker parses it under the same job (ADR 0013),
+    through the same parser as an upload."""
+    job = await _runner_job(session, job_id, principal)
+    imported = await store_upload(session, job.source_id, file, max_import_bytes(request))
+    imported.job_id = job.id
+    job.params = {**job.params, "import_id": str(imported.id)}
+    job.status = "queued"
+    job.locked_by = None
+    job.locked_until = None
+    job.run_after = datetime.now(UTC)
+    await session.commit()
+    await session.refresh(imported)
+    return ImportOut.model_validate(imported, from_attributes=True)

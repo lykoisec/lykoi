@@ -38,7 +38,7 @@ VERSION = _version()
 # Multipart framing around the file: boundaries, headers, the file name.
 _MULTIPART_OVERHEAD = 64 * 1024
 NextHandler = Callable[[Request], Awaitable[Response]]
-_IMPORT_PATH = re.compile(r"^/v1/sources/[^/]+/imports$")
+_IMPORT_PATH = re.compile(r"^/v1/(sources/[^/]+/imports|runner/jobs/[^/]+/results)$")
 
 
 def install_upload_limit(app: FastAPI) -> None:

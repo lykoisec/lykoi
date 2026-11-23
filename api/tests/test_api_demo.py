@@ -50,7 +50,10 @@ def test_sources_and_runners_show_every_state(demo: Demo) -> None:
     assert sources["Wazuh (demo)"]["status"] == "ok"
     assert sources["Wazuh EU (demo)"]["status"] == "error"
     assert "refused" in sources["Wazuh EU (demo)"]["status_detail"]
-    assert [(r["connector"], r["state"]) for r in runners] == [("prowler", "not_running")]
+    assert [(r["connector"], r["state"]) for r in runners] == [
+        ("prowler", "not_running"),
+        ("trivy", "no_token"),
+    ]
     main = sources["Wazuh (demo)"]["id"]
     (run,) = demo.get(f"/v1/sources/{main}/runs")["items"]
     assert run["status"] == "succeeded" and run["result"]["records"] > 0

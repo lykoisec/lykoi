@@ -10,13 +10,21 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, func, or_, select, text, update
+from sqlalchemy import ColumnElement, and_, case, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from lykoi.connectors.sdk import ManagedSource
+from lykoi.core import connectors
 from lykoi.core.db.models import Job, Source
 
 LOCK = timedelta(minutes=30)
+# A runner reports "running" every minute; a lease this long survives a few missed beats.
+RUNNER_LEASE = timedelta(minutes=15)
 MAX_ATTEMPTS = 3
+
+# A managed run whose runner pushed its file: the worker parses it under the same job.
+RUN_WITH_FILE = and_(Job.kind == "run", Job.params.has_key("import_id"))
+FOR_WORKER = or_(Job.kind.in_(("collect", "import")), RUN_WITH_FILE)
 
 
 async def enqueue(
@@ -42,13 +50,22 @@ async def has_pending(session: AsyncSession, source_id: uuid.UUID, kind: str) ->
 
 
 async def claim(
-    session: AsyncSession, worker: str, kinds: tuple[str, ...], source_id: uuid.UUID | None = None
+    session: AsyncSession,
+    worker: str,
+    which: ColumnElement[bool],
+    *,
+    source_id: uuid.UUID | None = None,
+    lock: timedelta = LOCK,
 ) -> Job | None:
-    """Take the oldest due job of these kinds (optionally for one source), or None."""
+    """Take the oldest due job matching ``which`` (optionally for one source), or None.
+
+    A managed run that comes back to the worker with its file keeps its start
+    time and attempt count: parsing it is the same run.
+    """
     now = datetime.now(UTC)
     candidate = (
         select(Job.id)
-        .where(Job.status == "queued", Job.run_after <= now, Job.kind.in_(kinds))
+        .where(Job.status == "queued", Job.run_after <= now, which)
         .order_by(Job.run_after)
         .limit(1)
         .with_for_update(skip_locked=True)
@@ -61,14 +78,33 @@ async def claim(
         .values(
             status="running",
             locked_by=worker,
-            locked_until=now + LOCK,
-            started_at=now,
-            attempts=Job.attempts + 1,
+            locked_until=now + lock,
+            started_at=case((RUN_WITH_FILE, func.coalesce(Job.started_at, now)), else_=now),
+            attempts=case((RUN_WITH_FILE, Job.attempts), else_=Job.attempts + 1),
         )
         .returning(Job)
     )
     await session.commit()
     return job
+
+
+def for_runner(connector: str) -> ColumnElement[bool]:
+    """Runs a runner of ``connector`` may claim: not yet run, for its enabled sources."""
+    sources = select(Source.id).where(
+        Source.connector == connector, Source.mode == "managed", Source.enabled.is_(True)
+    )
+    return and_(Job.kind == "run", ~Job.params.has_key("import_id"), Job.source_id.in_(sources))
+
+
+async def queue_runs(session: AsyncSession, source: Source) -> list[Job]:
+    """Queue one run per target of a managed source (ADR 0013). The caller commits."""
+    cls = connectors.get(source.connector)
+    if cls is None or not issubclass(cls, ManagedSource):
+        return []
+    return [
+        await enqueue(session, source.id, "run", job.model_dump(mode="json"))
+        for job in cls.job_params(source.config)
+    ]
 
 
 async def finish(
@@ -111,12 +147,13 @@ async def recover_stale(session: AsyncSession) -> None:
 
 
 async def schedule_due(session: AsyncSession) -> int:
-    """Queue a collect job for each enabled Connect source that is due. Returns how many."""
+    """Queue the work of every enabled source that is due: a collection for a Connect
+    source, one run per target for a managed one. Returns how many jobs."""
     now = datetime.now(UTC)
     due = await session.scalars(
         select(Source).where(
             Source.enabled.is_(True),
-            Source.mode == "connect",
+            Source.mode.in_(("connect", "managed")),
             or_(
                 Source.last_run_at.is_(None),
                 Source.last_run_at + Source.schedule_minutes * text("interval '1 minute'") <= now,
@@ -125,8 +162,13 @@ async def schedule_due(session: AsyncSession) -> int:
     )
     queued = 0
     for source in due.all():
-        if not await has_pending(session, source.id, "collect"):
+        kind = "collect" if source.mode == "connect" else "run"
+        if await has_pending(session, source.id, kind):
+            continue
+        if kind == "collect":
             await enqueue(session, source.id, "collect")
             queued += 1
+        else:
+            queued += len(await queue_runs(session, source))
     await session.commit()
     return queued

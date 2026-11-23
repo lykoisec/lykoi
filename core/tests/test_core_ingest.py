@@ -337,8 +337,8 @@ def test_due_sources_get_one_collect_job_and_jobs_are_claimed_once(fresh_databas
         await _source(session, last_run_at=datetime.now(UTC))  # ran just now: not due
         queued = await jobs.schedule_due(session)
         queued_again = await jobs.schedule_due(session)
-        first = await jobs.claim(session, "w1", ("collect",))
-        second = await jobs.claim(session, "w2", ("collect",))
+        first = await jobs.claim(session, "w1", jobs.FOR_WORKER)
+        second = await jobs.claim(session, "w2", jobs.FOR_WORKER)
         assert first is not None
         await jobs.finish(session, first.id, error="boom")
         status = await session.scalar(select(Job.status).where(Job.id == first.id))
@@ -364,7 +364,7 @@ def test_stale_jobs_are_requeued(fresh_database_url: str) -> None:
         source = await _source(session)
         job = await jobs.enqueue(session, source)
         await session.commit()
-        await jobs.claim(session, "dead-worker", ("collect",))
+        await jobs.claim(session, "dead-worker", jobs.FOR_WORKER)
         job_row = await session.get(Job, job.id)
         assert job_row is not None
         job_row.locked_until = datetime.now(UTC) - timedelta(minutes=1)

@@ -81,11 +81,7 @@ ROUTES: list[tuple[str, str, Scope, dict[str, Any]]] = [
 
 NO_SCOPE = {"/v1/me", "/v1/sessions", "/v1/sessions/current"}
 
-NOT_BUILT = {
-    ("POST", "/v1/runner/jobs/next"),
-    ("POST", f"/v1/runner/jobs/{ID}/status"),
-    ("POST", f"/v1/runner/jobs/{ID}/results"),
-}
+NOT_BUILT: set[tuple[str, str]] = set()
 
 
 def test_committed_schema_matches_the_code() -> None:

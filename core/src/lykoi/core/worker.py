@@ -155,7 +155,7 @@ async def run_import(factory: async_sessionmaker[AsyncSession], job: Job) -> Non
         log.info("imported %s into source %s: %s", import_id, source_id, stats.summary())
 
 
-RUNNERS = {"collect": run_collect, "import": run_import}
+RUNNERS = {"collect": run_collect, "import": run_import, "run": run_import}
 
 
 async def run_once(factory: async_sessionmaker[AsyncSession], worker_id: str) -> bool:
@@ -163,7 +163,7 @@ async def run_once(factory: async_sessionmaker[AsyncSession], worker_id: str) ->
     async with factory() as session:
         await jobs.recover_stale(session)
         await jobs.schedule_due(session)
-        job = await jobs.claim(session, worker_id, tuple(RUNNERS))
+        job = await jobs.claim(session, worker_id, jobs.FOR_WORKER)
     if job is None:
         return False
     await RUNNERS[job.kind](factory, job)

@@ -17,7 +17,6 @@ from sqlalchemy.exc import IntegrityError
 
 from lykoi.api.db import Session
 from lykoi.api.pagination import count_of, decode, encode
-from lykoi.api.problems import not_implemented
 from lykoi.api.routes.common import Count, Cursor, Limit, SourcesRead, SourcesWrite
 from lykoi.api.schemas import (
     ConnectionTest,
@@ -29,7 +28,14 @@ from lykoi.api.schemas import (
     SourceOut,
     SourceUpdate,
 )
-from lykoi.connectors.sdk import ApiSource, CheckCode, CheckFailed, FileSource, IngestMode
+from lykoi.connectors.sdk import (
+    ApiSource,
+    CheckCode,
+    CheckFailed,
+    FileSource,
+    IngestMode,
+    ManagedSource,
+)
 from lykoi.core import connectors, jobs
 from lykoi.core.db.models import Import, Job, Source
 from lykoi.core.imports import CHUNK_BYTES, DEFAULT_MAX_BYTES, PostgresStore
@@ -60,6 +66,12 @@ def _out(source: Source) -> SourceOut:
             "secrets_stored": source.secrets_encrypted is not None,
         }
     )
+
+
+def _check_targets(cls: type, config: dict[str, Any]) -> None:
+    """A managed source must give its runner something to scan (ADR 0013)."""
+    if issubclass(cls, ManagedSource) and not cls.job_params(config):
+        raise HTTPException(422, "A managed source needs at least one target to scan.")
 
 
 def _job_out(job: Job) -> JobOut:
@@ -161,6 +173,8 @@ async def create_source(body: SourceCreate, principal: SourcesWrite, session: Se
         raise HTTPException(
             422, f"The {body.connector} connector supports these modes: {supported}."
         )
+    if body.mode is IngestMode.MANAGED:
+        _check_targets(cls, config)
     source = Source(
         connector=body.connector,
         name=body.name,
@@ -202,6 +216,8 @@ async def update_source(
             body.config if body.config is not None else source.config,
             secrets,
         )
+        if source.mode == IngestMode.MANAGED.value:
+            _check_targets(connectors.get(source.connector) or object, config)
         source.config = config
     if secrets is not None:
         source.secrets_encrypted = _encrypt(secrets)
@@ -244,7 +260,7 @@ async def test_source(
             return ConnectionTest(
                 ok=True,
                 code="not_applicable",
-                detail="This source receives imports: there is nothing to reach.",
+                detail="Files reach this source from uploads or a runner: nothing to reach.",
                 supported_source_versions=supported,
             )
         result = await asyncio.wait_for(connector.check(), timeout=CHECK_TIMEOUT)
@@ -327,15 +343,30 @@ async def list_runs(
 
 @router.post("/v1/sources/{source_id}/runs", status_code=202)
 async def start_run(source_id: uuid.UUID, principal: SourcesWrite, session: Session) -> JobOut:
-    """Collect now (Connect) or run the scanner now (Managed).
+    """Collect now (Connect) or run the scanner now (Managed: one run per target).
 
-    If a collection is already queued or running, returns that job instead of adding one.
+    If work is already queued or running, returns that job instead of adding more.
     """
     source = await _get(session, source_id)
     if source.mode == IngestMode.IMPORT.value:
         raise HTTPException(409, "This source receives imports. Upload a results file instead.")
     if source.mode == IngestMode.MANAGED.value:
-        raise not_implemented()
+        pending_run = await session.scalar(
+            select(Job)
+            .where(
+                Job.source_id == source.id,
+                Job.kind == "run",
+                Job.status.in_(("queued", "running")),
+            )
+            .order_by(Job.created_at)
+        )
+        if pending_run is not None:
+            return _job_out(pending_run)
+        queued = await jobs.queue_runs(session, source)
+        if not queued:
+            raise HTTPException(422, "This source has no target to scan. Add one in its settings.")
+        await session.commit()
+        return _job_out(queued[0])
     pending = await session.scalar(
         select(Job).where(
             Job.source_id == source.id, Job.kind == "collect", Job.status.in_(("queued", "running"))
@@ -348,6 +379,37 @@ async def start_run(source_id: uuid.UUID, principal: SourcesWrite, session: Sess
 
 def _import_out(imported: Import) -> ImportOut:
     return ImportOut.model_validate(imported, from_attributes=True)
+
+
+async def store_upload(
+    session: Session, source_id: uuid.UUID, file: UploadFile, limit: int
+) -> Import:
+    """Store an uploaded results file in chunks (ADR 0011). The caller queues and commits."""
+    digest = hashlib.sha256()
+
+    async def chunks() -> AsyncIterator[bytes]:
+        size = 0
+        while part := await file.read(CHUNK_BYTES):
+            size += len(part)
+            if size > limit:
+                raise HTTPException(413, too_large(limit))
+            digest.update(part)
+            yield part
+
+    imported = Import(
+        source_id=source_id,
+        filename=(file.filename or "upload")[:255],
+        sha256="",
+        size_bytes=0,
+    )
+    session.add(imported)
+    await session.flush()
+    size = await PostgresStore().write(session, imported.id, chunks())
+    if size == 0:
+        raise HTTPException(422, "The file is empty.")
+    imported.size_bytes = size
+    imported.sha256 = digest.hexdigest()
+    return imported
 
 
 def too_large(limit: int) -> str:
@@ -382,31 +444,7 @@ async def create_import(
         raise HTTPException(
             409, "This source does not receive imports. Only Import sources accept files."
         )
-    limit = max_import_bytes(request)
-    digest = hashlib.sha256()
-
-    async def chunks() -> AsyncIterator[bytes]:
-        size = 0
-        while part := await file.read(CHUNK_BYTES):
-            size += len(part)
-            if size > limit:
-                raise HTTPException(413, too_large(limit))
-            digest.update(part)
-            yield part
-
-    imported = Import(
-        source_id=source.id,
-        filename=(file.filename or "upload")[:255],
-        sha256="",
-        size_bytes=0,
-    )
-    session.add(imported)
-    await session.flush()
-    size = await PostgresStore().write(session, imported.id, chunks())
-    if size == 0:
-        raise HTTPException(422, "The file is empty.")
-    imported.size_bytes = size
-    imported.sha256 = digest.hexdigest()
+    imported = await store_upload(session, source.id, file, max_import_bytes(request))
     job = await jobs.enqueue(session, source.id, "import", {"import_id": str(imported.id)})
     imported.job_id = job.id
     await session.commit()

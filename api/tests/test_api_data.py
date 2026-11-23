@@ -660,7 +660,8 @@ def test_runner_tokens_are_created_on_the_server_and_rotated(api: Api, tmp_path:
 
 
 def test_runners_report_whether_they_are_running(api: Api) -> None:
-    assert api.get("/v1/runners") == []
+    # Trivy can run managed scans, so it is listed even before it has a token.
+    assert [(r["connector"], r["state"]) for r in api.get("/v1/runners")] == [("trivy", "no_token")]
 
     _, plain = create_runner_token(api.url, "prowler")
     idle = api.get("/v1/runners")
@@ -668,9 +669,34 @@ def test_runners_report_whether_they_are_running(api: Api) -> None:
     running = api.get("/v1/runners")
 
     assert [(r["connector"], r["state"], r["token_name"]) for r in idle] == [
-        ("prowler", "not_running", "prowler runner")
+        ("prowler", "not_running", "prowler runner"),
+        ("trivy", "no_token", None),
     ]
     assert running[0]["state"] == "connected" and running[0]["last_seen_at"]
+
+
+def test_ensure_runner_token_keeps_a_valid_token_and_replaces_a_revoked_one(
+    api: Api, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from lykoi.api.admin import main
+    from lykoi.api.settings import get_settings
+
+    monkeypatch.setenv("LYKOI_DATABASE_URL", api.url)
+    get_settings.cache_clear()
+    secret = tmp_path / "runner-token"
+    ensure = ["ensure-runner-token", "trivy", "--output", str(secret)]
+
+    assert main(ensure) == 0
+    first = secret.read_text()
+    assert main(ensure) == 0
+    kept = secret.read_text()
+    (token,) = [t for t in api.get("/v1/tokens")["items"] if t["connector"] == "trivy"]
+    api.call("DELETE", f"/v1/tokens/{token['id']}")
+    assert main(ensure) == 0
+    get_settings.cache_clear()
+
+    assert kept == first and secret.read_text() != first
+    assert secret.stat().st_mode & 0o777 == 0o600
 
 
 def test_the_audit_log_lists_calls_newest_first(api: Api) -> None:
