@@ -17,7 +17,9 @@ Four phases. Each ends with a gate that must be met before moving on. Dates are 
   - with Trivy (import done, [ADR 0011](adr/0011-import-file-storage.md); managed runner done, [ADR 0013](adr/0013-managed-runners-in-practice.md); private registries to come): advisories without a CVE grouped by their ID (done); a finding in several problems when it has several CVEs, advisory keys joined to their CVE, and the source instance in keys of local detection rules;
   - with Prowler (import of AWS and Kubernetes reports done, [ADR 0012](adr/0012-prowler-reports.md); managed runner for AWS done, [ADR 0014](adr/0014-cloud-credentials-for-runners.md); Azure and GCP to come): checks from different tools that declare the same standard control grouped together, compared with Wazuh SCA;
   - each connector adds a golden file of problem keys from recorded data.
-- Enrichment with OpenCTI
+- Nuclei connector, import and managed runner ([ADR 0016](adr/0016-nuclei-scans.md)): the web layer of the graph (done)
+- The context graph for every source ([ADR 0015](adr/0015-context-graph.md)): Prowler, Wazuh and Trivy draw it (done); Nuclei adds domains, web apps and services (done)
+- Threat intelligence enrichment: public feeds first (CISA KEV and EPSS for CVEs; abuse.ch for addresses, domains, URLs and hashes), with no service to run; MISP and OpenCTI as optional connectors for teams that already run them, last
 - Correlation and risk score
 - Portal with first-run assistant and source pages, and MCP server
 - `full` Compose profile with Wazuh
@@ -46,7 +48,7 @@ Four phases. Each ends with a gate that must be met before moving on. Dates are 
 | F1 | Wazuh connector: alerts, agents, vulnerabilities and configuration assessment (SCA) through its API | MVP |
 | F2 | Prowler connector: AWS findings in OCSF | MVP |
 | F3 | Vulnerability connector: Trivy or Nuclei (or DefectDojo as aggregator) | MVP |
-| F4 | OpenCTI enrichment: known IPs, domains and hashes | MVP |
+| F4 | Threat intelligence enrichment: known IPs, domains, URLs, hashes and exploited CVEs, from public feeds; MISP and OpenCTI when a team runs them | MVP |
 | F5 | Normalisation of all events and findings to OCSF | MVP |
 | F6 | Entity inventory (host, IP, user, cloud resource, service) with cross-source resolution | MVP |
 | F7 | Correlation engine: rules that group signals into incidents; Sigma where it fits | MVP |
