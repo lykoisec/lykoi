@@ -156,6 +156,12 @@ def test_an_exploited_vulnerability_the_internet_reaches(fresh_database_url: str
     result = run(fresh_database_url, scenario)
 
     ((rule, status, title, explanation),) = result["opened"]  # db-01 is not exposed
+    # The incident names what reaches the host, not only the host.
+    assert sorted((e["name"], e["role"]) for e in explanation["entities"]) == [
+        ("203.0.113.10", "target"),
+        ("shop.example.com", "target"),
+        ("web-prod-03", "affected"),
+    ]
     assert rule == "lykoi.exploited-vulnerability-exposed" and status == "open"
     assert title == "Exploited vulnerability exposed to the internet: web-prod-03"
     assert explanation["path"] == [

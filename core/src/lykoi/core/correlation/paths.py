@@ -87,20 +87,26 @@ class Graph:
     def previous(self, entity_id: uuid.UUID, kind: str) -> list[uuid.UUID]:
         return [s for k, s in self.into.get(entity_id, []) if k == kind and s in self.entities]
 
-    def exposure(self, target: uuid.UUID) -> list[Step]:
+    def exposure(self, target: uuid.UUID) -> tuple[list[Step], set[uuid.UUID]]:
         """How the internet reaches this entity: a global address it (or a service it
-        exposes) has, and the names that resolve to it. Empty if nothing does."""
+        exposes) has, and the names that resolve to it; and the entities on the way.
+        No steps if nothing does."""
         steps: list[Step] = []
+        on_the_way: set[uuid.UUID] = set()
         holders = [target, *self.next(target, "exposes")]
         for holder in holders:
             for ip in self.next(holder, "has_ip"):
                 if ip in self.global_ips:
                     steps.append(Step(self.name(holder), "has IP", self.name(ip)))
+                    on_the_way |= {holder, ip}
                     for domain in self.previous(ip, "resolves_to"):
                         steps.insert(0, Step(self.name(domain), "resolves to", self.name(ip)))
+                        on_the_way.add(domain)
         for domain in self.previous(target, "resolves_to"):
             steps.insert(0, Step(self.name(domain), "resolves to", self.name(target)))
-        return steps
+            on_the_way.add(domain)
+        on_the_way.discard(target)
+        return steps, on_the_way
 
 
 async def _open_findings(
@@ -144,7 +150,7 @@ async def exploited_and_exposed(session: AsyncSession, graph: Graph) -> list[Pat
         kind = graph.entities[holder].kind
         runners = [holder] if kind in RUNS else graph.previous(holder, "runs_image")
         for target in runners:
-            exposure = graph.exposure(target)
+            exposure, on_the_way = graph.exposure(target)
             if not exposure:
                 continue
             match = matches.setdefault(
@@ -156,6 +162,9 @@ async def exploited_and_exposed(session: AsyncSession, graph: Graph) -> list[Pat
                     evidence=[],
                 ),
             )
+            for entity_id in on_the_way:
+                # The address, the names and the exposed services: how it is reached.
+                match.entities.setdefault(entity_id, graph.role(entity_id, "target"))
             if holder != target:
                 match.path.append(Step(graph.name(target), "runs image", graph.name(holder)))
                 match.entities[holder] = graph.role(holder, "affected")
