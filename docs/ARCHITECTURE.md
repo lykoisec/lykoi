@@ -71,6 +71,7 @@ Defined in [ADR 0004](adr/0004-entity-model-and-resolution.md). The schema lives
 - **Risk score:** 0 to 100 per entity, higher is worse, capped per domain and always explainable (which problem or incident adds what). State findings a collection no longer sees are resolved, and incidents resolve when what they rest on is gone ([ADR 0010](adr/0010-correlation-and-risk.md)).
 - **Imported files:** the API stores uploads (gzip accepted) in PostgreSQL in chunks, in an unlogged table, until the worker spools and parses them; an S3 store can replace it behind the same interface. A file is the whole state of the entities it names, so it resolves only their findings ([ADR 0011](adr/0011-import-file-storage.md)).
 - **Explicit resolution:** a connector can say a record fixes a finding (`resolves`), as Prowler PASS results do for their FAIL; filtered scans then never close what they did not look at ([ADR 0012](adr/0012-prowler-reports.md)).
+- **Managed runs:** the worker queues one job per target of a managed source; the tool's runner claims it, builds the arguments itself from typed parameters, runs the tool without a shell and pushes the file, which the worker parses under the same job ([ADR 0013](adr/0013-managed-runners-in-practice.md)).
 - **Enrichment:** IPs, domains and hashes checked against OpenCTI.
 
 ### API (`api/`)
