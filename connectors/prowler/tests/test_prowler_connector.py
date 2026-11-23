@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The Prowler connector against a real Kubernetes report and Prowler's AWS example."""
+"""The Prowler connector against real Kubernetes and AWS reports and Prowler's AWS example."""
 
 import io
 import json
@@ -14,6 +14,7 @@ from lykoi.connectors.sdk import EntityKind, EntityRef, IngestMode, RawRecord, R
 FIXTURES = Path(__file__).parent / "fixtures"
 K8S = FIXTURES / "kubernetes-kind.ocsf.json"
 AWS = FIXTURES / "aws-upstream-example.ocsf.json"
+AWS_ACCOUNT = FIXTURES / "aws-account.ocsf.json"
 IAC = FIXTURES / "iac-terraform.ocsf.json"
 
 
@@ -94,6 +95,55 @@ def test_aws_results_map_accounts_and_frameworks() -> None:
     assert "CIS-2.0 1.20" in finding["compliance"]["requirements"]
     assert finding["remediation"]["desc"].startswith("Enable IAM Access Analyzer")
     assert finding["severity_id"] == 2
+
+
+def aws_fail(check: str) -> RawRecord:
+    return next(r for r in records(AWS_ACCOUNT) if r.kind == "fail" and r.data["check"] == check)
+
+
+def test_a_real_aws_account_report() -> None:
+    parsed = records(AWS_ACCOUNT)
+
+    kinds = [r.kind for r in parsed]
+    assert kinds.count("fail") == 65 and kinds.count("pass") == 30 and len(parsed) == 95
+
+
+@pytest.mark.parametrize(
+    "check",
+    [
+        "securityhub_enabled",  # ...:hub/unknown
+        "guardduty_is_enabled",  # ...:detector/unknown
+        "config_recorder_all_regions_enabled",  # ...:recorder, named after the account
+        "bedrock_guardrails_configured",  # ...:guardrails
+        "iam_password_policy_minimum_length_14",  # ...:password-policy
+        "iam_root_hardware_mfa_enabled",  # the root user
+    ],
+)
+def test_placeholder_arns_are_findings_on_the_account(check: str) -> None:
+    (account,) = connector().entities(aws_fail(check))
+
+    assert isinstance(account, EntityRef) and account.kind is EntityKind.CLOUD_ACCOUNT
+    assert account.identifiers[0].scheme == "aws_account_id"
+    assert account.identifiers[0].value == "123456789012"
+
+
+def test_an_iam_user_is_a_resource_of_its_account() -> None:
+    finding = aws_fail("iam_user_mfa_enabled_console_access")
+    account, user, link = connector().entities(finding)
+
+    assert isinstance(user, EntityRef) and user.kind is EntityKind.CLOUD_RESOURCE
+    assert user.identifiers[0].scheme == "aws_arn"
+    assert user.identifiers[0].value == "arn:aws:iam::123456789012:user/example-user-2"
+    assert user.display_name == "example-user-2"
+    assert isinstance(link, RelationshipRef) and link.target_entity == account
+    assert dump(finding)["severity_id"] == 4
+
+
+def test_attached_policy_checks_name_the_user_not_the_policy() -> None:
+    _, user, _ = connector().entities(aws_fail("iam_policy_attached_only_to_group_or_roles"))
+
+    assert isinstance(user, EntityRef)
+    assert user.display_name == "example-user-1"
 
 
 def test_iac_reports_are_refused_with_the_reason() -> None:

@@ -42,6 +42,12 @@ RECORDED = {
         },
         {"manager_password": "x", "indexer_password": "y"},
     ),
+    "prowler-aws-account": (
+        "prowler",
+        ROOT / "connectors" / "prowler" / "tests" / "fixtures" / "aws-account.ocsf.json",
+        {},
+        None,
+    ),
     "prowler-kubernetes-kind": (
         "prowler",
         ROOT / "connectors" / "prowler" / "tests" / "fixtures" / "kubernetes-kind.ocsf.json",
