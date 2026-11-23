@@ -269,10 +269,19 @@ def test_a_prowler_pass_resolves_its_fail_and_a_new_fail_reopens_it(api: Api) ->
     filtered = [target]  # a filtered scan: one check only, nothing else is touched
     api.imported(source, json.dumps(filtered).encode())
     assert api.open_findings(source) == 47
+    # A fixed check no longer reads as failed: it takes the check's own name.
+    resolved = api.client.get(
+        "/v1/findings", params={"source_id": source, "status": "resolved"}, headers=api.headers
+    ).json()["items"]
+    assert [f["title"] for f in resolved] == [target["finding_info"]["title"]]
 
     target["status_code"] = "FAIL"
     api.imported(source, json.dumps(filtered).encode())
     assert api.open_findings(source) == 48
+    reopened = api.client.get(
+        "/v1/findings", params={"source_id": source, "status": "new"}, headers=api.headers
+    ).json()["items"]
+    assert f"Failed: {target['finding_info']['title']}" in [f["title"] for f in reopened]
     clusters = api.client.get(
         "/v1/entities", params={"kind": "cloud_account"}, headers=api.headers
     ).json()["items"]

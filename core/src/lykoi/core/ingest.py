@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from lykoi.connectors.sdk import Connector, EntityRef, RawRecord, RelationshipRef
 from lykoi.core.db.models import Finding, FindingEntity, Relationship
 from lykoi.core.problems import problem_columns
-from lykoi.core.resolution import is_state
+from lykoi.core.resolution import RESOLVED_TITLE, is_state
 from lykoi.core.resolve import resolve
 
 log = logging.getLogger(__name__)
@@ -218,7 +218,12 @@ async def _resolve(ctx: _Context, dedup_key: str) -> None:
             Finding.dedup_key == dedup_key,
             Finding.status.in_(("new", "in_progress")),
         )
-        .values(status="resolved", resolved_at=func.now(), resolved_job_id=ctx.job_id)
+        .values(
+            status="resolved",
+            resolved_at=func.now(),
+            resolved_job_id=ctx.job_id,
+            title=RESOLVED_TITLE,
+        )
     )
     ctx.stats.resolved += int(result.rowcount)  # type: ignore[attr-defined]
 

@@ -12,10 +12,16 @@ from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import exists, update
+from sqlalchemy import exists, func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lykoi.core.db.models import Finding, FindingEntity
+
+# A failed check's title says what is wrong ("Failed: root account has MFA enabled");
+# once it is fixed, the check's own name, which says what should be true, reads right.
+RESOLVED_TITLE = func.coalesce(
+    func.nullif(Finding.ocsf[("compliance", "checks", "0", "name")].astext, ""), Finding.title
+)
 
 
 def is_state(ocsf: dict[str, Any]) -> bool:
@@ -56,7 +62,12 @@ async def resolve_missing(
     result = await session.execute(
         update(Finding)
         .where(*conditions)
-        .values(status="resolved", resolved_at=datetime.now(UTC), resolved_job_id=job_id)
+        .values(
+            status="resolved",
+            resolved_at=datetime.now(UTC),
+            resolved_job_id=job_id,
+            title=RESOLVED_TITLE,
+        )
     )
     await session.commit()
     return int(result.rowcount)  # type: ignore[attr-defined]
