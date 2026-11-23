@@ -43,13 +43,28 @@ test("an entity shows its identifiers, findings, a merge suggestion and its grap
   await expect(page.getByRole("heading", { level: 1 })).toContainText("web-prod-03");
   await expect(page.getByText("wazuh-demo:003")).toBeVisible();
   await expect(page.getByText("254 open findings, the worst high.")).toBeVisible();
-  await expect(page.getByText(/Latest 5 of 254/)).toBeVisible();
+  await expect(page.getByText(/The worst 5 of 254/)).toBeVisible();
 
-  const node = page.getByRole("button", { name: /^22\/tcp \(sshd\)\s?, service, exposes/ });
+  const node = page.getByRole("button", {
+    name: /^22\/tcp \(sshd\)\s?Medium\s?, service, exposes/,
+  });
   await node.click();
   await expect(node).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText(/exposes \(from this entity\)/)).toBeVisible();
   await axe(page);
+
+  // A full column: no node covers another's name or severity.
+  await expect(page.getByText("more services")).toBeVisible();
+  const boxes = await page
+    .locator("[class*=graph] button")
+    .evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().toJSON() as DOMRect));
+  for (const [i, a] of boxes.entries()) {
+    for (const b of boxes.slice(i + 1)) {
+      const apart =
+        a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+      expect(apart, `nodes at ${a.top} and ${b.top} overlap`).toBe(true);
+    }
+  }
 
   await page.getByRole("button", { name: "Not the same" }).click();
   await expect(page.getByRole("heading", { name: "Needs a decision" })).toBeHidden();

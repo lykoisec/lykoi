@@ -38,6 +38,10 @@ const COLUMN_ORDER: EntityKind[] = [
 ];
 
 const PER_COLUMN = 6;
+/** Room for one node: its circle, name and worst severity (about 88px) plus a gap. */
+const SLOT = 96;
+/** Space above and below the nodes' plane, for the first and last labels. */
+const PLANE_INSET = 40;
 
 interface Node {
   entity: Summary;
@@ -66,6 +70,7 @@ function layout(relationships: Relationship[]) {
   const centreIndex = Math.ceil(kinds.length / 2);
   const nodes: Node[] = [];
   const groups: Group[] = [];
+  let mostSlots = 1;
   kinds.forEach((kind, i) => {
     const column = i < centreIndex ? i : i + 1;
     const x = ((column + 0.5) / columns) * 100;
@@ -74,6 +79,7 @@ function layout(relationships: Relationship[]) {
     );
     const shown = list.slice(0, PER_COLUMN);
     const slots = shown.length + (list.length > PER_COLUMN ? 1 : 0);
+    mostSlots = Math.max(mostSlots, slots);
     shown.forEach((relationship, j) => {
       nodes.push({ entity: relationship.entity, relationship, x, y: ((j + 0.5) / slots) * 100 });
     });
@@ -81,7 +87,13 @@ function layout(relationships: Relationship[]) {
       groups.push({ kind, hidden: list.length - PER_COLUMN, x, y: ((slots - 0.5) / slots) * 100 });
     }
   });
-  return { nodes, groups, centre: { x: ((centreIndex + 0.5) / columns) * 100, y: 50 } };
+  return {
+    nodes,
+    groups,
+    centre: { x: ((centreIndex + 0.5) / columns) * 100, y: 50 },
+    // Grow with the longest column, so nodes never cover each other's labels.
+    minHeight: mostSlots * SLOT + PLANE_INSET,
+  };
 }
 
 function tone(severity: Summary["worst_severity"]): string {
@@ -103,56 +115,63 @@ export function Graph({
   onSelect: (id: string) => void;
   tall?: boolean;
 }) {
-  const { nodes, groups, centre: c } = useMemo(() => layout(relationships), [relationships]);
+  const {
+    nodes,
+    groups,
+    centre: c,
+    minHeight,
+  } = useMemo(() => layout(relationships), [relationships]);
   // Read the clock once per mount, for "not seen for 7 days" edges.
   const [now] = useState(() => Date.now());
   return (
-    <div className={`${styles.graph} ${tall ? styles.tall : ""}`}>
-      <svg className={styles.edges} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-        {nodes.map((node) => {
-          const stale = now - new Date(node.relationship.last_seen).getTime() > 7 * 24 * 3600_000;
-          return (
-            <line
-              key={`${node.entity.id}-${node.relationship.kind}`}
-              x1={c.x}
-              y1={c.y}
-              x2={node.x}
-              y2={node.y}
-              className={stale ? styles.stale : styles.edge}
-              vectorEffect="non-scaling-stroke"
-            />
-          );
-        })}
-      </svg>
-      <NodeButton
-        entity={centre}
-        x={c.x}
-        y={c.y}
-        isCentre
-        isSelected={selected === centre.id}
-        onPress={() => onSelect(centre.id)}
-      />
-      {nodes.map((node) => (
+    <div className={`${styles.graph} ${tall ? styles.tall : ""}`} style={{ minHeight }}>
+      <div className={styles.plane}>
+        <svg className={styles.edges} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+          {nodes.map((node) => {
+            const stale = now - new Date(node.relationship.last_seen).getTime() > 7 * 24 * 3600_000;
+            return (
+              <line
+                key={`${node.entity.id}-${node.relationship.kind}`}
+                x1={c.x}
+                y1={c.y}
+                x2={node.x}
+                y2={node.y}
+                className={stale ? styles.stale : styles.edge}
+                vectorEffect="non-scaling-stroke"
+              />
+            );
+          })}
+        </svg>
         <NodeButton
-          key={`${node.entity.id}-${node.relationship.kind}`}
-          entity={node.entity}
-          x={node.x}
-          y={node.y}
-          link={RELATIONSHIP_WORD[node.relationship.kind]}
-          isSelected={selected === node.entity.id}
-          onPress={() => onSelect(node.entity.id)}
+          entity={centre}
+          x={c.x}
+          y={c.y}
+          isCentre
+          isSelected={selected === centre.id}
+          onPress={() => onSelect(centre.id)}
         />
-      ))}
-      {groups.map((group) => (
-        <span
-          key={group.kind}
-          className={styles.group}
-          style={{ left: `${group.x}%`, top: `${group.y}%` }}
-        >
-          <span className={styles.groupCircle}>+{formatNumber(group.hidden)}</span>
-          <span className={styles.label}>more {KIND[group.kind].other}</span>
-        </span>
-      ))}
+        {nodes.map((node) => (
+          <NodeButton
+            key={`${node.entity.id}-${node.relationship.kind}`}
+            entity={node.entity}
+            x={node.x}
+            y={node.y}
+            link={RELATIONSHIP_WORD[node.relationship.kind]}
+            isSelected={selected === node.entity.id}
+            onPress={() => onSelect(node.entity.id)}
+          />
+        ))}
+        {groups.map((group) => (
+          <span
+            key={group.kind}
+            className={styles.group}
+            style={{ left: `${group.x}%`, top: `${group.y}%` }}
+          >
+            <span className={styles.groupCircle}>+{formatNumber(group.hidden)}</span>
+            <span className={styles.label}>more {KIND[group.kind].other}</span>
+          </span>
+        ))}
+      </div>
     </div>
   );
 }

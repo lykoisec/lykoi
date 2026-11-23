@@ -264,13 +264,24 @@ export const HOST_DETAIL = {
       first_seen: "2026-11-09T12:00:00Z",
       last_seen: "2026-11-21T11:00:00Z",
     },
+    // More services than a column shows, each with a severity word under its name:
+    // the most crowded graph a real host draws.
     ...[
       ["22/tcp (sshd)", "c3"],
       ["443/tcp (nginx)", "c4"],
+      ["80/tcp (nginx)", "c5"],
+      ["5432/tcp (postgres)", "c6"],
+      ["6379/tcp (redis)", "c7"],
+      ["9100/tcp (node_exporter)", "c8"],
+      ["8080/tcp (java)", "c9"],
+      ["25/tcp (postfix)", "ca"],
     ].map(([name, n]) => ({
       kind: "exposes",
       direction: "outgoing",
-      entity: summary(`00000000-0000-4000-8000-0000000000${n}`, "service", name ?? ""),
+      entity: summary(`00000000-0000-4000-8000-0000000000${n}`, "service", name ?? "", {
+        open_findings: 2,
+        worst_severity: "medium",
+      }),
       first_seen: "2026-11-09T12:00:00Z",
       last_seen: "2026-11-21T11:00:00Z",
     })),

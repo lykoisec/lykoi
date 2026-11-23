@@ -12,6 +12,12 @@
   min-height: 420px;
 }
 
+/* Nodes are placed in percent of this plane; the space below it holds the last label. */
+.plane {
+  position: absolute;
+  inset: 8px 0 32px;
+}
+
 .edges {
   position: absolute;
   inset: 0;
