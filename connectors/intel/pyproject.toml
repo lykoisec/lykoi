@@ -1,0 +1,24 @@
+[project]
+name = "lykoi-connector-intel"
+version = "0.1.0"
+description = "Lykoi threat intelligence feeds: CISA KEV and FIRST EPSS."
+license = "AGPL-3.0-or-later"
+requires-python = ">=3.12"
+dependencies = [
+    "lykoi-connector-sdk",
+    "httpx>=0.28.1",
+    "pydantic>=2.14.3",
+]
+
+[project.entry-points."lykoi.connectors"]
+intel = "lykoi.connectors.intel:IntelFeedsConnector"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lykoi"]
+
+[tool.uv.sources]
+lykoi-connector-sdk = { workspace = true }

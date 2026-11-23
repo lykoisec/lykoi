@@ -17,6 +17,14 @@ from lykoi.connectors.sdk.connector import (
     NoSettings,
     RunnerSpec,
 )
+from lykoi.connectors.sdk.intel import (
+    INDICATOR_TYPE,
+    MATCHED_KINDS,
+    CveFact,
+    Indicator,
+    IntelSource,
+    match_record,
+)
 from lykoi.connectors.sdk.jsonstream import iter_json_array
 from lykoi.connectors.sdk.models import (
     REFERENCE_IDENTIFIERS,
@@ -41,6 +49,8 @@ from lykoi.connectors.sdk.models import (
 )
 
 __all__ = [
+    "INDICATOR_TYPE",
+    "MATCHED_KINDS",
     "REFERENCE_IDENTIFIERS",
     "RELATIONSHIP_PAIRS",
     "STRENGTH",
@@ -50,13 +60,16 @@ __all__ = [
     "CheckResult",
     "Connector",
     "ConnectorInfo",
+    "CveFact",
     "EntityKind",
     "EntityRef",
     "FileSource",
     "FindingRole",
     "Identifier",
     "IdentifierScheme",
+    "Indicator",
     "IngestMode",
+    "IntelSource",
     "ManagedSource",
     "NoSettings",
     "RawRecord",
@@ -69,5 +82,6 @@ __all__ = [
     "ip_entity",
     "is_global",
     "iter_json_array",
+    "match_record",
     "strength",
 ]

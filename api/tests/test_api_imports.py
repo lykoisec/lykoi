@@ -376,3 +376,47 @@ def test_a_nuclei_scan_draws_the_web_layer_and_a_later_scan_resolves_it(api: Api
     fixed = [line for line in scan.read_text().splitlines() if "prometheus-metrics" not in line]
     api.imported(source, ("\n".join(fixed) + "\n").encode())
     assert api.open_findings(source) == 0
+
+
+def test_a_cve_problem_says_whether_it_is_exploited(api: Api) -> None:
+    """ADR 0017: KEV and EPSS facts show on the CVE's problem."""
+    from datetime import UTC, date, datetime
+
+    from lykoi.core.db.models import CveIntel
+
+    source = api.source("trivy")
+    assert api.imported(source, REPORT.read_bytes())["status"] == "done"
+    groups = api.client.get(
+        "/v1/findings/groups", params={"kind": "vulnerability", "limit": 200}, headers=api.headers
+    ).json()["items"]
+    cve = next(g["key"][4:] for g in groups if g["key"].startswith("cve:"))
+    feed = api.source("intel", mode="connect")
+    engine = create_engine(normalise_url(api.url))
+    with Session(engine) as session:
+        session.add(
+            CveIntel(
+                cve=cve,
+                source_id=feed,
+                kev=True,
+                kev_added=date(2026, 11, 1),
+                ransomware=False,
+                epss=0.42,
+                epss_percentile=0.97,
+                collected_at=datetime.now(UTC),
+            )
+        )
+        session.commit()
+    engine.dispose()
+
+    detail = api.client.get(f"/v1/findings/groups/cve:{cve}", headers=api.headers).json()
+    assert detail["exploitation"] == {
+        "kev": True,
+        "kev_added": "2026-11-01",
+        "ransomware": False,
+        "epss": 0.42,
+        "epss_percentile": 0.97,
+    }
+    others = api.client.get(
+        "/v1/findings/groups", params={"kind": "vulnerability", "limit": 200}, headers=api.headers
+    ).json()["items"]
+    assert all(g["exploitation"] is None for g in others if g["key"] != f"cve:{cve}")

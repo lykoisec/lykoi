@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy import exists, func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from lykoi.connectors.sdk import INDICATOR_TYPE
 from lykoi.core.db.models import Finding, FindingEntity
 
 # A failed check's title says what is wrong ("Failed: root account has MFA enabled");
@@ -25,8 +26,14 @@ RESOLVED_PROBLEM_TITLE = func.coalesce(_CHECK_NAME, Finding.problem_title)
 
 
 def is_state(ocsf: dict[str, Any]) -> bool:
-    """Compliance findings and findings about vulnerabilities describe a state."""
-    return int(ocsf.get("class_uid", 0)) == 2003 or bool(ocsf.get("vulnerabilities"))
+    """Compliance findings, findings about vulnerabilities and indicator matches (open
+    while a feed lists the indicator, ADR 0017) describe a state."""
+    types = (ocsf.get("finding_info") or {}).get("types") or []
+    return (
+        int(ocsf.get("class_uid", 0)) == 2003
+        or bool(ocsf.get("vulnerabilities"))
+        or INDICATOR_TYPE in types
+    )
 
 
 async def resolve_missing(

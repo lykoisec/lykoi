@@ -17,6 +17,7 @@ from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lykoi.core.db.models import Entity, Finding, FindingEntity, Incident, RiskContribution
+from lykoi.core.intel import cve_facts
 
 # Points for the worst open severity of one problem on one entity.
 FINDING_POINTS = {5: 10.0, 6: 10.0, 4: 5.0, 3: 2.0, 2: 0.5}
@@ -42,6 +43,8 @@ def domain_of(problem_key: str, entity_kind: str) -> str:
     """Which part of the estate a problem is about."""
     if problem_key.startswith(("cve:", "advisory:")):
         return "vulnerability"
+    if ":rule:indicator:" in problem_key:
+        return "threat_intel"  # a feed lists it as malicious (ADR 0017)
     if IAM_CHECK.match(problem_key):
         return "identity"  # who can do what in a cloud: users, roles, policies, root
     if entity_kind in ("cloud_account", "cloud_resource"):
@@ -51,6 +54,26 @@ def domain_of(problem_key: str, entity_kind: str) -> str:
     if entity_kind == "ip":
         return "network"
     return "endpoint"
+
+
+# EPSS at or above this counts as at least high (ADR 0017).
+EPSS_HIGH = 0.5
+
+
+def exploited(worst: int, fact: dict[str, Any] | None) -> tuple[int, str]:
+    """A CVE's weight once the world's use of it is known: in CISA KEV it counts as
+    critical, with an EPSS of 0.5 or more as at least high. Returns the rank and why."""
+    if not fact:
+        return worst, ""
+    if fact.get("kev"):
+        why = "exploited in the wild, CISA KEV"
+        if fact.get("ransomware"):
+            why += ", used in ransomware"
+        return max(worst, 5), why
+    epss = fact.get("epss")
+    if epss is not None and epss >= EPSS_HIGH and worst < 4:
+        return 4, f"EPSS {epss:.2f}: likely to be exploited"
+    return worst, ""
 
 
 @dataclass
@@ -114,11 +137,18 @@ async def recompute(session: AsyncSession) -> int:
         .group_by(FindingEntity.entity_id, Entity.kind, Finding.problem_key, Finding.problem_title)
     )
     lines: dict[uuid.UUID, list[_Line]] = defaultdict(list)
-    for entity_id, kind, key, title, worst, count, finding_id, finding_time in rows:
-        points = FINDING_POINTS.get(int(worst), 0.0)
+    found = list(rows)
+    facts = await cve_facts(session, [key[4:] for _, _, key, *_ in found if key.startswith("cve:")])
+    for entity_id, kind, key, title, worst, count, finding_id, finding_time in found:
+        worst, why = exploited(int(worst), facts.get(key[4:]) if key.startswith("cve:") else None)
+        points = FINDING_POINTS.get(worst, 0.0)
         if not points:
             continue
-        reason = f"{WORDS[int(worst)]}: {title}" + (f" ({count} findings)" if count > 1 else "")
+        reason = (
+            f"{WORDS[worst]}: {title}"
+            + (f" ({why})" if why else "")
+            + (f" ({count} findings)" if count > 1 else "")
+        )
         lines[entity_id].append(
             _Line(entity_id, domain_of(key, kind), points, reason[:500], (finding_id, finding_time))
         )

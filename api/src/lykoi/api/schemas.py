@@ -8,7 +8,7 @@ instructions.
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 
@@ -211,6 +211,18 @@ class FindingDetail(FindingOut):
     ocsf: UntrustedObject = Field(description="The full OCSF record, as normalised.")
 
 
+class Exploitation(Model):
+    """What threat intelligence knows about a CVE (ADR 0017)."""
+
+    kev: bool = Field(description="In CISA's catalogue of known exploited vulnerabilities.")
+    kev_added: date | None = Field(default=None, description="When CISA added it.")
+    ransomware: bool = Field(description="Known to be used in ransomware campaigns.")
+    epss: float | None = Field(
+        default=None, ge=0, le=1, description="FIRST EPSS: chance of exploitation in 30 days."
+    )
+    epss_percentile: float | None = Field(default=None, ge=0, le=1)
+
+
 class FindingGroupOut(Model):
     """One problem (a CVE, a check or a rule) and every finding that reports it."""
 
@@ -229,6 +241,10 @@ class FindingGroupOut(Model):
     first_seen: AwareDatetime
     last_seen: AwareDatetime
     sources: list[str] = Field(description="Names of the sources that reported it.")
+    exploitation: Exploitation | None = Field(
+        default=None,
+        description="For a CVE: what threat intelligence sources know (ADR 0017).",
+    )
 
 
 class FindingGroupPage(Page[FindingGroupOut]):

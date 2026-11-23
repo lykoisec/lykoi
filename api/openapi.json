@@ -671,6 +671,68 @@
         "title": "ExplanationRule",
         "type": "object"
       },
+      "Exploitation": {
+        "additionalProperties": false,
+        "description": "What threat intelligence knows about a CVE (ADR 0017).",
+        "properties": {
+          "epss": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "FIRST EPSS: chance of exploitation in 30 days.",
+            "title": "Epss"
+          },
+          "epss_percentile": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Epss Percentile"
+          },
+          "kev": {
+            "description": "In CISA's catalogue of known exploited vulnerabilities.",
+            "title": "Kev",
+            "type": "boolean"
+          },
+          "kev_added": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When CISA added it.",
+            "title": "Kev Added"
+          },
+          "ransomware": {
+            "description": "Known to be used in ransomware campaigns.",
+            "title": "Ransomware",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kev",
+          "ransomware"
+        ],
+        "title": "Exploitation",
+        "type": "object"
+      },
       "FindingDetail": {
         "additionalProperties": false,
         "properties": {
@@ -884,6 +946,17 @@
             "title": "Entities By Kind",
             "type": "object"
           },
+          "exploitation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Exploitation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a CVE: what threat intelligence sources know (ADR 0017)."
+          },
           "findings": {
             "description": "Findings in this problem that match the filters.",
             "minimum": 1.0,
@@ -991,6 +1064,17 @@
             },
             "title": "Entities By Kind",
             "type": "object"
+          },
+          "exploitation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Exploitation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a CVE: what threat intelligence sources know (ADR 0017)."
           },
           "findings": {
             "description": "Findings in this problem that match the filters.",

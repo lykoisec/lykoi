@@ -19,8 +19,8 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from lykoi.connectors.sdk import ApiSource, FileSource
-from lykoi.core import jobs
+from lykoi.connectors.sdk import ApiSource, FileSource, IntelSource
+from lykoi.core import intel, jobs
 from lykoi.core.correlation import correlate
 from lykoi.core.db import normalise_url
 from lykoi.core.db.models import Import, Job, Source
@@ -48,6 +48,18 @@ async def _correlate(session: AsyncSession, source_id: uuid.UUID, started: datet
         log.exception("correlation after source %s failed", source_id)
 
 
+async def _mark(session: AsyncSession, started: datetime, job_id: uuid.UUID) -> None:
+    """New entities may be on a feed: match intelligence again (ADR 0017). A failure here
+    is logged, never the ingest's."""
+    try:
+        found = await intel.match(session, started=started, job_id=job_id)
+        if found.matches or found.resolved:
+            log.info("intelligence: %s", found.summary())
+    except Exception:
+        await session.rollback()
+        log.exception("matching intelligence failed")
+
+
 async def run_collect(factory: async_sessionmaker[AsyncSession], job: Job) -> None:
     started = job.started_at or datetime.now(UTC)
     async with factory() as session:
@@ -60,6 +72,20 @@ async def run_collect(factory: async_sessionmaker[AsyncSession], job: Job) -> No
             connector = build(source)
             if not isinstance(connector, ApiSource):
                 raise SourceError(f"The {source.connector} connector cannot collect from an API.")
+            if isinstance(connector, IntelSource):
+                # Feeds are kept, never ingested as entities; then marked where they match.
+                stored = await intel.store(
+                    session, source.id, connector, connector.collect(), collected_at=started
+                )
+                found = await intel.match(session, started=started, job_id=job.id)
+                stored.matches, stored.resolved = found.matches, found.resolved
+                await _correlate(session, source_id, started)
+                await record_run(
+                    session, source_id, started=started, ok=True, detail=stored.summary()
+                )
+                await jobs.finish(session, job.id, result=stored.as_dict())
+                log.info("collected intelligence source %s: %s", source_id, stored.summary())
+                return
             since = source.last_success_at - OVERLAP if source.last_success_at else None
             stats = await ingest(
                 session,
@@ -73,6 +99,7 @@ async def run_collect(factory: async_sessionmaker[AsyncSession], job: Job) -> No
                 stats.resolved = await resolve_missing(
                     session, source_id, collected_since=started, job_id=job.id
                 )
+            await _mark(session, started, job.id)
         except Exception as error:
             await session.rollback()
             detail = str(error) if isinstance(error, SourceError) else f"Collection failed: {error}"
@@ -139,6 +166,7 @@ async def run_import(factory: async_sessionmaker[AsyncSession], job: Job) -> Non
                     job_id=job.id,
                     entities=stats.entities,
                 )
+            await _mark(session, started, job.id)
         except Exception as error:
             await session.rollback()
             known = isinstance(error, (SourceError, ValueError))

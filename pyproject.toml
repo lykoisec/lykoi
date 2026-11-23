@@ -13,6 +13,7 @@ dependencies = [
     "lykoi-connector-prowler",
     "lykoi-runner",
     "lykoi-connector-trivy",
+    "lykoi-connector-intel",
     "lykoi-connector-nuclei",
     "lykoi-connector-wazuh",
     "lykoi-core",
@@ -37,6 +38,7 @@ members = [
     "connectors/sdk",
     "connectors/prowler",
     "connectors/trivy",
+    "connectors/intel",
     "connectors/nuclei",
     "connectors/wazuh",
     "runners/client",
@@ -50,6 +52,7 @@ lykoi-cli = { workspace = true }
 lykoi-connector-sdk = { workspace = true }
 lykoi-connector-prowler = { workspace = true }
 lykoi-connector-trivy = { workspace = true }
+lykoi-connector-intel = { workspace = true }
 lykoi-connector-nuclei = { workspace = true }
 lykoi-connector-wazuh = { workspace = true }
 lykoi-runner = { workspace = true }
@@ -65,9 +68,11 @@ src = [
     "connectors/sdk/src",
     "connectors/prowler/src",
     "connectors/trivy/src",
+    "connectors/intel/src",
     "connectors/nuclei/src",
     "connectors/prowler/src",
     "connectors/trivy/src",
+    "connectors/intel/src",
     "connectors/nuclei/src",
     "connectors/wazuh/src",
     "runners/client/src",
@@ -97,6 +102,7 @@ mypy_path = [
     "connectors/sdk/src",
     "connectors/prowler/src",
     "connectors/trivy/src",
+    "connectors/intel/src",
     "connectors/nuclei/src",
     "connectors/wazuh/src",
     "runners/client/src",
@@ -109,6 +115,7 @@ files = [
     "connectors/sdk/src",
     "connectors/prowler/src",
     "connectors/trivy/src",
+    "connectors/intel/src",
     "connectors/nuclei/src",
     "connectors/wazuh/src",
     "runners/client/src",
@@ -121,6 +128,7 @@ files = [
     "connectors/sdk/tests",
     "connectors/prowler/tests",
     "connectors/trivy/tests",
+    "connectors/intel/tests",
     "connectors/nuclei/tests",
     "connectors/wazuh/tests",
     "runners/client/tests",
@@ -146,6 +154,7 @@ testpaths = [
     "connectors/sdk/tests",
     "connectors/prowler/tests",
     "connectors/trivy/tests",
+    "connectors/intel/tests",
     "connectors/nuclei/tests",
     "connectors/wazuh/tests",
     "runners/client/tests",

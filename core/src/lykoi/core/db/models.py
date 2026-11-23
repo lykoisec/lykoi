@@ -7,7 +7,7 @@ partitioned by month in the migration; the ORM maps it like any other table.
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -15,7 +15,9 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
+    Float,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -389,6 +391,48 @@ class Job(Base):
     error: Mapped[str | None] = mapped_column(Text)
     # What the run did: counts from ingest (lykoi.core.ingest.IngestStats.as_dict).
     result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+
+
+class IntelIndicator(Base):
+    """An indicator an intelligence source lists (ADR 0017). Never an entity: it is
+    matched against the identifiers of entities other sources reported."""
+
+    __tablename__ = "intel_indicators"
+    __table_args__ = (
+        UniqueConstraint(
+            "source_id", "scheme", "value", "feed", "threat", name="uq_intel_indicators"
+        ),
+        Index("ix_intel_indicators_scheme_value", "scheme", "value"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sources.id", ondelete="CASCADE"))
+    scheme: Mapped[str] = mapped_column(Text)
+    value: Mapped[str] = mapped_column(Text)
+    feed: Mapped[str] = mapped_column(Text)
+    threat: Mapped[str] = mapped_column(Text)
+    confidence: Mapped[int] = mapped_column(SmallInteger)
+    reference: Mapped[str | None] = mapped_column(Text)
+    url: Mapped[str | None] = mapped_column(Text)
+    first_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CveIntel(Base):
+    """What intelligence sources know about one CVE: KEV and EPSS (ADR 0017)."""
+
+    __tablename__ = "cve_intel"
+
+    cve: Mapped[str] = mapped_column(Text, primary_key=True)
+    source_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sources.id", ondelete="CASCADE"), primary_key=True
+    )
+    kev: Mapped[bool | None] = mapped_column(Boolean)
+    kev_added: Mapped[date | None] = mapped_column(Date)
+    ransomware: Mapped[bool | None] = mapped_column(Boolean)
+    epss: Mapped[float | None] = mapped_column(Float)
+    epss_percentile: Mapped[float | None] = mapped_column(Float)
+    collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class Import(Base):

@@ -22,9 +22,10 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lykoi.api.schemas import FindingGroupOut, Severity
+from lykoi.api.schemas import Exploitation, FindingGroupOut, Severity
 from lykoi.connectors.sdk import EntityKind
 from lykoi.core.db.models import Entity, Finding, FindingEntity, Source
+from lykoi.core.intel import cve_facts
 from lykoi.core.problems import kind_of
 
 # Severity order for "worst first": OCSF "other" (99) ranks with unknown.
@@ -157,8 +158,12 @@ async def build(
             select(Source.id, Source.name).where(Source.id.in_(source_ids))
         )
         names = {source_id: name for source_id, name in named}
+    known = await cve_facts(session, [k[4:] for k in keys if k.startswith("cve:")])
     return [
         FindingGroupOut(
+            exploitation=Exploitation.model_validate(known[row.key[4:]])
+            if row.key.startswith("cve:") and row.key[4:] in known
+            else None,
             key=row.key,
             kind=kind_of(row.key),
             title=row.title,
