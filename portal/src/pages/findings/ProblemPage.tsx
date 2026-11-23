@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** One problem: what it is, how to fix it, what it affects and every source finding (spec 4.7). */
+import { Exploitation } from "../../components/Exploitation";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
@@ -104,6 +105,7 @@ export function ProblemPage() {
           </span>
         </p>
         <h1 className={styles.title}>{group.title}</h1>
+        <Exploitation facts={group.exploitation} />
       </header>
 
       <div className={styles.cards}>

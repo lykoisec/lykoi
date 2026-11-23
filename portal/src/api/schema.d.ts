@@ -1056,6 +1056,34 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * Exploitation
+         * @description What threat intelligence knows about a CVE (ADR 0017).
+         */
+        Exploitation: {
+            /**
+             * Epss
+             * @description FIRST EPSS: chance of exploitation in 30 days.
+             */
+            epss?: number | null;
+            /** Epss Percentile */
+            epss_percentile?: number | null;
+            /**
+             * Kev
+             * @description In CISA's catalogue of known exploited vulnerabilities.
+             */
+            kev: boolean;
+            /**
+             * Kev Added
+             * @description When CISA added it.
+             */
+            kev_added?: string | null;
+            /**
+             * Ransomware
+             * @description Known to be used in ransomware campaigns.
+             */
+            ransomware: boolean;
+        };
         /** FindingDetail */
         FindingDetail: {
             /**
@@ -1170,6 +1198,8 @@ export interface components {
             entities_by_kind: {
                 [key: string]: number;
             };
+            /** @description For a CVE: what threat intelligence sources know (ADR 0017). */
+            exploitation?: components["schemas"]["Exploitation"] | null;
             /**
              * Findings
              * @description Findings in this problem that match the filters.
@@ -1232,6 +1262,8 @@ export interface components {
             entities_by_kind: {
                 [key: string]: number;
             };
+            /** @description For a CVE: what threat intelligence sources know (ADR 0017). */
+            exploitation?: components["schemas"]["Exploitation"] | null;
             /**
              * Findings
              * @description Findings in this problem that match the filters.

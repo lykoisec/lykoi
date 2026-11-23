@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { Exploitation } from "../../components/Exploitation";
 import { Link } from "react-router";
 
 import { Loading, LoadError } from "../../components/BlockState";
@@ -34,6 +35,7 @@ export function ProblemPanel({ group }: { group: Group }) {
         </span>
       </p>
       <h2 className={styles.title}>{group.title}</h2>
+      <Exploitation facts={group.exploitation} />
 
       {detail.isPending && <Loading label="Loading the problem" rows={2} />}
       {detail.isError && <LoadError what="the problem" error={detail.error} />}

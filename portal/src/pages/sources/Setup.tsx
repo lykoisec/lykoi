@@ -20,7 +20,7 @@ import styles from "./Sources.module.css";
 
 /** Tools on the way (ROADMAP F2, F3, F7): said plainly until their connectors exist. */
 const COMING: Record<string, string> = {
-  opencti: "OpenCTI (threat intelligence)",
+  opencti: "MISP and OpenCTI (threat intelligence platforms)",
 };
 
 export function Setup() {

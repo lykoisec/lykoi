@@ -28,6 +28,9 @@ test("lists problems worst first, with counts and filters in the URL", async ({ 
 
   await expect(problems).toHaveCount(5);
   await expect(problems.first()).toContainText("CVE-2023-38408");
+  // Threat intelligence says why it is first (ADR 0017).
+  await expect(problems.first()).toContainText("Exploited");
+  await expect(problems.first()).toContainText("EPSS 83%");
   await expect(page.getByText("5 problems in the last 7 days")).toBeVisible();
   await expect(page.getByRole("button", { name: /High\s+12/ })).toBeVisible();
 

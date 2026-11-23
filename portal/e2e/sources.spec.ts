@@ -26,7 +26,7 @@ test("an empty install opens setup, and connecting tests and reports why it fail
   await open(page, "/", { empty: true });
   await expect(page).toHaveURL(/\/setup$/);
   await expect(page.getByRole("heading", { name: "Set up your sources" })).toBeVisible();
-  await expect(page.getByText(/On the way: OpenCTI/)).toBeVisible();
+  await expect(page.getByText(/On the way: MISP and OpenCTI/)).toBeVisible();
 
   await page.getByLabel("Wazuh API URL").fill("https://wazuh.example:55000");
   await page.getByLabel("Wazuh indexer URL").fill("https://wazuh.example:9200");

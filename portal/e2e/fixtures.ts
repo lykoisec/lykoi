@@ -70,6 +70,14 @@ export const GROUPS = [
     first_seen: "2026-11-17T09:00:00Z",
     last_seen: "2026-11-17T09:00:00Z",
     sources: ["Wazuh (demo)"],
+    // OpenSSH's ssh-agent flaw: in CISA KEV, with a high EPSS (ADR 0017).
+    exploitation: {
+      kev: true,
+      kev_added: "2026-10-01",
+      ransomware: false,
+      epss: 0.83,
+      epss_percentile: 0.99,
+    },
   },
   {
     key: "wazuh:rule:40112",

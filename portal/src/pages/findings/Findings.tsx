@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** Findings grouped by problem (portal spec 4.6, decision D7). */
+import { Exploitation } from "../../components/Exploitation";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Link, useNavigate } from "react-router";
@@ -330,7 +331,7 @@ function ProblemRow({ group, selected, to }: { group: Group; selected: boolean; 
       <span className={styles.problem}>
         <span className={styles.title}>{group.title}</span>
         <span className={styles.sub}>
-          {group.sources.join(", ")}
+          <Exploitation facts={group.exploitation} compact /> {group.sources.join(", ")}
           {id && id !== group.title && (
             <>
               {group.sources.length ? ", " : ""}
