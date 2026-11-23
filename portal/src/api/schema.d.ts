@@ -1972,10 +1972,9 @@ export interface components {
             name: string;
             /**
              * Schedule Minutes
-             * @description How often to collect.
-             * @default 15
+             * @description How often to collect or scan, in minutes. Default: 15 for a connected tool, daily (1440) for a managed scan.
              */
-            schedule_minutes: number;
+            schedule_minutes?: number | null;
             /**
              * Secrets
              * @description Credentials, as the connector names them. Stored encrypted, never returned.

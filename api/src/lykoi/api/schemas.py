@@ -375,7 +375,13 @@ class SourceCreate(Model):
         description="Credentials, as the connector names them. Stored encrypted, never returned.",
         json_schema_extra={"writeOnly": True},
     )
-    schedule_minutes: int = Field(default=15, ge=5, le=1440, description="How often to collect.")
+    schedule_minutes: int | None = Field(
+        default=None,
+        ge=5,
+        le=1440,
+        description="How often to collect or scan, in minutes. Default: 15 for a connected "
+        "tool, daily (1440) for a managed scan.",
+    )
 
 
 class SourceUpdate(Model):

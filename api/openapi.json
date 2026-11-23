@@ -2755,12 +2755,18 @@
             "type": "string"
           },
           "schedule_minutes": {
-            "default": 15,
-            "description": "How often to collect.",
-            "maximum": 1440.0,
-            "minimum": 5.0,
-            "title": "Schedule Minutes",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 1440.0,
+                "minimum": 5.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How often to collect or scan, in minutes. Default: 15 for a connected tool, daily (1440) for a managed scan.",
+            "title": "Schedule Minutes"
           },
           "secrets": {
             "anyOf": [

@@ -68,6 +68,12 @@ def _out(source: Source) -> SourceOut:
     )
 
 
+# A connected tool is cheap to read often; a managed scan (a whole cloud account, every
+# image) is not, and its findings change slowly.
+EVERY_15_MINUTES = 15
+DAILY = 1440
+
+
 def _check_targets(cls: type, config: dict[str, Any]) -> None:
     """A managed source must give its runner something to scan (ADR 0013)."""
     if issubclass(cls, ManagedSource) and not cls.job_params(config):
@@ -181,7 +187,8 @@ async def create_source(body: SourceCreate, principal: SourcesWrite, session: Se
         mode=body.mode.value,
         config=config,
         secrets_encrypted=_encrypt(body.secrets) if body.secrets else None,
-        schedule_minutes=body.schedule_minutes,
+        schedule_minutes=body.schedule_minutes
+        or (DAILY if body.mode == IngestMode.MANAGED else EVERY_15_MINUTES),
     )
     session.add(source)
     try:

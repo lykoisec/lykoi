@@ -91,7 +91,9 @@ def lab(fresh_database_url: str) -> Iterator[Lab]:
 def test_a_managed_source_needs_valid_targets(lab: Lab) -> None:
     assert lab.managed([]).status_code == 422
     assert lab.managed(["--help"]).status_code == 422
-    assert lab.managed(IMAGES).status_code == 201
+    created = lab.managed(IMAGES)
+    assert created.status_code == 201
+    assert created.json()["schedule_minutes"] == 1440  # a managed scan is daily unless asked
 
 
 def test_run_now_queues_one_run_per_image_and_runners_take_only_their_own(lab: Lab) -> None:
