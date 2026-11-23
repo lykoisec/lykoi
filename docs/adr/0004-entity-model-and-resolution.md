@@ -4,7 +4,7 @@ Date: 2026-11-19
 
 ## Status
 
-Accepted
+Accepted. Its entity kinds and relationships are replaced, and its identifier rules extended, by [ADR 0015](0015-context-graph.md); its resolution rules stand.
 
 ## Context
 

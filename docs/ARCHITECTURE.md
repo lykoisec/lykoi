@@ -56,14 +56,14 @@ One container per scanner, built on the tool's upstream image with a pinned vers
 
 ### Data model
 
-Defined in [ADR 0004](adr/0004-entity-model-and-resolution.md). The schema lives in `core/` (SQLAlchemy models and Alembic migrations).
+Defined in [ADR 0004](adr/0004-entity-model-and-resolution.md) and [ADR 0015](adr/0015-context-graph.md). The schema lives in `core/` (SQLAlchemy models and Alembic migrations).
 
-- **Entities** have one of seven kinds: `host`, `ip`, `user`, `service`, `cloud_account`, `cloud_resource` and `container_image`. Sources name them with identifiers, each **strong** (an AWS instance ID, an ARN, an image digest, a Wazuh agent) or **weak** (a hostname, a MAC, a user name).
-- **Resolution** merges two entities only when they share a strong identifier. Weak identifiers never merge: they are searchable and produce suggestions. Every merge is recorded and can be undone, and analysts can merge or split by hand.
-- **Relationships** are typed and time-bound: `has_ip`, `runs_on`, `runs_image`, `belongs_to`, `exposes`, `logged_into`, `connected_to`.
+- **Entities** have one of sixteen kinds, so cloud, machines, web and identity meet in one graph: `host`, `workload`, `container_image`, `service`, `web_app`, `domain`, `ip`, `network`, `data_store`, `user`, `group`, `role`, `policy`, `file`, `cloud_account` and `cloud_resource`. Sources report everything they see, not only what has findings. They name entities with identifiers, each **strong** (an AWS instance ID, an ARN, an image digest, a Wazuh agent) or **weak** (a hostname, a MAC, a user name); some names are strong only on the kind they name (an FQDN on a `domain`). Private addresses are identified within their network.
+- **Resolution** merges two entities only when they share a strong identifier. Weak identifiers never merge: they are searchable and produce suggestions. A reference by image name alone is a placeholder that a later reference with the digest adopts. Every merge and adoption is recorded and can be undone, and analysts can merge or split by hand.
+- **Relationships** are typed, directed and time-bound, from a fixed table of kinds and valid pairs: placement (`belongs_to`, `in_network`, `part_of`, `runs_on`), network (`has_ip`, `exposes`, `resolves_to`, `routes_to`, `served_by`, `protected_by`, `connected_to`), identity (`runs_as`, `member_of`, `has_role`, `can_assume`, `has_policy`, `logged_into`) and content (`runs_image`, `has_file`).
 - **Findings** are OCSF records in a table partitioned by month, linked to entities with a role, and deduplicated per source. Each one also carries a **problem key**, derived from the OCSF record without knowing the connector: the CVE for vulnerabilities (shared across sources), the standard and check for compliance findings, the rule (`finding_info.analytic`) for detections. The API lists findings grouped by problem, so one CVE on seven hosts is one row. The rules, their limits and how to change them safely are in [ADR 0009](adr/0009-finding-problems.md).
 - **Incidents** group findings across sources, with their explanation. **Risk** is the sum of stored contributions per entity and domain, so every score can be explained.
-- MVP graph queries are one or two hops. Apache AGE or Neo4j come later, for attack paths.
+- Graph queries walk up to three hops over plain tables. Apache AGE or Neo4j come later, if attack paths outgrow that.
 
 ### Core (`core/`)
 
