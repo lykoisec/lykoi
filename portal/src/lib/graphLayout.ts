@@ -73,13 +73,19 @@ export function merge(root: string, graphs: Schemas["EntityGraph"][]): Merged {
 /** Relationships that say where something lives, not what it does: drawn faint, and
  * never what decides how the graph reads. */
 export const CONTAINMENT = new Set<GraphEdge["kind"]>(["belongs_to", "part_of"]);
-/** A container with at least this many plain members shows them as one group. */
+/** Leaves that only belong to one container group from this many; other leaves (fifty
+ * addresses that connected to one host) from GROUP_OTHERS, so a host's ports stay apart. */
 const GROUP_FROM = 4;
+const GROUP_OTHERS = 12;
 
 export interface Group {
   id: string;
+  /** The one entity every member is joined to, and how. */
   container: string;
   kind: GraphNode["kind"];
+  relationship: GraphEdge["kind"];
+  /** Whether the members are the relationship's source (they belong to, connect to). */
+  outward: boolean;
   members: GraphNode[];
 }
 
@@ -90,47 +96,51 @@ export interface Drawn {
 }
 
 /**
- * What to draw: an entity whose only relationship is belonging to one container (a
- * security group of the account, with nothing else) joins its kind's group under that
- * container, "+34 cloud resources", unless the group is open. Everything with a
- * relationship that means something stays its own node.
+ * What to draw. A leaf, an entity whose only relationship joins it to one other, joins
+ * its kind's group there: "+34 cloud resources" in an account, "+52 IPs" that connected
+ * to a host. Groups open on request. Everything on a path stays its own node.
  */
 export function group(root: string, graph: Merged, open: ReadonlySet<string> = new Set()): Drawn {
-  const meaningful = new Map<string, number>();
-  const containers = new Map<string, Set<string>>();
+  const edgesOf = new Map<string, GraphEdge[]>();
   for (const edge of graph.edges) {
-    if (CONTAINMENT.has(edge.kind)) {
-      containers.set(edge.source, (containers.get(edge.source) ?? new Set()).add(edge.target));
-    } else {
-      for (const end of [edge.source, edge.target])
-        meaningful.set(end, (meaningful.get(end) ?? 0) + 1);
+    for (const end of [edge.source, edge.target]) {
+      edgesOf.set(end, [...(edgesOf.get(end) ?? []), edge]);
     }
   }
-  const holds = new Set(graph.edges.filter((e) => CONTAINMENT.has(e.kind)).map((e) => e.target));
   const candidates = new Map<string, GraphNode[]>();
   for (const node of graph.nodes) {
-    const parents = containers.get(node.id);
-    if (node.id === root || meaningful.has(node.id) || holds.has(node.id) || parents?.size !== 1) {
-      continue;
-    }
-    const [container] = [...parents];
-    const key = `group:${container ?? ""}:${node.kind}`;
+    const only = edgesOf.get(node.id) ?? [];
+    if (node.id === root || only.length !== 1 || !only[0]) continue;
+    const edge = only[0];
+    const outward = edge.source === node.id;
+    const other = outward ? edge.target : edge.source;
+    const key = `group:${other}:${node.kind}:${edge.kind}:${outward ? "out" : "in"}`;
     candidates.set(key, [...(candidates.get(key) ?? []), node]);
   }
   const groups: Group[] = [];
   const grouped = new Map<string, string>();
   for (const [id, members] of [...candidates].sort(([a], [b]) => a.localeCompare(b))) {
-    const [, container = "", kind] = id.split(":");
-    if (members.length < GROUP_FROM || open.has(id) || !kind) continue;
-    groups.push({ id, container, kind: kind as GraphNode["kind"], members });
+    const [, container = "", kind, relationship, way] = id.split(":");
+    const threshold = CONTAINMENT.has(relationship as GraphEdge["kind"])
+      ? GROUP_FROM
+      : GROUP_OTHERS;
+    if (members.length < threshold || open.has(id) || !kind || !relationship) continue;
+    groups.push({
+      id,
+      container,
+      kind: kind as GraphNode["kind"],
+      relationship: relationship as GraphEdge["kind"],
+      outward: way === "out",
+      members,
+    });
     for (const member of members) grouped.set(member.id, id);
   }
   const edges = graph.edges.filter((e) => !grouped.has(e.source) && !grouped.has(e.target));
   for (const g of groups) {
     edges.push({
-      source: g.id,
-      target: g.container,
-      kind: "belongs_to",
+      source: g.outward ? g.id : g.container,
+      target: g.outward ? g.container : g.id,
+      kind: g.relationship,
       first_seen: g.members[0]?.first_seen ?? "",
       last_seen: g.members.reduce((a, m) => (m.last_seen > a ? m.last_seen : a), ""),
     });

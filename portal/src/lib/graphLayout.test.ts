@@ -86,6 +86,34 @@ describe("entity graph", () => {
     expect(opened.nodes).toHaveLength(10);
   });
 
+  it("groups many leaves joined the same way to one entity, whatever the relationship", () => {
+    const peers = Array.from({ length: 13 }, (_, i) =>
+      node(`p${String(i)}`, { hop: 2, kind: "ip" }),
+    );
+    const graph = merge("web", [
+      {
+        ...ROOT,
+        root: "web",
+        nodes: [node("web", { kind: "host" }), node("ip", { hop: 1, kind: "ip" }), ...peers],
+        edges: [
+          { ...edge("web", "ip"), kind: "has_ip" as const },
+          ...peers.map((p) => ({ ...edge(p.id, "ip"), kind: "connected_to" as const })),
+        ],
+      },
+    ]);
+    const drawn = group("web", graph);
+
+    expect(drawn.groups.map((g) => [g.kind, g.relationship, g.members.length])).toEqual([
+      ["ip", "connected_to", 13],
+    ]);
+    // Grouped, they still connect to that address, in the same direction.
+    expect(drawn.edges).toContainEqual(
+      expect.objectContaining({ source: drawn.groups[0]?.id, target: "ip", kind: "connected_to" }),
+    );
+    // Fewer than twelve such leaves (a host's eight ports) stay as they are.
+    expect(group("web", { ...graph, nodes: graph.nodes.slice(0, 10) }).groups).toEqual([]);
+  });
+
   it("lays a path out left to right, the way its relationships go", () => {
     const at = new Map(layout("acct", group("acct", account())).map((p) => [p.id, p]));
 
@@ -105,7 +133,9 @@ describe("entity graph", () => {
         edges: ring.map((n) => ({ ...edge("a", n.id), kind: "exposes" as const })),
       },
     ]);
-    const placed = layout("a", group("a", graph));
+    // Opened, so all 45 are drawn on their own.
+    const opened = new Set(group("a", graph).groups.map((g) => g.id));
+    const placed = layout("a", group("a", graph, opened));
 
     expect(placed).toHaveLength(46);
     for (const [i, p] of placed.entries()) {
