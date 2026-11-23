@@ -17,6 +17,7 @@ from typing import Any
 from lykoi.connectors.sdk import RawRecord
 
 INSTANCE = "wazuh-demo"
+EC2_INSTANCE = "i-0a1b2c3d4e5f60003"  # web-prod-03, as the demo's AWS account knows it
 ATTACKER = "203.0.113.45"  # TEST-NET-3: documentation range, never routed
 LONG_HOST = "srv-batch-reporting-nightly-reconciliation-worker-007-eu-west-1"
 IPV6 = "2001:0db8:85a3:0000:0000:8a2e:0370:7334"
@@ -191,6 +192,16 @@ class Builder:
                     "lastKeepAlive": seen.isoformat(),
                 },
             )
+
+    def hardware(self) -> Iterator[RawRecord]:
+        """web-prod-03 runs on EC2: its agent reports the instance ID (ADR 0015), so
+        Prowler's instance and Wazuh's agent are one host."""
+        host = BY_NAME["web-prod-03"]
+        yield self.record(
+            "hardware",
+            self.now,
+            {"agent_id": host.agent_id, "agent_name": host.name, "aws_instance_id": EC2_INSTANCE},
+        )
 
     def ports(self) -> Iterator[RawRecord]:
         services = {
@@ -425,6 +436,7 @@ class Builder:
 
     def all(self) -> Iterator[RawRecord]:
         yield from self.agents()
+        yield from self.hardware()
         yield from self.ports()
         yield from self.sca()
         yield from self.vulnerabilities()

@@ -638,3 +638,27 @@ def test_the_lab_brute_force_becomes_an_incident_with_risk(fresh_database_url: s
     assert {("host", "affected"), ("ip", "actor"), ("user", "target")} <= roles
     assert explanation["next_steps"]
     assert result["risky"] > 0
+
+
+def test_a_name_that_is_only_an_id_never_replaces_a_real_one(fresh_database_url: str) -> None:
+    async def scenario(session: AsyncSession) -> list[str | None]:
+        named = await resolve(
+            session,
+            _host(("aws_instance_id", "i-0abc"), name="web-prod-03"),
+            source_id=None,
+            seen=NOW,
+        )
+        await resolve(
+            session, _host(("aws_instance_id", "i-0abc"), name="i-0abc"), source_id=None, seen=NOW
+        )
+        bare = await resolve(
+            session, _host(("aws_instance_id", "i-0def"), name="i-0def"), source_id=None, seen=NOW
+        )
+        await session.commit()
+        return [
+            await session.scalar(select(Entity.display_name).where(Entity.id == i))
+            for i in (named, bare)
+        ]
+
+    # Prowler names an instance by its ID: it keeps Wazuh's name, and stands in when alone.
+    assert run(fresh_database_url, scenario) == ["web-prod-03", "i-0def"]

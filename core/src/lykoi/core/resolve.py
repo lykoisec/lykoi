@@ -458,7 +458,12 @@ async def _seen(
         ),
     }
     if ref.display_name:
-        values["display_name"] = ref.display_name
+        if ref.display_name in {i.value for i in ref.identifiers}:
+            # A name that is only an ID (Prowler names an instance by its ID) never
+            # replaces a real one another source gave (web-prod-03 from Wazuh).
+            values["display_name"] = func.coalesce(Entity.display_name, ref.display_name)
+        else:
+            values["display_name"] = ref.display_name
     if ref.attributes:
         values["attributes"] = Entity.attributes.op("||")(_clean(ref.attributes))
     await session.execute(update(Entity).where(Entity.id == entity_id).values(values))

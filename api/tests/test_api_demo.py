@@ -110,7 +110,9 @@ def test_the_demo_only_loads_into_an_empty_install(fresh_database_url: str) -> N
         load(fresh_database_url, NOW, scale=0.01)
 
 
-def test_the_demo_attack_is_one_critical_incident(demo: Demo, fresh_database_url: str) -> None:
+def test_the_demo_attack_is_one_critical_incident_among_paths(
+    demo: Demo, fresh_database_url: str
+) -> None:
     from sqlalchemy import create_engine, select
     from sqlalchemy.orm import Session
 
@@ -121,8 +123,13 @@ def test_the_demo_attack_is_one_critical_incident(demo: Demo, fresh_database_url
         incidents = session.scalars(select(Incident)).all()
     engine.dispose()
 
-    (incident,) = incidents
-    assert incident.rule_id == "lykoi.persistence-after-access"
+    assert sorted(i.rule_id for i in incidents) == [
+        "lykoi.admin-without-mfa",
+        "lykoi.exploited-vulnerability-exposed",
+        "lykoi.exploited-vulnerability-exposed",
+        "lykoi.persistence-after-access",
+    ]
+    (incident,) = [i for i in incidents if i.rule_id == "lykoi.persistence-after-access"]
     assert incident.title == "Persistence after access on web-prod-03"
     assert incident.severity_id == 5
     names = {c["name"] for c in incident.explanation["conditions"]}
@@ -131,11 +138,11 @@ def test_the_demo_attack_is_one_critical_incident(demo: Demo, fresh_database_url
 
 def test_incidents_explain_themselves_and_drive_risk(demo: Demo) -> None:
     queue = demo.get("/v1/incidents", count="true")
-    (incident,) = queue["items"]
+    (incident,) = [i for i in queue["items"] if i["rule_name"] == "Persistence after access"]
     detail = demo.get(f"/v1/incidents/{incident['id']}")
     host = next(e for e in incident["entities"] if e["role"] == "affected" and e["kind"] == "host")
 
-    assert queue["total"] == 1
+    assert queue["total"] == 4
     assert (incident["severity"], incident["rule_name"]) == ("critical", "Persistence after access")
     assert incident["sources"] == ["Wazuh (demo)"]
     assert {e["role"] for e in incident["entities"]} >= {"affected", "actor"}
@@ -145,7 +152,9 @@ def test_incidents_explain_themselves_and_drive_risk(demo: Demo) -> None:
         "Access after brute force"
     }
     assert detail["next_steps"] and len(detail["finding_list"]) == incident["findings"]
-    assert demo.get("/v1/incidents", entity_id=host["id"])["items"][0]["id"] == incident["id"]
+    assert incident["id"] in {
+        i["id"] for i in demo.get("/v1/incidents", entity_id=host["id"])["items"]
+    }
     before = demo.get(f"/v1/entities/{host['id']}")["risk_score"]
 
     resolved = demo.client.patch(
@@ -155,7 +164,7 @@ def test_incidents_explain_themselves_and_drive_risk(demo: Demo) -> None:
     assert resolved.status_code == 200, resolved.text
     assert resolved.json()["resolved_by"]["kind"] == "token"
     assert demo.get(f"/v1/entities/{host['id']}")["risk_score"] < before
-    assert demo.get("/v1/incidents")["items"] == []
+    assert incident["id"] not in {i["id"] for i in demo.get("/v1/incidents")["items"]}
     assert len(demo.get("/v1/incidents", status="resolved")["items"]) == 1
 
 
@@ -163,8 +172,36 @@ def test_posture_uses_the_risk_scale(demo: Demo) -> None:
     posture = demo.get("/v1/posture")
     domains = {d["domain"]: d for d in posture["domains"]}
 
-    assert posture["open_incidents"] == {"critical": 1}
+    assert posture["open_incidents"] == {"critical": 4}
     assert posture["entities_above_70"] >= 1
     assert 0 < domains["vulnerability"]["score"] <= 100
     assert domains["vulnerability"]["open_findings"]["high"] > 0
-    assert domains["cloud"]["score"] == 0
+    assert domains["cloud"]["score"] > 0  # the demo's AWS account, through Prowler
+
+
+def test_the_demo_world_meets_across_sources(demo: Demo) -> None:
+    """ADR 0015 on the demo: one server seen by Wazuh, AWS and the shop's scan, and the
+    paths that make it and an account dangerous."""
+    (host,) = [
+        h
+        for h in demo.get("/v1/entities", kind="host", q="web-prod-03")["items"]
+        if "AWS production (demo)" in h["sources"]
+    ]
+    assert {"Wazuh (demo)", "AWS production (demo)"} <= set(host["sources"])
+
+    incidents = {
+        i["rule_name"]: i
+        for i in demo.get("/v1/incidents", limit=20)["items"]
+        if i["title"].endswith(("web-prod-03", "dev"))
+    }
+    exposed = demo.get(
+        f"/v1/incidents/{incidents['Exploited vulnerability exposed to the internet']['id']}"
+    )
+    steps = {(s["from"], s["relationship"], s["to"]) for s in exposed["explanation"]["path"]}
+    assert ("shop.example.com", "resolves to", "203.0.113.10") in steps
+    assert ("web-prod-03", "has IP", "203.0.113.10") in steps
+    admin = demo.get(f"/v1/incidents/{incidents['Administrator rights without MFA']['id']}")
+    assert [(s["from"], s["to"]) for s in admin["explanation"]["path"]] == [
+        ("dev", "Admins"),
+        ("Admins", "AdministratorAccess"),
+    ]

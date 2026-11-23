@@ -23,7 +23,7 @@ Ports are published on `127.0.0.1` only. Runners publish none.
 
 ## Try it with demo data
 
-The demo is an invented environment: a Wazuh deployment with 46 hosts, an SSH brute force that succeeds on `web-prod-03`, CVE-2024-6387 on five hosts, more than 10,000 findings, a second source in error and a Prowler runner that is not running. It goes through the same connector and ingest code as real data. Hosts, people and events are made up; the CVEs and Wazuh rule IDs are real.
+The demo is an invented company seen by several tools at once: a Wazuh deployment with 46 hosts, an SSH brute force that succeeds on `web-prod-03`, CVE-2024-6387 on five hosts and more than 10,000 findings; its AWS account through Prowler, where `web-prod-03` is an EC2 instance with a public address and a developer without MFA is in a group with AdministratorAccess; a Nuclei scan of `shop.example.com`, which resolves to that address; and CISA KEV, which lists two of the server's CVEs. Lykoi joins them into one graph and opens the incidents that only show across sources: the attack on `web-prod-03`, an exploited vulnerability exposed to the internet, and administrator rights without MFA. There is also a source in error and a Prowler runner that is not running. Everything goes through the same connector and ingest code as real data. Hosts, people, addresses and events are made up (documentation addresses, example.com names); the CVEs, their KEV entries and the Wazuh rule IDs are real.
 
 1. Create `deploy/.env` as in step 1 below.
 2. Start Lykoi with the demo:
@@ -128,6 +128,6 @@ Then, in the portal, add Prowler and answer "No, let Lykoi run it". Leave the re
 
 ## What will go here
 
-- Trivy and OpenCTI data in the demo scenario.
+- Trivy and Kubernetes data in the demo scenario, and known-malicious addresses once an indicator feed is connected.
 - The Prowler runner, and the `full` profile with a single-node Wazuh wired to Lykoi (ADR 0003).
 - Later, a Helm chart and signed container images with an SBOM.

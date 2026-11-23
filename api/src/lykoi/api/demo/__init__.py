@@ -13,6 +13,7 @@ It prints a demo admin token once. Never load the demo into a real install.
 """
 
 import asyncio
+import io
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -21,8 +22,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from lykoi.api.admin import USER_SCOPES, create_runner_token, create_token
-from lykoi.api.demo import wazuh
-from lykoi.core import connectors
+from lykoi.api.demo import wazuh, world
+from lykoi.connectors.sdk import RawRecord
+from lykoi.core import connectors, intel
 from lykoi.core.correlation import correlate
 from lykoi.core.db import normalise_url
 from lykoi.core.db.models import Job, Source
@@ -81,6 +83,75 @@ async def _source(
     return source
 
 
+async def _other(
+    session: AsyncSession,
+    connector: str,
+    name: str,
+    mode: str,
+    config: dict[str, Any],
+    now: datetime,
+) -> Source:
+    source = Source(
+        connector=connector,
+        name=name,
+        mode=mode,
+        config=config,
+        schedule_minutes=SCHEDULE_MINUTES,
+        status="ok",
+        last_run_at=now,
+        last_success_at=now,
+    )
+    session.add(source)
+    await session.flush()
+    return source
+
+
+def _built(name: str) -> Any:
+    cls = connectors.get(name)
+    if cls is None:
+        raise DemoError(f"The {name} connector is not installed.")
+    return cls.build({}, None)
+
+
+async def _world(session: AsyncSession, now: datetime) -> None:
+    """The same company seen by Prowler, Nuclei and CISA KEV (``world``), through their
+    connectors, so the demo shows paths and incidents across sources."""
+    aws = await _other(session, "prowler", "AWS production (demo)", "import", {}, now)
+    shop = await _other(session, "nuclei", "Shop scan (demo)", "import", {}, now)
+    feeds = await _other(
+        session,
+        "intel",
+        "Threat intelligence feeds (demo)",
+        "connect",
+        # Never reached: the demo stays offline. A collection fails and keeps the facts.
+        {"kev_url": "https://kev.demo.invalid/", "epss_url": "https://epss.demo.invalid/"},
+        now,
+    )
+    aws_id, shop_id, feeds_id = aws.id, shop.id, feeds.id
+    await session.commit()
+    for source_id, connector_name, content in (
+        (aws_id, "prowler", world.prowler_report(now)),
+        (shop_id, "nuclei", world.nuclei_results(now)),
+    ):
+        connector = _built(connector_name)
+        stats = await ingest(
+            session,
+            source_id,
+            connector,
+            list(connector.parse(io.BytesIO(content))),
+            collected_at=now,
+        )
+        source = await session.get(Source, source_id)
+        if source is not None:
+            source.status_detail = stats.summary()
+    intel_connector = _built("intel")
+    kev = [
+        RawRecord(source="intel", kind="kev", observed_at=now, data=entry)
+        for entry in world.kev_records()
+    ]
+    await intel.store(session, feeds_id, intel_connector, kev, collected_at=now)
+
+
 async def _load(url: str, now: datetime, scale: float) -> IngestStats:
     engine = create_async_engine(normalise_url(url))
     try:
@@ -120,6 +191,7 @@ async def _load(url: str, now: datetime, scale: float) -> IngestStats:
             stats = await ingest(
                 session, main_id, connector, wazuh.records(now, scale), collected_at=now
             )
+            await _world(session, now)
             await correlate(session, now=now)
 
             main = await session.get(Source, main_id) or main
