@@ -28,6 +28,15 @@
   color: var(--ink-muted);
 }
 
+/* Check and rule IDs have no spaces; let them wrap rather than overflow. */
+.meta > * {
+  min-width: 0;
+}
+
+.meta code {
+  overflow-wrap: anywhere;
+}
+
 .title {
   overflow-wrap: anywhere;
 }
