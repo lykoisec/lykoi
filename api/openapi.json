@@ -3950,7 +3950,7 @@
     },
     "/v1/entities/{entity_id}/findings": {
       "get": {
-        "description": "Findings linked to an entity (or the entity it was merged into), newest first.",
+        "description": "Findings linked to an entity (or the entity it was merged into).",
         "operationId": "list_entity_findings_v1_entities__entity_id__findings_get",
         "parameters": [
           {
@@ -3960,6 +3960,34 @@
             "schema": {
               "format": "uuid",
               "title": "Entity Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only open findings (new and in progress).",
+            "in": "query",
+            "name": "open",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only open findings (new and in progress).",
+              "title": "Open",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "newest: newest first. worst: most severe first, then newest.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "newest",
+              "description": "newest: newest first. worst: most severe first, then newest.",
+              "enum": [
+                "newest",
+                "worst"
+              ],
+              "title": "Sort",
               "type": "string"
             }
           },

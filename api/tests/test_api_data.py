@@ -489,6 +489,33 @@ def test_findings_of_an_entity(lab: Api) -> None:
     assert [f["time"] for f in page] == sorted((f["time"] for f in page), reverse=True)
 
 
+def test_the_worst_open_findings_of_an_entity_come_first_on_every_page(lab: Api) -> None:
+    noble = next(
+        e
+        for e in lab.get("/v1/entities", kind="host")["items"]
+        if e["display_name"] == "ubuntu-noble"
+    )
+    path = f"/v1/entities/{noble['id']}/findings"
+    worst: list[dict[str, Any]] = []
+    cursor = None
+    while True:
+        params = {"open": "true", "sort": "worst", "limit": 7, "count": "true"}
+        page = lab.get(path, **params, **({"cursor": cursor} if cursor else {}))
+        worst += page["items"]
+        cursor = page["next_cursor"]
+        if not cursor:
+            break
+    rank = {"critical": 5, "high": 4, "medium": 3, "low": 2, "info": 1}
+    open_ids = {
+        f["id"] for f in lab.get(path, limit=500)["items"] if f["status"] in ("new", "in_progress")
+    }
+
+    assert len(worst) == page["total"] == len(open_ids) == noble["open_findings"]
+    assert {f["id"] for f in worst} == open_ids
+    ranks = [rank.get(f["severity"], 0) for f in worst]
+    assert ranks == sorted(ranks, reverse=True) and ranks[0] > ranks[-1]
+
+
 # Findings grouped by problem
 
 

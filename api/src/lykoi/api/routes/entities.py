@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Response
-from sqlalchemy import ColumnElement, and_, exists, func, literal, or_, select, tuple_
+from sqlalchemy import ColumnElement, and_, case, exists, func, literal, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -243,46 +243,61 @@ async def list_entity_findings(
     entity_id: uuid.UUID,
     principal: FindingsRead,
     session: Session,
+    open_only: Annotated[
+        bool, Query(alias="open", description="Only open findings (new and in progress).")
+    ] = False,
+    sort: Annotated[
+        Literal["newest", "worst"],
+        Query(description="newest: newest first. worst: most severe first, then newest."),
+    ] = "newest",
     count: Count = False,
     limit: Limit = 50,
     cursor: Cursor = None,
 ) -> Page[FindingOut]:
-    """Findings linked to an entity (or the entity it was merged into), newest first."""
+    """Findings linked to an entity (or the entity it was merged into)."""
     if await session.get(Entity, entity_id) is None:
         raise HTTPException(404, "There is no entity with that ID.")
     entity_id = await canonical(session, entity_id)
-    query = (
-        select(Finding)
-        .join(
-            FindingEntity,
-            and_(
-                FindingEntity.finding_id == Finding.id, FindingEntity.finding_time == Finding.time
-            ),
+    query = select(Finding).where(
+        exists().where(
+            FindingEntity.finding_id == Finding.id,
+            FindingEntity.finding_time == Finding.time,
+            FindingEntity.entity_id == entity_id,
         )
-        .where(FindingEntity.entity_id == entity_id)
-        .distinct()
     )
+    if open_only:
+        query = query.where(Finding.status.in_(("new", "in_progress")))
     total = await count_of(session, query) if count else None
-    after = decode(cursor, 2)
+    # Other (99) is not worse than critical: it ranks with unknown.
+    rank = case((Finding.severity_id == 99, 0), else_=Finding.severity_id)
+    keys: list[Any] = [Finding.time, Finding.id]
+    if sort == "worst":
+        keys.insert(0, rank)
+    after = decode(cursor, len(keys))
     if after:
-        time, last_id = datetime.fromisoformat(after[0]), uuid.UUID(after[1])
-        query = query.where(
-            or_(Finding.time < time, and_(Finding.time == time, Finding.id < last_id))
-        )
+        values: list[Any] = [datetime.fromisoformat(after[-2]), uuid.UUID(after[-1])]
+        if sort == "worst":
+            values.insert(0, int(after[0]))
+        query = query.where(tuple_(*keys) < tuple_(*values))
     rows = list(
         (
-            await session.scalars(
-                query.order_by(Finding.time.desc(), Finding.id.desc()).limit(limit + 1)
-            )
+            await session.scalars(query.order_by(*(key.desc() for key in keys)).limit(limit + 1))
         ).all()
     )
     more = len(rows) > limit
     rows = rows[:limit]
     links = await finding_links(session, rows)
+    last = rows[-1] if rows else None
+    next_cursor = None
+    if more and last:
+        position = [last.time.isoformat(), str(last.id)]
+        if sort == "worst":
+            position.insert(0, str(0 if last.severity_id == 99 else last.severity_id))
+        next_cursor = encode(position)
     return Page(
         total=total,
         items=[finding_out(f, links[f.id]) for f in rows],
-        next_cursor=encode([rows[-1].time.isoformat(), str(rows[-1].id)]) if more else None,
+        next_cursor=next_cursor,
     )
 
 

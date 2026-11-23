@@ -136,7 +136,7 @@ export interface paths {
         };
         /**
          * List Entity Findings
-         * @description Findings linked to an entity (or the entity it was merged into), newest first.
+         * @description Findings linked to an entity (or the entity it was merged into).
          */
         get: operations["list_entity_findings_v1_entities__entity_id__findings_get"];
         put?: never;
@@ -2513,6 +2513,10 @@ export interface operations {
     list_entity_findings_v1_entities__entity_id__findings_get: {
         parameters: {
             query?: {
+                /** @description Only open findings (new and in progress). */
+                open?: boolean;
+                /** @description newest: newest first. worst: most severe first, then newest. */
+                sort?: "newest" | "worst";
                 /** @description Also return `total`: the items that match the filters. */
                 count?: boolean;
                 /** @description Items per page. */
