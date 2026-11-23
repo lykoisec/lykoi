@@ -317,6 +317,11 @@ def aws(
                 links.append(["member_of", member, "self"])
     if kind is EntityKind.HOST:
         links, extra = _instance(metadata, region, account)
+    if kind in (EntityKind.HOST, EntityKind.WORKLOAD):
+        # The role an instance (through its instance profile) or a function runs as.
+        for arn in _list(metadata.get("iam_roles")):
+            if role := _arn_node(_str(arn), EntityKind.ROLE, type_="AwsIamRole"):
+                links.append(["runs_as", "self", role])
     if kind in (EntityKind.WORKLOAD, EntityKind.DATA_STORE, EntityKind.SERVICE):
         links += _security_groups(_list(metadata.get("security_groups")), region, account)
         subnets = [

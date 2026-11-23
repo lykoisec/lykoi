@@ -37,7 +37,9 @@ Why it works this way is in [ADR 0012](../../docs/adr/0012-prowler-reports.md):
   | VPC | each VPC in use or made on purpose, its subnets `part_of` it (unused default VPCs are left out) |
   | Kubernetes pod | `runs_on` its node, `runs_as` its service account, `runs_image` each container's image (by name, until a source reports the digest), `has_ip` its address in the cluster |
 
-  Prowler's data does not say which role an instance profile or a function uses, which targets a load balancer sends to, or whom a Kubernetes binding grants a role; Lykoi does not guess them.
+  Prowler's data does not say which role an instance profile or a function uses. In Managed mode, the runner adds it: after Prowler, a short script (`aws_context.py`, run with the Prowler image's own Python and boto3) makes three read-only calls with the same credentials, all in `SecurityAudit`: `ec2:DescribeInstances`, `iam:ListInstanceProfiles` and `lambda:ListFunctions`. It appends to the report one record per instance or function that runs as a role, with ARNs and IDs only, and the connector turns it into `runs_as`. If a call is refused, the scan still counts, without those links. Imported reports have no such records, unless they were made the same way.
+
+  Prowler's data also does not say which targets a load balancer sends to, or whom a Kubernetes binding grants a role; Lykoi does not guess them.
 - **Context names must be unique.** Two clusters reported under the same Kubernetes context name become one entity.
 - **Not supported yet:** infrastructure as code (`prowler iac`), Azure, GCP and the other providers. Their reports are refused with a clear message.
 

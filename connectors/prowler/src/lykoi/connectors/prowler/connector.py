@@ -21,7 +21,7 @@ from py_ocsf_models.objects.remediation import Remediation
 from py_ocsf_models.objects.resource_details import ResourceDetails
 from pydantic import BaseModel, JsonValue
 
-from lykoi.connectors.prowler import graph
+from lykoi.connectors.prowler import aws_context, graph
 from lykoi.connectors.prowler.managed import ProwlerJob, ProwlerSettings
 from lykoi.connectors.sdk import (
     ConnectorInfo,
@@ -40,6 +40,11 @@ from lykoi.connectors.sdk import (
 SUPPORTED = {"aws", "kubernetes"}
 # Where Prowler runs AWS's global checks (IAM, the root user): the first look at an account.
 FIRST_LOOK = "us-east-1"
+REPORT_SUFFIX = ".ocsf.json"
+# Where the runner image puts the context script, and the Prowler image's Python (with
+# boto3) that runs it (runners/prowler/Dockerfile).
+CONTEXT_PYTHON = "/home/prowler/.venv/bin/python"
+CONTEXT_SCRIPT = "/opt/lykoi/aws_context.py"
 SEVERITY = {
     "critical": SeverityID.Critical,
     "high": SeverityID.High,
@@ -224,7 +229,8 @@ class ProwlerConnector(ManagedSource):
         version="5.51.0",
         params=ProwlerJob,
         env_prefixes=("AWS_",),
-        output_suffix=".ocsf.json",
+        output_suffix=REPORT_SUFFIX,
+        wrapper=(CONTEXT_PYTHON, "-I", CONTEXT_SCRIPT),
     )
 
     @classmethod
@@ -261,6 +267,19 @@ class ProwlerConnector(ManagedSource):
             )
         return f"Prowler stopped: {error}: {message[:500]}"
 
+    def wrapper_args(self, params: BaseModel, output: str) -> list[str]:
+        """For aws_context.py, which runs Prowler and then adds the roles instances and
+        functions run as: the report, and the same account and regions."""
+        job = ProwlerJob.model_validate(params.model_dump())
+        args = ["--report", f"{output}{REPORT_SUFFIX}"]
+        if job.role_arn:
+            args += ["--role", job.role_arn]
+            if job.external_id:
+                args += ["--external-id", job.external_id]
+        for region in job.regions or []:
+            args += ["--region", region]
+        return args
+
     def build_argv(self, params: BaseModel, output: str) -> list[str]:
         job = ProwlerJob.model_validate(params.model_dump())
         directory, _, name = output.rpartition("/")
@@ -294,6 +313,17 @@ class ProwlerConnector(ManagedSource):
             if not isinstance(result, dict):
                 raise ValueError("This is not a Prowler json-ocsf report.")
             product = _str(((result.get("metadata") or {}).get("product") or {}).get("name"))
+            code = _str((result.get("metadata") or {}).get("event_code"))
+            if product == aws_context.PRODUCT and code == aws_context.EVENT_CODE:
+                # What the runner adds (aws_context.py): links, never a finding.
+                if _provider(result) == "aws":
+                    yield RawRecord(
+                        source="prowler",
+                        kind="context",
+                        observed_at=_time(result),
+                        data=_keep(result, "aws"),
+                    )
+                continue
             if product.lower() != "prowler" or not (result.get("finding_info") or {}).get("uid"):
                 raise ValueError("This is not a Prowler json-ocsf report.")
             provider = _provider(result)

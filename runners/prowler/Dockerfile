@@ -40,6 +40,8 @@ RUN groupadd --system --gid 10001 lykoi \
     && chmod 755 /home/prowler \
     && install -d -o lykoi -g lykoi /run/lykoi /work
 COPY --from=build /opt/lykoi/venv /opt/lykoi/venv
+# Run by Prowler's own Python after each scan: the roles instances and functions run as.
+COPY --chmod=644 connectors/prowler/src/lykoi/connectors/prowler/aws_context.py /opt/lykoi/aws_context.py
 # The runner's Python first; prowler is found in its own environment.
 ENV PATH=/opt/lykoi/venv/bin:/home/prowler/.venv/bin:/usr/local/bin:/usr/bin:/bin \
     PYTHONDONTWRITEBYTECODE=1 \

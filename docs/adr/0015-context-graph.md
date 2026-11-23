@@ -118,7 +118,7 @@ Resource data from a source (Prowler's resource models, Kubernetes specs, a Wazu
 
 | Source | Entities | Relationships |
 | --- | --- | --- |
-| Prowler, AWS | account, host (EC2), workload (Lambda, ECS), service (load balancers), domain, ip, network, data_store, user, group, role, policy, cloud_resource | `belongs_to`, `has_ip`, `in_network`, `part_of` (subnet of a VPC), `protected_by`, `resolves_to` (load balancer and instance names), `member_of`, `can_assume`, `has_policy`. Prowler's data names no instance profile's role, no function's role and no load balancer's targets, so `runs_as` and `routes_to` from AWS wait for a source that reads them |
+| Prowler, AWS | account, host (EC2), workload (Lambda, ECS), service (load balancers), domain, ip, network, data_store, user, group, role, policy, cloud_resource | `belongs_to`, `has_ip`, `in_network`, `part_of` (subnet of a VPC), `protected_by`, `resolves_to` (load balancer and instance names), `member_of`, `can_assume`, `has_policy`. Prowler's data names no instance profile's role, no function's role and no load balancer's targets. The managed runner adds `runs_as` for instances and functions with three read-only calls after the scan (2026-11-24); `routes_to` waits for a source that reads it |
 | Prowler, Kubernetes | cluster, host (node), workload, container_image, user (service account), role, group | `belongs_to`, `runs_on`, `runs_image`, `runs_as`, `part_of`, `has_role`, `has_ip` |
 | Wazuh | host, ip, service, user, file | `has_ip` (every interface), `exposes`, `logged_into`, `connected_to`, `has_file` |
 | Trivy | container_image, host and workload (filesystem and Kubernetes modes) | `runs_image` |
