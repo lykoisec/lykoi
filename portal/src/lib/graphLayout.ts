@@ -2,10 +2,12 @@
 /**
  * The entity graph's data and picture, kept pure so it is tested without a browser.
  * Graphs from the API (the root's, then one per expanded node) are merged, hops are
- * counted again from the root, and nodes are laid out in rings: the root in the
- * centre, one ring per hop, each node next to the one that brought it in. No force
+ * counted again from the root, plain members of a container are grouped, and Dagre
+ * lays the rest out in layers, left to right, the way the relationships go. No force
  * simulation: the same data always draws the same picture.
  */
+import dagre from "@dagrejs/dagre";
+
 import type { Schemas } from "../api/client";
 import { KIND_ORDER } from "../components/EntityKind";
 import { SEVERITY_WORD, type SeverityWord } from "../components/SeverityPill";
@@ -68,10 +70,77 @@ export function merge(root: string, graphs: Schemas["EntityGraph"][]): Merged {
   };
 }
 
-/** Room along a ring for one node and its label. */
-const ARC = 170;
-/** Distance between rings when they are not crowded. */
-const RING = 240;
+/** Relationships that say where something lives, not what it does: drawn faint, and
+ * never what decides how the graph reads. */
+export const CONTAINMENT = new Set<GraphEdge["kind"]>(["belongs_to", "part_of"]);
+/** A container with at least this many plain members shows them as one group. */
+const GROUP_FROM = 4;
+
+export interface Group {
+  id: string;
+  container: string;
+  kind: GraphNode["kind"];
+  members: GraphNode[];
+}
+
+export interface Drawn {
+  nodes: GraphNode[];
+  groups: Group[];
+  edges: GraphEdge[];
+}
+
+/**
+ * What to draw: an entity whose only relationship is belonging to one container (a
+ * security group of the account, with nothing else) joins its kind's group under that
+ * container, "+34 cloud resources", unless the group is open. Everything with a
+ * relationship that means something stays its own node.
+ */
+export function group(root: string, graph: Merged, open: ReadonlySet<string> = new Set()): Drawn {
+  const meaningful = new Map<string, number>();
+  const containers = new Map<string, Set<string>>();
+  for (const edge of graph.edges) {
+    if (CONTAINMENT.has(edge.kind)) {
+      containers.set(edge.source, (containers.get(edge.source) ?? new Set()).add(edge.target));
+    } else {
+      for (const end of [edge.source, edge.target])
+        meaningful.set(end, (meaningful.get(end) ?? 0) + 1);
+    }
+  }
+  const holds = new Set(graph.edges.filter((e) => CONTAINMENT.has(e.kind)).map((e) => e.target));
+  const candidates = new Map<string, GraphNode[]>();
+  for (const node of graph.nodes) {
+    const parents = containers.get(node.id);
+    if (node.id === root || meaningful.has(node.id) || holds.has(node.id) || parents?.size !== 1) {
+      continue;
+    }
+    const [container] = [...parents];
+    const key = `group:${container ?? ""}:${node.kind}`;
+    candidates.set(key, [...(candidates.get(key) ?? []), node]);
+  }
+  const groups: Group[] = [];
+  const grouped = new Map<string, string>();
+  for (const [id, members] of [...candidates].sort(([a], [b]) => a.localeCompare(b))) {
+    const [, container = "", kind] = id.split(":");
+    if (members.length < GROUP_FROM || open.has(id) || !kind) continue;
+    groups.push({ id, container, kind: kind as GraphNode["kind"], members });
+    for (const member of members) grouped.set(member.id, id);
+  }
+  const edges = graph.edges.filter((e) => !grouped.has(e.source) && !grouped.has(e.target));
+  for (const g of groups) {
+    edges.push({
+      source: g.id,
+      target: g.container,
+      kind: "belongs_to",
+      first_seen: g.members[0]?.first_seen ?? "",
+      last_seen: g.members.reduce((a, m) => (m.last_seen > a ? m.last_seen : a), ""),
+    });
+  }
+  return { nodes: graph.nodes.filter((n) => !grouped.has(n.id)), groups, edges };
+}
+
+/** Room for one node: its circle, name and severity word. */
+const WIDTH = 160;
+const HEIGHT = 84;
 
 export interface Placed {
   id: string;
@@ -79,50 +148,40 @@ export interface Placed {
   y: number;
 }
 
-/** Positions for every node, with the root at (0, 0). */
-export function layout(root: string, graph: Merged): Placed[] {
-  const byHop = new Map<number, GraphNode[]>();
-  for (const node of graph.nodes) {
-    byHop.set(node.hop, [...(byHop.get(node.hop) ?? []), node]);
+/**
+ * Positions, with the root at (0, 0): layers left to right in the direction the
+ * relationships go (a user, the role it can assume, that role's policy), containers
+ * before what they hold. Ordered input, so the same data always draws the same picture.
+ */
+export function layout(root: string, drawn: Drawn): Placed[] {
+  const g = new dagre.graphlib.Graph();
+  g.setGraph({ rankdir: "LR", nodesep: 20, ranksep: 140, marginx: 0, marginy: 0 });
+  g.setDefaultEdgeLabel(() => ({}));
+  const nodes = [...drawn.nodes].sort(
+    (a, b) =>
+      Number(b.id === root) - Number(a.id === root) ||
+      KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) ||
+      badness(a) - badness(b) ||
+      (b.open_findings ?? 0) - (a.open_findings ?? 0) ||
+      a.id.localeCompare(b.id),
+  );
+  for (const node of nodes) g.setNode(node.id, { width: WIDTH, height: HEIGHT });
+  for (const grp of drawn.groups) g.setNode(grp.id, { width: WIDTH, height: HEIGHT });
+  const edges = [...drawn.edges].sort((a, b) =>
+    `${a.kind}|${a.source}|${a.target}`.localeCompare(`${b.kind}|${b.source}|${b.target}`),
+  );
+  for (const edge of edges) {
+    if (!g.hasNode(edge.source) || !g.hasNode(edge.target)) continue;
+    // A container comes before what it holds; other relationships go their own way.
+    const [from, to] = CONTAINMENT.has(edge.kind)
+      ? [edge.target, edge.source]
+      : [edge.source, edge.target];
+    g.setEdge(from, to, { weight: CONTAINMENT.has(edge.kind) ? 1 : 4, minlen: 1 });
   }
-  const neighbours = new Map<string, string[]>();
-  for (const edge of graph.edges) {
-    neighbours.set(edge.source, [...(neighbours.get(edge.source) ?? []), edge.target]);
-    neighbours.set(edge.target, [...(neighbours.get(edge.target) ?? []), edge.source]);
-  }
-  const angle = new Map<string, number>([[root, 0]]);
-  const placed: Placed[] = [{ id: root, x: 0, y: 0 }];
-  let radius = 0;
-  const hops = [...byHop.keys()].filter((h) => h > 0).sort((a, b) => a - b);
-  for (const hop of hops) {
-    const ring = byHop.get(hop) ?? [];
-    // Each node follows the inner node that brought it in, then kind, then the worst.
-    const parentAngle = (node: GraphNode) =>
-      Math.min(
-        ...(neighbours.get(node.id) ?? [])
-          .map((other) => angle.get(other))
-          .filter((a): a is number => a !== undefined),
-        Number.POSITIVE_INFINITY,
-      );
-    const sorted = [...ring].sort(
-      (a, b) =>
-        parentAngle(a) - parentAngle(b) ||
-        KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) ||
-        badness(a) - badness(b) ||
-        (b.open_findings ?? 0) - (a.open_findings ?? 0) ||
-        a.id.localeCompare(b.id),
-    );
-    radius = Math.max(radius + RING, (sorted.length * ARC) / (2 * Math.PI));
-    sorted.forEach((node, i) => {
-      // Start at the top and go clockwise.
-      const a = (i / sorted.length) * 2 * Math.PI;
-      angle.set(node.id, a);
-      placed.push({
-        id: node.id,
-        x: Math.round(radius * Math.sin(a)),
-        y: Math.round(-radius * Math.cos(a)),
-      });
-    });
-  }
-  return placed;
+  dagre.layout(g);
+  const origin = g.node(root) ?? { x: 0, y: 0 };
+  return g.nodes().map((id) => {
+    const at = g.node(id);
+    return { id, x: Math.round(at.x - origin.x), y: Math.round(at.y - origin.y) };
+  });
 }

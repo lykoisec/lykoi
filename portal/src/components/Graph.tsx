@@ -23,7 +23,14 @@ import { Link } from "react-router";
 
 import type { Schemas } from "../api/client";
 import { formatNumber, plural, truncateMiddle } from "../lib/format";
-import { layout, type GraphEdge, type GraphNode } from "../lib/graphLayout";
+import {
+  CONTAINMENT,
+  group,
+  layout,
+  type GraphEdge,
+  type GraphNode,
+  type Group as GraphGroup,
+} from "../lib/graphLayout";
 import { useEntityGraph } from "../pages/entities/data";
 import { LoadError, Loading } from "./BlockState";
 import { Button } from "./Button";
@@ -58,7 +65,8 @@ export const RELATIONSHIP_WORD: Record<Schemas["RelationshipKind"], string> = {
 const STALE_MS = 7 * 24 * 3600_000;
 
 type NodeData = { entity: GraphNode; isRoot: boolean };
-type FlowNode = Node<NodeData, "entity">;
+type GroupData = { group: GraphGroup };
+type FlowNode = Node<NodeData, "entity"> | Node<GroupData, "group">;
 
 function tone(severity: GraphNode["worst_severity"]): string {
   if (!severity) return styles.none ?? "";
@@ -69,7 +77,44 @@ function name(entity: Pick<GraphNode, "display_name" | "id">): string {
   return entity.display_name ?? entity.id;
 }
 
-function EntityNode({ data, selected }: NodeProps<FlowNode>) {
+/** Edges enter a circle on its left and leave on its right: the graph reads left to right. */
+function Anchors() {
+  return (
+    <>
+      <Handle
+        type="target"
+        position={Position.Left}
+        className={`${styles.anchor} ${styles.in}`}
+        isConnectable={false}
+      />
+      <Handle
+        type="source"
+        position={Position.Right}
+        className={`${styles.anchor} ${styles.out}`}
+        isConnectable={false}
+      />
+    </>
+  );
+}
+
+function GroupNode({ data }: NodeProps<Node<GroupData, "group">>) {
+  const { group } = data;
+  const words = `${plural(group.members.length, KIND[group.kind].one, KIND[group.kind].other)}`;
+  return (
+    <div className={styles.node}>
+      <span className={styles.groupCircle} aria-hidden>
+        +{formatNumber(group.members.length)}
+        <Anchors />
+      </span>
+      <span className={styles.label}>{words}</span>
+      <span className="visually-hidden">
+        , only in their container, grouped: press to show each one
+      </span>
+    </div>
+  );
+}
+
+function EntityNode({ data, selected }: NodeProps<Node<NodeData, "entity">>) {
   const { entity, isRoot } = data;
   const severity = entity.worst_severity ? SEVERITY_WORD[entity.worst_severity] : null;
   const full = name(entity);
@@ -90,19 +135,7 @@ function EntityNode({ data, selected }: NodeProps<FlowNode>) {
     >
       <span className={`${styles.circle} ${tone(entity.worst_severity)}`} aria-hidden>
         <KindIcon kind={entity.kind} size={isRoot ? 22 : 18} />
-        {/* Edges join circle centres; the handles are only anchors. */}
-        <Handle
-          type="target"
-          position={Position.Top}
-          className={styles.anchor}
-          isConnectable={false}
-        />
-        <Handle
-          type="source"
-          position={Position.Top}
-          className={styles.anchor}
-          isConnectable={false}
-        />
+        <Anchors />
       </span>
       <span className={styles.label}>{shown}</span>
       {severity && <span className={styles.word}> {severity}</span>}
@@ -111,7 +144,7 @@ function EntityNode({ data, selected }: NodeProps<FlowNode>) {
   );
 }
 
-const NODE_TYPES = { entity: EntityNode };
+const NODE_TYPES = { entity: EntityNode, group: GroupNode };
 
 export function Graph({
   root,
@@ -124,6 +157,7 @@ export function Graph({
 }) {
   const [expanded, setExpanded] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   // Read the clock once per mount, for "not seen for 7 days" edges.
   const [now] = useState(() => Date.now());
   const result = useEntityGraph(root.id, depth, expanded);
@@ -131,44 +165,61 @@ export function Graph({
 
   // React Flow owns which node is selected; the side panel only follows it. Placing
   // nodes never depends on the selection, so selecting cannot set off a re-layout.
+  const drawn = useMemo(() => (graph ? group(root.id, graph, open) : null), [graph, root.id, open]);
   const placed = useMemo(() => {
-    if (!graph) return [] as FlowNode[];
-    const byId = new Map(graph.nodes.map((n) => [n.id, n]));
-    return layout(root.id, graph).flatMap((p) => {
+    if (!drawn) return [] as FlowNode[];
+    const byId = new Map(drawn.nodes.map((n) => [n.id, n]));
+    const groups = new Map(drawn.groups.map((g) => [g.id, g]));
+    return layout(root.id, drawn).flatMap((p): FlowNode[] => {
+      const position = { x: p.x, y: p.y };
+      const grp = groups.get(p.id);
+      if (grp) {
+        return [{ id: p.id, type: "group", position, data: { group: grp }, ariaRole: "button" }];
+      }
       const entity = byId.get(p.id);
       if (!entity) return [];
-      const isRoot = p.id === root.id;
       return [
         {
           id: p.id,
           type: "entity",
-          position: { x: p.x, y: p.y },
-          data: { entity, isRoot },
+          position,
+          data: { entity, isRoot: p.id === root.id },
           ariaRole: "button",
-        } satisfies FlowNode,
+        },
       ];
     });
-  }, [graph, root.id]);
+  }, [drawn, root.id]);
 
   const edges = useMemo(() => {
-    if (!graph) return [] as Edge[];
-    const byId = new Map(graph.nodes.map((n) => [n.id, n]));
-    return graph.edges.map((e): Edge => {
+    if (!drawn) return [] as Edge[];
+    const names = new Map<string, string>([
+      ...drawn.nodes.map((n): [string, string] => [n.id, name(n)]),
+      ...drawn.groups.map((g): [string, string] => [g.id, KIND[g.kind].other]),
+    ]);
+    return drawn.edges.map((e): Edge => {
       const touches = e.source === selected || e.target === selected;
       const stale = now - new Date(e.last_seen).getTime() > STALE_MS;
+      const contain = CONTAINMENT.has(e.kind);
+      // Drawn from container to member, the way the layout reads; the label still says
+      // which belongs to which.
+      const [source, target] = contain ? [e.target, e.source] : [e.source, e.target];
       return {
         id: `${e.kind}|${e.source}|${e.target}`,
-        source: e.source,
-        target: e.target,
-        type: "straight",
-        className: `${stale ? styles.stale : styles.edge} ${touches ? styles.near : ""}`,
+        source,
+        target,
+        type: "default",
+        className: [
+          stale ? styles.stale : styles.edge,
+          contain && !touches ? styles.contain : "",
+          touches ? styles.near : "",
+        ].join(" "),
         label: touches ? RELATIONSHIP_WORD[e.kind] : undefined,
         focusable: false,
         selectable: false,
-        ariaLabel: `${name(byId.get(e.source) ?? root)} ${RELATIONSHIP_WORD[e.kind]} ${name(byId.get(e.target) ?? root)}`,
+        ariaLabel: `${names.get(e.source) ?? ""} ${RELATIONSHIP_WORD[e.kind]} ${names.get(e.target) ?? ""}`,
       };
     });
-  }, [graph, root, selected, now]);
+  }, [drawn, selected, now]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([]);
   // When the graph grows, keep where the user dragged a node and what is selected.
@@ -193,7 +244,14 @@ export function Graph({
   }, [placed, selected, setNodes]);
   // React Flow asks for a stable callback here.
   const onSelectionChange = useCallback(({ nodes: chosen }: { nodes: Node[] }) => {
-    setSelected(chosen[0]?.id ?? null);
+    const id = chosen[0]?.id ?? null;
+    if (id?.startsWith("group:")) {
+      // A group opens into its members instead of being shown in the panel.
+      setOpen((current) => new Set([...current, id]));
+      setSelected(null);
+      return;
+    }
+    setSelected(id);
   }, []);
 
   if (result.isPending) {
@@ -214,7 +272,7 @@ export function Graph({
           onNodesChange={onNodesChange}
           // A click, or Enter or Space on a focused node, selects it.
           onSelectionChange={onSelectionChange}
-          nodeOrigin={[0.5, 0.2]}
+          nodeOrigin={[0.5, 0.3]}
           fitView
           fitViewOptions={{ padding: 0.15, maxZoom: 1.2 }}
           minZoom={0.1}
@@ -238,6 +296,9 @@ export function Graph({
           {plural(graph.nodes.length, "entity", "entities")},{" "}
           {plural(graph.edges.length, "relationship")}
         </p>
+        {open.size > 0 && (
+          <Button onPress={() => setOpen(new Set())}>Group plain members again</Button>
+        )}
         {graph.truncated && (
           <InlineAlert tone="info" title="Not every entity is drawn">
             More are in reach than the graph holds, so it keeps the worst. Use fewer hops, or show

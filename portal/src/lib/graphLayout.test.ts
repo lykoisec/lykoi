@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 
-import { layout, merge, type GraphEdge, type GraphNode } from "./graphLayout";
+import { group, layout, merge, type GraphEdge, type GraphNode } from "./graphLayout";
 
 const AT = "2026-11-21T11:00:00Z";
 
@@ -52,46 +52,80 @@ describe("entity graph", () => {
     expect(merged.truncated).toBe(true);
   });
 
-  it("puts the root in the centre and keeps every node clear of the others", () => {
+  // An account with six plain security groups and a user who can assume an admin role.
+  function account() {
+    const plain = Array.from({ length: 6 }, (_, i) =>
+      node(`sg${String(i)}`, { hop: 1, kind: "cloud_resource" }),
+    );
+    const nodes = [
+      node("acct", { kind: "cloud_account" }),
+      ...plain,
+      node("user", { hop: 1, kind: "user" }),
+      node("role", { hop: 1, kind: "role" }),
+      node("admin", { hop: 2, kind: "policy", worst_severity: "critical" }),
+    ];
+    const edges = [
+      ...plain.map((n) => edge(n.id, "acct")),
+      edge("user", "acct"),
+      edge("role", "acct"),
+      { ...edge("user", "role"), kind: "can_assume" as const },
+      { ...edge("role", "admin"), kind: "has_policy" as const },
+    ];
+    return merge("acct", [{ ...ROOT, root: "acct", nodes, edges }]);
+  }
+
+  it("groups what only belongs to a container, and opens a group on request", () => {
+    const drawn = group("acct", account());
+
+    expect(drawn.groups.map((g) => [g.kind, g.members.length])).toEqual([["cloud_resource", 6]]);
+    expect(drawn.nodes.map((n) => n.id).sort()).toEqual(["acct", "admin", "role", "user"]);
+    expect(drawn.edges.some((e) => e.source === drawn.groups[0]?.id)).toBe(true);
+
+    const opened = group("acct", account(), new Set([drawn.groups[0]?.id ?? ""]));
+    expect(opened.groups).toEqual([]);
+    expect(opened.nodes).toHaveLength(10);
+  });
+
+  it("lays a path out left to right, the way its relationships go", () => {
+    const at = new Map(layout("acct", group("acct", account())).map((p) => [p.id, p]));
+
+    expect(at.get("acct")).toEqual({ id: "acct", x: 0, y: 0 });
+    const x = (id: string) => at.get(id)?.x ?? Number.NaN;
+    expect(x("acct")).toBeLessThan(x("user"));
+    expect(x("user")).toBeLessThan(x("role"));
+    expect(x("role")).toBeLessThan(x("admin"));
+  });
+
+  it("keeps every node clear of the others", () => {
     const ring = Array.from({ length: 45 }, (_, i) => node(`r${String(i)}`, { hop: 1 }));
     const graph = merge("a", [
-      { ...ROOT, nodes: [node("a"), ...ring], edges: ring.map((n) => edge(n.id, "a")) },
+      {
+        ...ROOT,
+        nodes: [node("a"), ...ring],
+        edges: ring.map((n) => ({ ...edge("a", n.id), kind: "exposes" as const })),
+      },
     ]);
+    const placed = layout("a", group("a", graph));
 
-    const placed = layout("a", graph);
-
-    expect(placed[0]).toEqual({ id: "a", x: 0, y: 0 });
     expect(placed).toHaveLength(46);
     for (const [i, p] of placed.entries()) {
       for (const q of placed.slice(i + 1)) {
-        expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(140);
+        const apart = Math.abs(p.x - q.x) >= 160 || Math.abs(p.y - q.y) >= 84;
+        expect(apart, `${p.id} and ${q.id} overlap`).toBe(true);
       }
     }
   });
 
   it("draws the same picture for the same data, whatever order it came in", () => {
-    const nodes = [node("a"), node("b", { hop: 1 }), node("c", { hop: 1 })];
-    const edges = [edge("b", "a"), edge("c", "a")];
-    const one = layout("a", merge("a", [{ ...ROOT, nodes, edges }]));
-    const other = layout(
-      "a",
-      merge("a", [{ ...ROOT, nodes: [...nodes].reverse(), edges: [...edges].reverse() }]),
-    );
-    expect(new Map(one.map((p) => [p.id, p]))).toEqual(new Map(other.map((p) => [p.id, p])));
-  });
-
-  it("puts the worst nodes of a ring first", () => {
-    const graph = merge("a", [
-      {
-        ...ROOT,
-        nodes: [
-          node("a"),
-          node("quiet", { hop: 1 }),
-          node("bad", { hop: 1, worst_severity: "critical", open_findings: 1 }),
-        ],
-        edges: [edge("quiet", "a"), edge("bad", "a")],
-      },
-    ]);
-    expect(layout("a", graph)[1]?.id).toBe("bad");
+    const one = layout("acct", group("acct", account()));
+    const data = account();
+    const reversed = {
+      ...data,
+      nodes: [...data.nodes].reverse(),
+      edges: [...data.edges].reverse(),
+    };
+    const other = layout("acct", group("acct", reversed));
+    const byId = (ps: { id: string }[]) => new Map(ps.map((p) => [p.id, p]));
+    expect(byId(other)).toEqual(byId(one));
   });
 });

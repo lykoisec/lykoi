@@ -98,6 +98,11 @@
   stroke-dasharray: 4 4;
 }
 
+/* Where something lives, not what it does: present, but quiet. */
+.contain :global(.react-flow__edge-path) {
+  opacity: 0.35;
+}
+
 .near :global(.react-flow__edge-path) {
   stroke: var(--ink);
   stroke-width: 1.5;
@@ -131,11 +136,10 @@
   color: var(--on-signal);
 }
 
-/* Both handles sit at the circle's centre, so edges join centre to centre. */
+/* Edges leave a circle on its right and enter on its left. */
 .anchor {
   position: absolute;
   top: 50% !important;
-  left: 50% !important;
   width: 1px !important;
   height: 1px !important;
   min-width: 0 !important;
@@ -143,7 +147,28 @@
   border: 0 !important;
   background: transparent !important;
   opacity: 0;
-  transform: translate(-50%, -50%) !important;
+  transform: translateY(-50%) !important;
+}
+
+.in {
+  left: 0 !important;
+}
+
+.out {
+  right: 0 !important;
+  left: auto !important;
+}
+
+.groupCircle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px dashed var(--ink-muted);
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  font: var(--text-caption);
 }
 
 .centre .circle {
