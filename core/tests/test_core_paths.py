@@ -235,3 +235,32 @@ def test_a_login_from_an_address_a_feed_lists(fresh_database_url: str) -> None:
     assert rule == "lykoi.access-from-known-threat" and status == "open"
     assert title == "Access from a known malicious address on web-prod-03"
     assert [c["name"] for c in explanation["conditions"]] == ["Access", "Known threat"]
+
+
+def test_something_exposed_that_runs_as_an_administrator(fresh_database_url: str) -> None:
+    async def scenario(session: AsyncSession) -> list[tuple[str, str, str, Any]]:
+        world = await World(session).start()
+        web = await world.entity("host", "web-prod-03", ("aws_instance_id", "i-0abc"))
+        batch = await world.entity("host", "batch-01", ("aws_instance_id", "i-0def"))
+        public = await world.entity("ip", "203.0.113.10", ("ip", "203.0.113.10"))
+        role = await world.entity("role", "web-server", ("aws_arn", "arn:r/web"))
+        policy = await world.entity(
+            "policy", "AdministratorAccess", ("aws_arn", "arn:p/admin"), privileged=True
+        )
+        await world.link("has_ip", web, public)
+        for host in (web, batch):  # batch-01 has the same role, but nothing reaches it
+            await world.link("runs_as", host, role)
+        await world.link("has_policy", role, policy)
+        await session.commit()
+        await correlate(session, now=NOW)
+        return await incidents(session)
+
+    ((rule, status, title, explanation),) = run(fresh_database_url, scenario)
+
+    assert rule == "lykoi.exposed-runs-as-admin" and status == "open"
+    assert title == "Exposed to the internet with administrator rights: web-prod-03"
+    assert explanation["path"] == [
+        {"from": "web-prod-03", "relationship": "has IP", "to": "203.0.113.10"},
+        {"from": "web-prod-03", "relationship": "runs as", "to": "web-server"},
+        {"from": "web-server", "relationship": "has policy", "to": "AdministratorAccess"},
+    ]

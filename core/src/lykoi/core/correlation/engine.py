@@ -230,6 +230,7 @@ async def _paths(session: AsyncSession, now: datetime, stats: CorrelationStats) 
     for rule, find in (
         (rules.EXPLOITED_EXPOSED, paths.exploited_and_exposed),
         (rules.ADMIN_WITHOUT_MFA, paths.admin_without_mfa),
+        (rules.EXPOSED_ADMIN, paths.exposed_runs_as_admin),
     ):
         for found in await find(session, graph):
             times = [e.finding_time for e in found.evidence] or [now]

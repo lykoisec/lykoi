@@ -223,3 +223,39 @@ async def admin_without_mfa(session: AsyncSession, graph: Graph) -> list[PathMat
             )
         matches.append(match)
     return matches
+
+
+async def exposed_runs_as_admin(session: AsyncSession, graph: Graph) -> list[PathMatch]:
+    """Something the internet reaches runs as a role with administrator rights."""
+    matches: list[PathMatch] = []
+    for target, entity in graph.entities.items():
+        if entity.kind not in RUNS:
+            continue
+        routes: list[list[Step]] = []
+        involved: set[uuid.UUID] = set()
+        for role in graph.next(target, "runs_as"):
+            for policy in _privileged(graph, role):
+                routes.append(
+                    [
+                        Step(graph.name(target), "runs as", graph.name(role)),
+                        Step(graph.name(role), "has policy", graph.name(policy)),
+                    ]
+                )
+                involved |= {role, policy}
+        if not routes:
+            continue
+        exposure, on_the_way = graph.exposure(target)
+        if not exposure:
+            continue
+        found = await _open_findings(session, [target, *sorted(involved)])
+        match = PathMatch(
+            key=f"exposed-admin:{target}",
+            subject=graph.role(target, "affected"),
+            path=exposure + [step for route in routes for step in route],
+            evidence=[e for items in found.values() for e in items][:20],
+        )
+        match.entities[target] = match.subject
+        for entity_id in involved | on_the_way:
+            match.entities[entity_id] = graph.role(entity_id, "target")
+        matches.append(match)
+    return matches

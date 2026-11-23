@@ -166,6 +166,20 @@ ADMIN_WITHOUT_MFA = Rule(
         "asks for MFA.",
     ),
 )
+EXPOSED_ADMIN = Rule(
+    id="lykoi.exposed-runs-as-admin",
+    name="Exposed to the internet with administrator rights",
+    description=(
+        "Something the internet reaches runs as a role with administrator rights: "
+        "whoever takes it over controls the account."
+    ),
+    severity_id=HIGH,
+    next_steps=(
+        "Give it a role with only the permissions it uses.",
+        "Take it off the internet, or put it behind a load balancer or a filter.",
+        "Require IMDSv2 on instances, so a web flaw cannot read the role's credentials.",
+    ),
+)
 
 RULES = (
     ACCESS,
@@ -175,8 +189,9 @@ RULES = (
     KNOWN_THREAT,
     EXPLOITED_EXPOSED,
     ADMIN_WITHOUT_MFA,
+    EXPOSED_ADMIN,
 )
-PATH_RULES = (EXPLOITED_EXPOSED, ADMIN_WITHOUT_MFA)
+PATH_RULES = (EXPLOITED_EXPOSED, ADMIN_WITHOUT_MFA, EXPOSED_ADMIN)
 WINDOW = timedelta(hours=1)
 BRUTE_FORCE_MINIMUM = 3
 
