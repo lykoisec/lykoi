@@ -1,0 +1,15 @@
+{"source":"wazuh","kind":"address","observed_at":"2026-11-23T14:29:04.723342Z","data":{"agent_id":"000","agent_name":"wazuh.manager","iface":"eth0","address":"172.18.0.3"}}
+{"source":"wazuh","kind":"os","observed_at":"2026-11-23T14:25:33Z","data":{"agent_id":"000","agent_name":"wazuh.manager","hostname":"wazuh.manager","os":"Amazon Linux 2023"}}
+{"source":"wazuh","kind":"account","observed_at":"2026-10-29T10:55:47Z","data":{"agent_id":"000","agent_name":"wazuh.manager","name":"root","logged_in":false}}
+{"source":"wazuh","kind":"address","observed_at":"2026-11-23T14:29:04.723342Z","data":{"agent_id":"001","agent_name":"ubuntu-lab","iface":"eth0","address":"fe80::c8d5:55ff:feda:c58e"}}
+{"source":"wazuh","kind":"address","observed_at":"2026-11-23T14:29:04.723342Z","data":{"agent_id":"001","agent_name":"ubuntu-lab","iface":"eth0","address":"192.168.139.23"}}
+{"source":"wazuh","kind":"address","observed_at":"2026-11-23T14:29:04.723342Z","data":{"agent_id":"001","agent_name":"ubuntu-lab","iface":"eth0","address":"fd07:b51a:cc66:0:c8d5:55ff:feda:c58e"}}
+{"source":"wazuh","kind":"os","observed_at":"2026-11-21T18:04:27Z","data":{"agent_id":"001","agent_name":"ubuntu-lab","hostname":"ubuntu","os":"Ubuntu 26.04.1 LTS (Resolute Raccoon)"}}
+{"source":"wazuh","kind":"account","observed_at":"2026-10-29T11:43:04Z","data":{"agent_id":"001","agent_name":"ubuntu-lab","name":"analyst","logged_in":false}}
+{"source":"wazuh","kind":"account","observed_at":"2026-10-29T11:43:05Z","data":{"agent_id":"001","agent_name":"ubuntu-lab","name":"root","logged_in":false}}
+{"source":"wazuh","kind":"address","observed_at":"2026-11-23T14:29:04.723342Z","data":{"agent_id":"002","agent_name":"ubuntu-noble","iface":"eth0","address":"fe80::c828:7bff:fe33:e773"}}
+{"source":"wazuh","kind":"address","observed_at":"2026-11-23T14:29:04.723342Z","data":{"agent_id":"002","agent_name":"ubuntu-noble","iface":"eth0","address":"fd07:b51a:cc66:0:c828:7bff:fe33:e773"}}
+{"source":"wazuh","kind":"address","observed_at":"2026-11-23T14:29:04.723342Z","data":{"agent_id":"002","agent_name":"ubuntu-noble","iface":"eth0","address":"192.168.139.128"}}
+{"source":"wazuh","kind":"os","observed_at":"2026-11-21T18:04:26Z","data":{"agent_id":"002","agent_name":"ubuntu-noble","hostname":"ubuntu-noble","os":"Ubuntu 24.04.5 LTS (Noble Numbat)"}}
+{"source":"wazuh","kind":"account","observed_at":"2026-10-30T14:17:51Z","data":{"agent_id":"002","agent_name":"ubuntu-noble","name":"root","logged_in":false}}
+{"source":"wazuh","kind":"account","observed_at":"2026-10-30T14:18:12Z","data":{"agent_id":"002","agent_name":"ubuntu-noble","name":"analyst","logged_in":false}}

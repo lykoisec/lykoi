@@ -382,7 +382,12 @@ def test_ingesting_the_wazuh_lab(fresh_database_url: str) -> None:
     assert result["entities"]["host"] == 3
     assert result["entities"]["ip"] >= 3
     assert result["entities"]["service"] == 10
-    assert result["relationships"] == {"has_ip": 2, "exposes": 10}
+    assert result["relationships"] == {
+        "has_ip": 2,
+        "exposes": 10,
+        "connected_to": 1,  # the brute-forcing address reached the agent
+        "logged_into": 1,  # and logged in (rule 40112)
+    }
 
 
 def test_the_brute_force_alert_links_its_entities_with_roles(fresh_database_url: str) -> None:

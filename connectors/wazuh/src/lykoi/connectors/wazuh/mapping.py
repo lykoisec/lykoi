@@ -48,6 +48,7 @@ from pydantic import BaseModel
 from lykoi.connectors.sdk import (
     EntityKind,
     EntityRef,
+    FindingRole,
     Identifier,
     RawRecord,
     RelationshipKind,
@@ -119,13 +120,7 @@ def host_ref(instance: str, agent_id: str, agent_name: str | None, **extra: Any)
     )
 
 
-def scope_of(instance: str) -> str:
-    """The network a Wazuh manager's private addresses live in, until the source
-    declares one (ADR 0015): its own instance, so they never join another network's."""
-    return f"wazuh:{instance}"
-
-
-def _agent_entities(instance: str, data: dict[str, Any]) -> list[Ref]:
+def _agent_entities(instance: str, data: dict[str, Any], scope: str) -> list[Ref]:
     os_info = data.get("os") or {}
     host = host_ref(
         instance,
@@ -142,7 +137,7 @@ def _agent_entities(instance: str, data: dict[str, Any]) -> list[Ref]:
         },
     )
     refs: list[Ref] = [host]
-    ip = ip_entity(data.get("ip"), scope_of(instance))
+    ip = ip_entity(data.get("ip"), scope)
     if ip is not None:
         refs += [
             ip,
@@ -175,37 +170,107 @@ def _port_entities(instance: str, data: dict[str, Any]) -> list[Ref]:
     ]
 
 
-def _alert_entities(instance: str, data: dict[str, Any]) -> list[Ref]:
+def _user_ref(instance: str, agent_id: Any, name: Any, role: FindingRole = "affected") -> EntityRef:
+    """An account on one agent's machine: accounts with one name on two machines are two."""
+    return EntityRef(
+        kind=EntityKind.USER,
+        identifiers=(
+            Identifier(scheme="source_object", value=f"wazuh:{instance}:{agent_id}:user:{name}"),
+            Identifier(scheme="user_name", value=_str(name)),
+        ),
+        display_name=_str(name),
+        role=role,
+    )
+
+
+def _alert_entities(instance: str, data: dict[str, Any], scope: str) -> list[Ref]:
     agent = data.get("agent") or {}
-    refs: list[Ref] = [host_ref(instance, _str(agent.get("id")), agent.get("name"))]
+    host = host_ref(instance, _str(agent.get("id")), agent.get("name"))
+    refs: list[Ref] = [host]
     fields = data.get("data") or {}
-    source_ip = ip_entity(fields.get("srcip"), scope_of(instance), role="actor")
+    source_ip = ip_entity(fields.get("srcip"), scope, role="actor")
     if source_ip is not None:
         refs.append(source_ip)
+        target_ip = ip_entity(agent.get("ip"), scope)
+        if target_ip is not None and target_ip.identifiers != source_ip.identifiers:
+            refs.append(
+                RelationshipRef(
+                    kind=RelationshipKind.CONNECTED_TO,
+                    source_entity=source_ip,
+                    target_entity=target_ip,
+                )
+            )
     user = fields.get("dstuser")
     if user:
-        refs.append(
-            EntityRef(
-                kind=EntityKind.USER,
-                identifiers=(
-                    Identifier(
-                        scheme="source_object",
-                        value=f"wazuh:{instance}:{agent.get('id')}:user:{user}",
-                    ),
-                    Identifier(scheme="user_name", value=_str(user)),
-                ),
-                display_name=_str(user),
-                role="target",
+        account = _user_ref(instance, agent.get("id"), user, role="target")
+        refs.append(account)
+        rule = data.get("rule") or {}
+        # A successful login: Wazuh's group for it, or MITRE T1078 (Valid Accounts), as
+        # on rule 40112, failures followed by a success. Correlation reads it the same way.
+        if "authentication_success" in (rule.get("groups") or []) or "T1078" in (
+            (rule.get("mitre") or {}).get("id") or []
+        ):
+            refs.append(
+                RelationshipRef(
+                    kind=RelationshipKind.LOGGED_INTO, source_entity=account, target_entity=host
+                )
             )
-        )
     return refs
 
 
-def entities(instance: str, record: RawRecord) -> list[Ref]:
+def _inventory_entities(
+    instance: str, record: RawRecord, data: dict[str, Any], scope: str
+) -> list[Ref]:
+    """What an agent reports about its machine (ADR 0015)."""
+    agent_id, name = _str(data.get("agent_id")), data.get("agent_name")
+    match record.kind:
+        case "address":
+            host = host_ref(instance, agent_id, name)
+            ip = ip_entity(data.get("address"), scope)
+            if ip is None:
+                return [host]
+            return [
+                host,
+                RelationshipRef(kind=RelationshipKind.HAS_IP, source_entity=host, target_entity=ip),
+            ]
+        case "os":
+            hostname = _str(data.get("hostname")).lower()
+            host = host_ref(
+                instance, agent_id, name, attributes={"os": _str(data.get("os")) or None}
+            )
+            extra = (
+                [Identifier(scheme="hostname", value=hostname.split(".")[0])] if hostname else []
+            )
+            if "." in hostname:
+                extra.append(Identifier(scheme="fqdn", value=hostname))
+            return [host.model_copy(update={"identifiers": (*host.identifiers, *extra)})]
+        case "hardware":
+            host = host_ref(instance, agent_id, name)
+            instance_id = Identifier(
+                scheme="aws_instance_id", value=_str(data.get("aws_instance_id"))
+            )
+            return [host.model_copy(update={"identifiers": (*host.identifiers, instance_id)})]
+        case "account":
+            if not data.get("logged_in"):
+                return []
+            host = host_ref(instance, agent_id, name)
+            account = _user_ref(instance, agent_id, data.get("name"))
+            return [
+                RelationshipRef(
+                    kind=RelationshipKind.LOGGED_INTO, source_entity=account, target_entity=host
+                )
+            ]
+    return []
+
+
+def entities(instance: str, record: RawRecord, scope: str | None = None) -> list[Ref]:
+    """Entities and relationships of a record. ``scope`` is the network private addresses
+    are identified in: the source's declared one, else this deployment (ADR 0015)."""
     data = _data(record)
+    scope = scope or f"wazuh:{instance}"
     match record.kind:
         case "agent":
-            return _agent_entities(instance, data)
+            return _agent_entities(instance, data, scope)
         case "port":
             return _port_entities(instance, data)
         case "sca_check":
@@ -214,7 +279,9 @@ def entities(instance: str, record: RawRecord) -> list[Ref]:
             agent = data.get("agent") or {}
             return [host_ref(instance, _str(agent.get("id")), agent.get("name"))]
         case "alert":
-            return _alert_entities(instance, data)
+            return _alert_entities(instance, data, scope)
+        case "address" | "os" | "hardware" | "account":
+            return _inventory_entities(instance, record, data, scope)
     return []
 
 

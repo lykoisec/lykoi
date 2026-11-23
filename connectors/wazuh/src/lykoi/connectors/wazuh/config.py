@@ -34,6 +34,16 @@ class WazuhConfig(BaseModel):
             "manager URL's host and port. Set it if two deployments could share a URL."
         ),
     )
+    network_scope: str | None = Field(
+        title="Network of the agents",
+        default=None,
+        pattern=r"^[a-z0-9][a-z0-9:._/-]{0,127}$",
+        description=(
+            "Where the agents' private addresses live, if they share one network with "
+            "another source, for example aws:subnet-0abc for an AWS subnet. Leave empty "
+            "and they stay in this deployment's own network, never joined to another's."
+        ),
+    )
     ca_cert_pem: str | None = Field(
         title="CA certificate (PEM)",
         default=None,
@@ -73,6 +83,11 @@ class WazuhConfig(BaseModel):
     @property
     def instance_id(self) -> str:
         return self.instance or (urlsplit(str(self.manager_url)).netloc)
+
+    @property
+    def scope(self) -> str:
+        """The network private addresses are identified in (ADR 0015)."""
+        return self.network_scope or f"wazuh:{self.instance_id}"
 
 
 class WazuhSecrets(BaseModel):

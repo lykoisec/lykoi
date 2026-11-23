@@ -10,6 +10,7 @@ the environment:
     RECORD_REDACT="word=replacement,…"   personal names to replace in the output
 
     uv run python -m lykoi.connectors.wazuh.record OUTPUT.jsonl [--hours 2] [--per-kind 40]
+        [--kinds address,os,hardware,account]
 
 Records are capped per kind (and alerts per rule) to keep fixtures small.
 The output is checked for the passwords before it is written.
@@ -33,7 +34,9 @@ def _redactions() -> list[tuple[str, str]]:
     return [(a, b) for a, b in pairs if a]
 
 
-async def record(output: Path, hours: int, per_kind: int) -> Counter[str]:
+async def record(
+    output: Path, hours: int, per_kind: int, kinds: set[str] | None = None
+) -> Counter[str]:
     connector = WazuhConnector.build(
         {
             "manager_url": os.environ["WAZUH_MANAGER_URL"],
@@ -53,6 +56,8 @@ async def record(output: Path, hours: int, per_kind: int) -> Counter[str]:
     lines: list[str] = []
     since = datetime.now(UTC) - timedelta(hours=hours)
     async for item in connector.collect(since=since):
+        if kinds and item.kind not in kinds:
+            continue
         if item.kind == "alert":
             rule_data: dict[str, Any] = item.data.get("rule") or {}  # type: ignore[assignment]
             rule = str(rule_data.get("id"))
@@ -81,8 +86,10 @@ def main() -> int:
     parser.add_argument("output", type=Path)
     parser.add_argument("--hours", type=int, default=2, help="Alerts from the last N hours.")
     parser.add_argument("--per-kind", type=int, default=40, help="Maximum records per kind.")
+    parser.add_argument("--kinds", default="", help="Only these record kinds, comma-separated.")
     args = parser.parse_args()
-    counts = asyncio.run(record(args.output, args.hours, args.per_kind))
+    kinds = {k.strip() for k in args.kinds.split(",") if k.strip()} or None
+    counts = asyncio.run(record(args.output, args.hours, args.per_kind, kinds))
     print(json.dumps(counts, sort_keys=True), file=sys.stderr)
     return 0
 

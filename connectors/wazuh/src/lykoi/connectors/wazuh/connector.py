@@ -6,6 +6,7 @@ API, and vulnerabilities and alerts from the Wazuh indexer. Tested against
 Wazuh 4.14; the vulnerability states index exists since 4.8.
 """
 
+import re
 import ssl
 from collections.abc import AsyncIterator, Iterable
 from datetime import UTC, datetime, timedelta
@@ -30,6 +31,8 @@ from lykoi.connectors.wazuh.config import WazuhConfig, WazuhSecrets
 
 ALERTS_INDEX = "wazuh-alerts-4.x-*"
 VULNERABILITIES_INDEX = "wazuh-states-vulnerabilities-*"
+AWS_INSTANCE = re.compile(r"i-[0-9a-f]{8}(?:[0-9a-f]{9})?")
+NO_LOGIN = {"nologin", "false", "sync", "halt", "shutdown", ""}
 AGENT_FIELDS = ",".join(
     [
         *("id", "name", "ip", "status", "version", "group", "lastKeepAlive", "dateAdd", "manager"),
@@ -69,6 +72,12 @@ def _parse_time(value: Any, default: datetime) -> datetime:
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=UTC)
     return default if moment >= _FAR_FUTURE else moment  # the manager reports 9999-12-31
+
+
+async def _single(client: WazuhClient, path: str) -> list[dict[str, Any]]:
+    """An endpoint that answers one item and takes no paging (os, hardware)."""
+    items = (await client.manager_get(path)).get("data", {}).get("affected_items", [])
+    return [item for item in items if isinstance(item, dict)]
 
 
 class WazuhConnector(ApiSource):
@@ -169,6 +178,8 @@ class WazuhConnector(ApiSource):
         context = {"agent_id": agent_id, "agent_name": agent.get("name")}
         if agent.get("status") == "never_connected":
             return
+        async for record in self._inventory(client, context, now):
+            yield record
         async for port in client.manager_items(f"/syscollector/{agent_id}/ports"):
             if port.get("state") in (None, "listening"):  # UDP has no state
                 yield self._record(
@@ -186,6 +197,55 @@ class WazuhConnector(ApiSource):
                     "sca_check", {**check, **context, "policy": policy_info}, scanned
                 )
 
+    async def _inventory(
+        self, client: WazuhClient, context: dict[str, Any], now: datetime
+    ) -> AsyncIterator[RawRecord]:
+        """What the agent reports about its machine, reduced to what names something
+        (ADR 0015): its addresses, host name, an AWS instance ID, and login accounts.
+        Never password fields, processes or hardware details."""
+        agent_id = context["agent_id"]
+
+        def scanned(item: dict[str, Any]) -> datetime:
+            return _parse_time((item.get("scan") or {}).get("time"), now)
+
+        async for item in client.manager_items(f"/syscollector/{agent_id}/netaddr"):
+            yield self._record(
+                "address",
+                {**context, "iface": item.get("iface"), "address": item.get("address")},
+                scanned(item),
+            )
+        for item in await _single(client, f"/syscollector/{agent_id}/os"):
+            os_info = item.get("os") or {}
+            yield self._record(
+                "os",
+                {
+                    **context,
+                    "hostname": item.get("hostname"),
+                    "os": " ".join(filter(None, [os_info.get("name"), os_info.get("version")])),
+                },
+                scanned(item),
+            )
+        for item in await _single(client, f"/syscollector/{agent_id}/hardware"):
+            serial = str(item.get("board_serial") or "").strip()
+            if AWS_INSTANCE.fullmatch(serial):  # EC2 reports its instance ID here
+                yield self._record(
+                    "hardware", {**context, "aws_instance_id": serial}, scanned(item)
+                )
+        async for item in client.manager_items(f"/syscollector/{agent_id}/users"):
+            user = item.get("user") or {}
+            shell = str(user.get("shell") or "")
+            if not user.get("name") or shell.rsplit("/", 1)[-1] in NO_LOGIN:
+                continue  # system accounts that cannot log in
+            yield self._record(
+                "account",
+                {
+                    **context,
+                    "name": user.get("name"),
+                    "logged_in": bool((item.get("login") or {}).get("status")),
+                },
+                scanned(item),
+            )
+
     def _record(self, kind: str, data: dict[str, Any], observed_at: datetime) -> RawRecord:
         return RawRecord(source=self.info.name, kind=kind, observed_at=observed_at, data=data)
 
@@ -193,4 +253,4 @@ class WazuhConnector(ApiSource):
         return mapping.normalize(self.settings.instance_id, record)
 
     def entities(self, record: RawRecord) -> Iterable[EntityRef | RelationshipRef]:
-        return mapping.entities(self.settings.instance_id, record)
+        return mapping.entities(self.settings.instance_id, record, self.settings.scope)

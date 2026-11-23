@@ -408,3 +408,165 @@ def test_sub_techniques_also_name_their_parent() -> None:
     assert found.technique is not None and found.technique.uid == "T1098"
     assert found.sub_technique is not None and found.sub_technique.uid == "T1098.004"
     assert attacks({}) is None
+
+
+# The machine's inventory and logins (ADR 0015), recorded from the same lab
+
+INVENTORY = load_recorded(Path(__file__).parent / "fixtures" / "lab-4.14.9-inventory.jsonl")
+
+
+def _links(records: list[RawRecord], c: WazuhConnector | None = None) -> set[tuple[str, str, str]]:
+    found: set[tuple[str, str, str]] = set()
+    for record in records:
+        for ref in (c or connector()).entities(record):
+            if isinstance(ref, RelationshipRef):
+                found.add(
+                    (
+                        ref.kind.value,
+                        ref.source_entity.display_name or "",
+                        ref.target_entity.identifiers[0].value,
+                    )
+                )
+    return found
+
+
+def test_every_address_of_an_agent_is_in_the_managers_network() -> None:
+    links = _links([r for r in INVENTORY if r.kind == "address"])
+
+    assert ("has_ip", "ubuntu-noble", "wazuh:wazuh-lab|192.168.139.128") in links
+    assert (
+        "has_ip",
+        "ubuntu-noble",
+        "wazuh:wazuh-lab|fd07:b51a:cc66:0:c828:7bff:fe33:e773",
+    ) in links
+    assert not any("fe80" in target for _, _, target in links)  # link-local names no network
+
+
+def test_a_declared_network_joins_the_agents_addresses_to_it() -> None:
+    joined = WazuhConnector.build({**CONFIG, "network_scope": "aws:subnet-0abc"}, SECRETS)
+    links = _links([r for r in INVENTORY if r.kind == "address"], joined)
+
+    assert ("has_ip", "ubuntu-noble", "aws:subnet-0abc|192.168.139.128") in links
+    with pytest.raises(ValueError):
+        WazuhConnector.build({**CONFIG, "network_scope": "Not A Scope!"}, SECRETS)
+
+
+def test_the_os_host_name_is_a_hint_never_a_merge() -> None:
+    lab = next(r for r in INVENTORY if r.kind == "os" and r.data["agent_name"] == "ubuntu-lab")
+    (host,) = _entities(lab)
+
+    names = {(i.scheme, i.value, host.strength_of(i)) for i in host.identifiers}
+    assert ("hostname", "ubuntu", Strength.WEAK) in names  # the machine calls itself ubuntu
+    assert host.attributes["os"] == "Ubuntu 26.04.1 LTS (Resolute Raccoon)"
+
+
+def test_an_ec2_instance_id_from_the_agent_is_the_same_host_as_prowlers() -> None:
+    from lykoi.connectors.wazuh.connector import AWS_INSTANCE
+
+    record = RawRecord(
+        source="wazuh",
+        kind="hardware",
+        observed_at=datetime(2026, 11, 23, tzinfo=UTC),
+        data={"agent_id": "002", "agent_name": "web-01", "aws_instance_id": "i-0abc12345678def90"},
+    )
+    (host,) = _entities(record)
+
+    assert [i.value for i in host.strong_identifiers] == ["wazuh-lab:002", "i-0abc12345678def90"]
+    assert AWS_INSTANCE.fullmatch("i-0abc1234") and AWS_INSTANCE.fullmatch("i-0abc12345678def90")
+    assert not AWS_INSTANCE.fullmatch("VMware-56 4d 2b 1f") and not AWS_INSTANCE.fullmatch("0")
+
+
+def test_logins_link_the_account_to_the_machine() -> None:
+    # Rule 40112, failures then a success (T1078): the account logged into the host.
+    alert = connector().entities(_alert("40112"))
+    logins = [
+        r
+        for r in alert
+        if isinstance(r, RelationshipRef) and r.kind is RelationshipKind.LOGGED_INTO
+    ]
+    assert [(r.source_entity.display_name, r.target_entity.display_name) for r in logins] == [
+        ("ubuntu", "ubuntu-noble")
+    ]
+    # The attacker's address reached the agent's.
+    assert ("connected_to", "203.0.113.45", "wazuh:wazuh-lab|192.168.139.128") in _links(
+        [_alert("40112")]
+    )
+    # A brute force with no success is no login.
+    assert not any(
+        isinstance(r, RelationshipRef) and r.kind is RelationshipKind.LOGGED_INTO
+        for r in connector().entities(_alert("5712"))
+    )
+    # An account with a session open now has logged in; one without has not.
+    account = next(r for r in INVENTORY if r.kind == "account")
+    assert (
+        connector().entities(
+            account.model_copy(update={"data": {**account.data, "logged_in": False}})
+        )
+        == []
+    )
+    (session,) = connector().entities(
+        account.model_copy(update={"data": {**account.data, "logged_in": True}})
+    )
+    assert isinstance(session, RelationshipRef) and session.kind is RelationshipKind.LOGGED_INTO
+
+
+def test_the_inventory_keeps_no_secrets() -> None:
+    text = (Path(__file__).parent / "fixtures" / "lab-4.14.9-inventory.jsonl").read_text()
+    for field in ("password", "board_serial", "cmd", "home", "uid"):
+        assert field not in text
+
+
+class _Inventory:
+    """Answers the syscollector endpoints the way Wazuh 4.14 does; os and hardware
+    take no paging (they refuse ``limit``)."""
+
+    def __init__(self, serial: str) -> None:
+        self.serial = serial
+        self.paged: list[str] = []
+
+    async def manager_items(self, path: str, params: Any = None) -> Any:
+        self.paged.append(path)
+        items: dict[str, list[dict[str, Any]]] = {
+            "netaddr": [{"iface": "eth0", "address": "10.0.1.5", "netmask": "255.255.255.0"}],
+            "users": [
+                {
+                    "user": {"name": "web", "shell": "/bin/bash", "password_status": "active"},
+                    "login": {"status": 1},
+                },
+                {"user": {"name": "daemon", "shell": "/usr/sbin/nologin"}, "login": {}},
+            ],
+        }
+        for item in items[path.rsplit("/", 1)[-1]]:
+            yield item
+
+    async def manager_get(self, path: str, params: Any = None) -> Any:
+        assert params is None, "os and hardware refuse paging"
+        item = (
+            {"hostname": "ip-10-0-1-5.ec2.internal", "os": {"name": "Ubuntu", "version": "24.04"}}
+            if path.endswith("/os")
+            else {"board_serial": self.serial, "cpu": {"name": "x"}}
+        )
+        return {"data": {"affected_items": [item]}}
+
+
+@pytest.mark.parametrize(
+    ("serial", "instance"), [("i-0abc12345678def90", True), ("VMware-56 4d", False)]
+)
+def test_the_inventory_keeps_only_what_names_something(serial: str, instance: bool) -> None:
+    fake = _Inventory(serial)
+    context = {"agent_id": "002", "agent_name": "web-01"}
+
+    async def run() -> list[RawRecord]:
+        return [
+            r
+            async for r in connector()._inventory(fake, context, datetime(2026, 11, 23, tzinfo=UTC))  # type: ignore[arg-type]
+        ]
+
+    records = asyncio.run(run())
+
+    kinds = [r.kind for r in records]
+    assert kinds == ["address", "os", *(["hardware"] if instance else []), "account"]
+    assert fake.paged == ["/syscollector/002/netaddr", "/syscollector/002/users"]
+    stored = json.dumps([r.data for r in records])
+    for dropped in ("password", "netmask", "cpu", "daemon", "VMware"):
+        assert dropped not in stored
