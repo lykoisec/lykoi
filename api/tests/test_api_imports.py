@@ -274,6 +274,10 @@ def test_a_prowler_pass_resolves_its_fail_and_a_new_fail_reopens_it(api: Api) ->
         "/v1/findings", params={"source_id": source, "status": "resolved"}, headers=api.headers
     ).json()["items"]
     assert [f["title"] for f in resolved] == [target["finding_info"]["title"]]
+    groups = api.client.get(
+        "/v1/findings/groups", params={"status": "resolved"}, headers=api.headers
+    ).json()["items"]
+    assert [g["title"] for g in groups] == [target["finding_info"]["title"]]
 
     target["status_code"] = "FAIL"
     api.imported(source, json.dumps(filtered).encode())

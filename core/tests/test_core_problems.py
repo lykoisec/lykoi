@@ -122,6 +122,17 @@ def test_a_cve_is_one_problem_across_connectors() -> None:
     assert from_wazuh == from_trivy == "cve:CVE-2024-6387"
 
 
+def test_a_resolved_check_is_titled_by_what_it_checks() -> None:
+    ocsf = {
+        "finding_info": {"title": "Failed: Root account has MFA enabled", "uid": "f1"},
+        "compliance": {"checks": [{"uid": "iam_root_mfa", "name": "Root account has MFA enabled"}]},
+    }
+    assert problem_of(ocsf, "prowler", "f1")[1] == "Failed: Root account has MFA enabled"
+    assert problem_of(ocsf, "prowler", "f1", resolved=True)[1] == "Root account has MFA enabled"
+    cve = {"finding_info": {"title": "openssl"}, "vulnerabilities": [{"cve": {"uid": "CVE-1"}}]}
+    assert problem_of(cve, "trivy", "f2", resolved=True)[1] == "CVE-1"
+
+
 def test_keys_are_bounded() -> None:
     huge = {"finding_info": {"uid": "u", "analytic": {"uid": "r" * 2000, "name": "n"}}}
 

@@ -19,9 +19,9 @@ from lykoi.core.db.models import Finding, FindingEntity
 
 # A failed check's title says what is wrong ("Failed: root account has MFA enabled");
 # once it is fixed, the check's own name, which says what should be true, reads right.
-RESOLVED_TITLE = func.coalesce(
-    func.nullif(Finding.ocsf[("compliance", "checks", "0", "name")].astext, ""), Finding.title
-)
+_CHECK_NAME = func.nullif(Finding.ocsf[("compliance", "checks", "0", "name")].astext, "")
+RESOLVED_TITLE = func.coalesce(_CHECK_NAME, Finding.title)
+RESOLVED_PROBLEM_TITLE = func.coalesce(_CHECK_NAME, Finding.problem_title)
 
 
 def is_state(ocsf: dict[str, Any]) -> bool:
@@ -67,6 +67,7 @@ async def resolve_missing(
             resolved_at=datetime.now(UTC),
             resolved_job_id=job_id,
             title=RESOLVED_TITLE,
+            problem_title=RESOLVED_PROBLEM_TITLE,
         )
     )
     await session.commit()

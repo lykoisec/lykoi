@@ -35,8 +35,11 @@ def _first(value: Any) -> dict[str, Any]:
     return {}
 
 
-def problem_of(ocsf: dict[str, Any], connector: str, dedup_key: str) -> tuple[str, str]:
-    """The problem key and title for one OCSF finding."""
+def problem_of(
+    ocsf: dict[str, Any], connector: str, dedup_key: str, *, resolved: bool = False
+) -> tuple[str, str]:
+    """The problem key and title for one OCSF finding. A resolved check is titled by
+    the check's name, which says what is now true, as ``RESOLVED_TITLE`` does."""
     info = ocsf.get("finding_info") or {}
     title = str(info.get("title") or dedup_key)
 
@@ -56,7 +59,8 @@ def problem_of(ocsf: dict[str, Any], connector: str, dedup_key: str) -> tuple[st
         standards = check.get("standards") or []
         standard = str(standards[0]) if standards else ""
         prefix = f"{connector}:check:{standard}:" if standard else f"{connector}:check:"
-        return f"{prefix}{check['uid']}"[:MAX_KEY], title
+        name = str(check.get("name") or "")
+        return f"{prefix}{check['uid']}"[:MAX_KEY], name if resolved and name else title
 
     analytic = info.get("analytic") or {}
     if analytic.get("uid"):
@@ -68,9 +72,11 @@ def problem_of(ocsf: dict[str, Any], connector: str, dedup_key: str) -> tuple[st
 MAX_TITLE = 1000
 
 
-def problem_columns(ocsf: dict[str, Any], connector: str, dedup_key: str) -> dict[str, str]:
+def problem_columns(
+    ocsf: dict[str, Any], connector: str, dedup_key: str, *, resolved: bool = False
+) -> dict[str, str]:
     """The stored columns for a finding's problem. Ingest and recompute both use this."""
-    key, title = problem_of(ocsf, connector, dedup_key)
+    key, title = problem_of(ocsf, connector, dedup_key, resolved=resolved)
     return {"problem_key": key, "problem_title": title[:MAX_TITLE]}
 
 
@@ -111,6 +117,7 @@ def recompute(url: str, batch: int = 1000) -> int:
                         Finding.dedup_key,
                         Finding.problem_key,
                         Finding.problem_title,
+                        Finding.status,
                         Source.connector,
                     )
                     .outerjoin(Source, Source.id == Finding.source_id)
@@ -124,7 +131,12 @@ def recompute(url: str, batch: int = 1000) -> int:
                 if not rows:
                     return changed
                 for row in rows:
-                    columns = problem_columns(row.ocsf, row.connector or "unknown", row.dedup_key)
+                    columns = problem_columns(
+                        row.ocsf,
+                        row.connector or "unknown",
+                        row.dedup_key,
+                        resolved=row.status == "resolved",
+                    )
                     if (row.problem_key, row.problem_title) != (
                         columns["problem_key"],
                         columns["problem_title"],
