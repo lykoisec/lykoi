@@ -127,6 +127,7 @@ def test_the_demo_attack_is_one_critical_incident_among_paths(
         "lykoi.admin-without-mfa",
         "lykoi.exploited-vulnerability-exposed",
         "lykoi.exploited-vulnerability-exposed",
+        "lykoi.exposed-runs-as-admin",
         "lykoi.persistence-after-access",
     ]
     (incident,) = [i for i in incidents if i.rule_id == "lykoi.persistence-after-access"]
@@ -142,7 +143,7 @@ def test_incidents_explain_themselves_and_drive_risk(demo: Demo) -> None:
     detail = demo.get(f"/v1/incidents/{incident['id']}")
     host = next(e for e in incident["entities"] if e["role"] == "affected" and e["kind"] == "host")
 
-    assert queue["total"] == 4
+    assert queue["total"] == 5
     assert (incident["severity"], incident["rule_name"]) == ("critical", "Persistence after access")
     assert incident["sources"] == ["Wazuh (demo)"]
     assert {e["role"] for e in incident["entities"]} >= {"affected", "actor"}
@@ -155,7 +156,8 @@ def test_incidents_explain_themselves_and_drive_risk(demo: Demo) -> None:
     assert incident["id"] in {
         i["id"] for i in demo.get("/v1/incidents", entity_id=host["id"])["items"]
     }
-    before = demo.get(f"/v1/entities/{host['id']}")["risk_score"]
+    before = demo.get(f"/v1/entities/{host['id']}")["risk"]
+    assert incident["id"] in {r["incident_id"] for r in before}
 
     resolved = demo.client.patch(
         f"/v1/incidents/{incident['id']}", json={"status": "resolved"}, headers=demo.headers
@@ -163,7 +165,9 @@ def test_incidents_explain_themselves_and_drive_risk(demo: Demo) -> None:
 
     assert resolved.status_code == 200, resolved.text
     assert resolved.json()["resolved_by"]["kind"] == "token"
-    assert demo.get(f"/v1/entities/{host['id']}")["risk_score"] < before
+    # Its points leave the host's risk (the score itself may stay at the 100 cap).
+    after = demo.get(f"/v1/entities/{host['id']}")["risk"]
+    assert incident["id"] not in {r["incident_id"] for r in after}
     assert incident["id"] not in {i["id"] for i in demo.get("/v1/incidents")["items"]}
     assert len(demo.get("/v1/incidents", status="resolved")["items"]) == 1
 
@@ -172,7 +176,7 @@ def test_posture_uses_the_risk_scale(demo: Demo) -> None:
     posture = demo.get("/v1/posture")
     domains = {d["domain"]: d for d in posture["domains"]}
 
-    assert posture["open_incidents"] == {"critical": 4}
+    assert posture["open_incidents"] == {"critical": 4, "high": 1}
     assert posture["entities_above_70"] >= 1
     assert 0 < domains["vulnerability"]["score"] <= 100
     assert domains["vulnerability"]["open_findings"]["high"] > 0
@@ -211,3 +215,10 @@ def test_the_demo_world_meets_across_sources(demo: Demo) -> None:
         ("dev", "Admins"),
         ("Admins", "AdministratorAccess"),
     ]
+    # The role the runner found the instance runs as (aws_context.py).
+    server = demo.get(
+        f"/v1/incidents/{incidents['Exposed to the internet with administrator rights']['id']}"
+    )
+    assert ("web-prod-03", "runs as", "web-prod") in {
+        (s["from"], s["relationship"], s["to"]) for s in server["explanation"]["path"]
+    }

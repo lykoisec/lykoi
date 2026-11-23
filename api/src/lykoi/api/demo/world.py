@@ -3,11 +3,11 @@
 
 web-prod-03, the server Wazuh watches, is an EC2 instance (its agent reports the
 instance ID) with a public address behind shop.example.com. Two of its CVEs are in
-CISA KEV. In the AWS account, a developer without MFA is in a group with
-AdministratorAccess. Every record is shaped like the tool's own output and goes
-through its connector, so the demo shows the paths and incidents Lykoi finds across
-sources (ADR 0015, ADR 0017). Everything here is invented, on documentation addresses
-(RFC 5737) and example.com names.
+CISA KEV. The server runs as a role with AdministratorAccess, and in the same AWS
+account a developer without MFA is in a group with it. Every record is shaped like the
+tool's own output and goes through its connector, so the demo shows the paths and
+incidents Lykoi finds across sources (ADR 0015, ADR 0017). Everything here is
+invented, on documentation addresses (RFC 5737) and example.com names.
 """
 
 import json
@@ -131,7 +131,38 @@ def prowler_report(now: datetime) -> bytes:
             "Statement": [{"Effect": "Allow", "Action": "*", "Resource": "*"}],
         },
     }
+    web_role = {
+        "uid": _arn("iam", "role/web-prod"),
+        "name": "web-prod",
+        "type": "AwsIamRole",
+        "region": "us-east-1",
+        "group": {"name": "iam"},
+    }
+    web_role_data = {
+        "arn": web_role["uid"],
+        "name": "web-prod",
+        "attached_policies": [{"PolicyArn": admin_arn, "PolicyName": "AdministratorAccess"}],
+        "assume_role_policy": {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Principal": {"Service": "ec2.amazonaws.com"},
+                    "Action": "sts:AssumeRole",
+                }
+            ],
+        },
+    }
     results = [
+        _result(
+            scanned,
+            "iam_role_administratoraccess_policy",
+            "IAM role does not have AdministratorAccess attached",
+            "FAIL",
+            "high",
+            web_role,
+            web_role_data,
+        ),
         _result(
             scanned,
             "ec2_instance_port_ssh_exposed_to_internet",
@@ -178,6 +209,23 @@ def prowler_report(now: datetime) -> bytes:
             policy_data,
         ),
     ]
+    # What the managed runner adds after Prowler (aws_context.py): the instance's role.
+    results.append(
+        {
+            "metadata": {
+                "event_code": "lykoi-aws-context",
+                "product": {"name": "Lykoi", "vendor_name": "Lykoi"},
+            },
+            "time_dt": scanned.isoformat(),
+            "cloud": {"provider": "aws", "account": {"uid": ACCOUNT}, "region": REGION},
+            "resources": [
+                {
+                    **instance,
+                    "data": {"metadata": {"id": INSTANCE_ID, "iam_roles": [web_role["uid"]]}},
+                }
+            ],
+        }
+    )
     return json.dumps(results).encode()
 
 
