@@ -21,6 +21,8 @@ import {
   INCIDENT,
   INCIDENT_ID,
   incidentDetail,
+  PATH_INCIDENT_ID,
+  pathIncidentDetail,
   POSTURE,
   RUNS,
   source,
@@ -178,6 +180,9 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
         ? [{ ...INCIDENT, status: incidentStatus }]
         : [];
       return json(route, 200, { items, next_cursor: null, total: items.length });
+    }
+    if (path === `/v1/incidents/${PATH_INCIDENT_ID}`) {
+      return json(route, 200, pathIncidentDetail());
     }
     if (path === `/v1/incidents/${INCIDENT_ID}`) {
       if (request.method() === "PATCH") {

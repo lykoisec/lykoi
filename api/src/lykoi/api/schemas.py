@@ -303,6 +303,14 @@ class ExplanationRule(Model):
     description: str
 
 
+class PathStep(Model):
+    """One relationship of the path a graph rule matched (ADR 0015)."""
+
+    from_: Untrusted = Field(alias="from", serialization_alias="from")
+    relationship: str
+    to: Untrusted
+
+
 class IncidentExplanation(Model):
     """Why Lykoi grouped these findings (gap G6): the rule, its window and what matched."""
 
@@ -313,19 +321,25 @@ class IncidentExplanation(Model):
     window_start: AwareDatetime
     window_end: AwareDatetime
     conditions: list[ExplanationCondition] = Field(description="In time order.")
+    path: list[PathStep] = Field(
+        default_factory=list,
+        description="For rules over the graph: the relationships that make the match.",
+    )
 
 
 class ResolvedBy(Model):
     """What resolved an incident (gap G27)."""
 
-    kind: Literal["token", "source", "quiet"] = Field(
+    kind: Literal["token", "source", "quiet", "path"] = Field(
         description="`token`: a person or agent. `source`: a rescan no longer saw its findings. "
-        "`quiet`: no new evidence for some days."
+        "`quiet`: no new evidence for some days. `path`: the path a graph rule matched no "
+        "longer exists."
     )
     token_id: uuid.UUID | None = None
     source_id: uuid.UUID | None = None
     job_id: uuid.UUID | None = None
     days: int | None = None
+    detail: str | None = None
 
 
 class IncidentDetail(IncidentOut):

@@ -672,3 +672,32 @@ export function imported(id: string, sourceId: string, filename: string, status:
     finished_at: status === "done" || status === "failed" ? "2026-11-21T11:59:05Z" : null,
   };
 }
+
+// A rule over the graph (ADR 0015): its path, and resolved when the path went away.
+export const PATH_INCIDENT_ID = "00000000-0000-4000-8000-0000000000f7";
+
+export function pathIncidentDetail() {
+  return {
+    ...incidentDetail("resolved"),
+    id: PATH_INCIDENT_ID,
+    title: "Administrator rights without MFA: dev",
+    rule_id: "lykoi.admin-without-mfa",
+    rule_name: "Administrator rights without MFA",
+    resolved_by: { kind: "path", detail: "The path no longer exists." },
+    explanation: {
+      ...incidentDetail("resolved").explanation,
+      rule: {
+        id: "lykoi.admin-without-mfa",
+        name: "Administrator rights without MFA",
+        description:
+          "An account that signs in without multi-factor authentication reaches administrator rights.",
+      },
+      also_matched: [],
+      conditions: [],
+      path: [
+        { from: "dev", relationship: "member of", to: "Admins" },
+        { from: "Admins", relationship: "has policy", to: "AdministratorAccess" },
+      ],
+    },
+  };
+}

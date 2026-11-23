@@ -1772,6 +1772,14 @@
             "title": "Conditions",
             "type": "array"
           },
+          "path": {
+            "description": "For rules over the graph: the relationships that make the match.",
+            "items": {
+              "$ref": "#/components/schemas/PathStep"
+            },
+            "title": "Path",
+            "type": "array"
+          },
           "rule": {
             "$ref": "#/components/schemas/ExplanationRule"
           },
@@ -2686,6 +2694,33 @@
         "title": "Page[TokenOut]",
         "type": "object"
       },
+      "PathStep": {
+        "additionalProperties": false,
+        "description": "One relationship of the path a graph rule matched (ADR 0015).",
+        "properties": {
+          "from": {
+            "title": "From",
+            "type": "string",
+            "x-lykoi-untrusted": true
+          },
+          "relationship": {
+            "title": "Relationship",
+            "type": "string"
+          },
+          "to": {
+            "title": "To",
+            "type": "string",
+            "x-lykoi-untrusted": true
+          }
+        },
+        "required": [
+          "from",
+          "relationship",
+          "to"
+        ],
+        "title": "PathStep",
+        "type": "object"
+      },
       "PostureOut": {
         "additionalProperties": false,
         "properties": {
@@ -2857,6 +2892,17 @@
             ],
             "title": "Days"
           },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
           "job_id": {
             "anyOf": [
               {
@@ -2870,11 +2916,12 @@
             "title": "Job Id"
           },
           "kind": {
-            "description": "`token`: a person or agent. `source`: a rescan no longer saw its findings. `quiet`: no new evidence for some days.",
+            "description": "`token`: a person or agent. `source`: a rescan no longer saw its findings. `quiet`: no new evidence for some days. `path`: the path a graph rule matched no longer exists.",
             "enum": [
               "token",
               "source",
-              "quiet"
+              "quiet",
+              "path"
             ],
             "title": "Kind",
             "type": "string"

@@ -178,3 +178,25 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.subTitle {
+  margin: 0;
+  font: var(--text-body-sm);
+  font-weight: 600;
+}
+
+/* A graph rule's path: one relationship per line, in the order it was walked. */
+.path {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-6);
+  font: var(--text-body-sm);
+}
+
+.path code {
+  font: var(--text-code);
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+}

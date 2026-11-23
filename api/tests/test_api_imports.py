@@ -108,7 +108,12 @@ def api(fresh_database_url: str, make_token: MakeToken) -> Iterator[Api]:
     settings = Settings(database_url=fresh_database_url, import_max_bytes=1024 * 1024)
     with TestClient(create_app(settings)) as client:
         token = make_token(
-            "sources:read", "sources:write", "findings:read", "entities:read", "posture:read"
+            "sources:read",
+            "sources:write",
+            "findings:read",
+            "entities:read",
+            "posture:read",
+            "incidents:read",
         )
         yield Api(client, token, fresh_database_url)
 
@@ -529,3 +534,56 @@ def test_a_source_says_how_far_its_scans_got(api: Api) -> None:
     assert mine["seconds_left"] is None  # a job never seen before: no guess
     others = [s for s in listed if s["id"] != source]
     assert all(s["progress"] is None for s in others)
+
+
+def test_a_path_incident_shows_its_path_and_why_it_resolved(api: Api) -> None:
+    """Graph rules store the path that matched (ADR 0015) and resolve when it is gone."""
+    from datetime import UTC, datetime
+
+    from lykoi.core.db.models import Incident
+
+    now = datetime.now(UTC)
+    engine = create_engine(normalise_url(api.url))
+    with Session(engine) as session:
+        incident = Incident(
+            title="Administrator rights without MFA: dev",
+            severity_id=5,
+            rule_id="lykoi.admin-without-mfa",
+            dedup_key="admin-without-mfa:x",
+            first_seen=now,
+            last_seen=now,
+            status="resolved",
+            resolved_at=now,
+            resolved_by={"kind": "path", "detail": "The path no longer exists."},
+            explanation={
+                "rule": {
+                    "id": "lykoi.admin-without-mfa",
+                    "name": "Administrator rights without MFA",
+                    "description": "An account without MFA reaches administrator rights.",
+                },
+                "also_matched": [],
+                "window": {"start": now.isoformat(), "end": now.isoformat()},
+                "conditions": [],
+                "entities": [],
+                "path": [
+                    {"from": "dev", "relationship": "member of", "to": "Admins"},
+                    {"from": "Admins", "relationship": "has policy", "to": "AdministratorAccess"},
+                ],
+                "next_steps": ["Turn on MFA for the account."],
+            },
+        )
+        session.add(incident)
+        session.commit()
+        incident_id = incident.id
+    engine.dispose()
+
+    headers = api.headers
+    listed = api.client.get("/v1/incidents", params={"status": "resolved"}, headers=headers)
+    assert listed.status_code == 200, listed.text
+    detail = api.client.get(f"/v1/incidents/{incident_id}", headers=headers).json()
+    assert detail["resolved_by"]["kind"] == "path"
+    assert detail["explanation"]["path"][0] == {
+        "from": "dev",
+        "relationship": "member of",
+        "to": "Admins",
+    }

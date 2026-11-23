@@ -154,6 +154,7 @@ def _explanation(raw: dict[str, Any]) -> dict[str, Any]:
         "window_start": window.get("start"),
         "window_end": window.get("end"),
         "conditions": raw.get("conditions", []),
+        "path": raw.get("path", []),
     }
 
 

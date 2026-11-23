@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import { fakeApi } from "./fake-api";
-import { HOSTILE, INCIDENT_ID, NOW } from "./fixtures";
+import { HOSTILE, INCIDENT_ID, NOW, PATH_INCIDENT_ID } from "./fixtures";
 
 async function open(page: Page, path: string) {
   await page.clock.setFixedTime(NOW);
@@ -81,6 +81,16 @@ test("the incident page explains itself in time order, attacker text stays text"
 
   await page.getByRole("button", { name: "Resolve incident" }).click();
   await expect(page.getByText("Resolved by a person.")).toBeVisible();
+});
+
+test("a path incident shows its path and why it resolved", async ({ page }) => {
+  await open(page, `/incidents/${PATH_INCIDENT_ID}`);
+
+  await expect(page.getByRole("heading", { name: "The path" })).toBeVisible();
+  const steps = page.getByRole("list").filter({ hasText: "member of" }).getByRole("listitem");
+  await expect(steps).toHaveText(["dev member of Admins", "Admins has policy AdministratorAccess"]);
+  await expect(page.getByText("the path that made it no longer exists")).toBeVisible();
+  await axe(page);
 });
 
 test("matches the approved screenshots", async ({ page }) => {

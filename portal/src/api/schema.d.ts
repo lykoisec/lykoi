@@ -1611,6 +1611,11 @@ export interface components {
              * @description In time order.
              */
             conditions: components["schemas"]["ExplanationCondition"][];
+            /**
+             * Path
+             * @description For rules over the graph: the relationships that make the match.
+             */
+            path?: components["schemas"]["PathStep"][];
             rule: components["schemas"]["ExplanationRule"];
             /**
              * Window End
@@ -1999,6 +2004,18 @@ export interface components {
              */
             total?: number | null;
         };
+        /**
+         * PathStep
+         * @description One relationship of the path a graph rule matched (ADR 0015).
+         */
+        PathStep: {
+            /** From */
+            from: string;
+            /** Relationship */
+            relationship: string;
+            /** To */
+            to: string;
+        };
         /** PostureOut */
         PostureOut: {
             /**
@@ -2075,14 +2092,16 @@ export interface components {
         ResolvedBy: {
             /** Days */
             days?: number | null;
+            /** Detail */
+            detail?: string | null;
             /** Job Id */
             job_id?: string | null;
             /**
              * Kind
-             * @description `token`: a person or agent. `source`: a rescan no longer saw its findings. `quiet`: no new evidence for some days.
+             * @description `token`: a person or agent. `source`: a rescan no longer saw its findings. `quiet`: no new evidence for some days. `path`: the path a graph rule matched no longer exists.
              * @enum {string}
              */
-            kind: "token" | "source" | "quiet";
+            kind: "token" | "source" | "quiet" | "path";
             /** Source Id */
             source_id?: string | null;
             /** Token Id */

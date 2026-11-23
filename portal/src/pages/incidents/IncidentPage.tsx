@@ -27,6 +27,7 @@ function resolvedText(data: IncidentDetail): string | null {
   if (!by) return null;
   if (by.kind === "token") return "Resolved by a person.";
   if (by.kind === "source") return "Resolved on its own: the next scan no longer saw its findings.";
+  if (by.kind === "path") return "Resolved on its own: the path that made it no longer exists.";
   return `Resolved on its own: no new evidence for ${by.days ?? 7} days.`;
 }
 
@@ -121,6 +122,18 @@ export function IncidentPage() {
                 The same evidence also meets:{" "}
                 {explanation.also_matched.map((r) => r.name).join(", ")}.
               </p>
+            )}
+            {(explanation.path ?? []).length > 0 && (
+              <>
+                <h3 className={styles.subTitle}>The path</h3>
+                <ol className={styles.path}>
+                  {(explanation.path ?? []).map((step, index) => (
+                    <li key={index}>
+                      <code>{step.from}</code> {step.relationship} <code>{step.to}</code>
+                    </li>
+                  ))}
+                </ol>
+              </>
             )}
             <ol className={styles.timeline}>
               {explanation.conditions.map((condition, index) => (
