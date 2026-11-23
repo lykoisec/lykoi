@@ -14,7 +14,7 @@ from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from lykoi.connectors.sdk import ManagedSource
 from lykoi.runner.api import ApiError, RunnerApi
@@ -148,11 +148,12 @@ class Runner:
             return f"The run's parameters are not valid: {error.errors()[0].get('msg')}"
         workdir = Path(tempfile.mkdtemp(prefix="run-", dir=self.settings.work_dir))
         try:
-            output = workdir / "results"
-            argv = self.connector.build_argv(params, str(output))
+            base = str(workdir / "results")
+            argv = self.connector.build_argv(params, base)
             output = workdir / f"results{self.cls.runner.output_suffix}"
             if not argv or argv[0] != self.cls.runner.tool:
                 return f"The connector built a command for {argv[:1]}, not {self.cls.runner.tool}."
+            argv = self._wrapped(argv, params, base)
             stderr = workdir / "stderr"
             with stderr.open("wb") as err:
                 code = self._execute(job_id, argv, workdir, err)
@@ -169,6 +170,17 @@ class Runner:
             return None
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
+
+    def _wrapped(self, argv: list[str], params: BaseModel, base: str) -> list[str]:
+        """The tool inside the connector's fixed wrapper, if the image ships it."""
+        wrapper = self.cls.runner.wrapper
+        if not wrapper:
+            return argv
+        missing = [p for p in wrapper if p.startswith("/") and not Path(p).is_file()]
+        if missing:
+            log.warning("%s runs alone: %s is not in this image", argv[0], ", ".join(missing))
+            return argv
+        return [*wrapper, *self.connector.wrapper_args(params, base), "--", *argv]
 
     def _execute(self, job_id: str, argv: list[str], cwd: Path, err: Any) -> int | None:
         """Run without a shell, beating every minute. None if it timed out."""

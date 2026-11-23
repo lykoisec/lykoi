@@ -188,6 +188,30 @@ def test_a_prowler_run_gets_aws_credentials_and_finds_its_named_report(
     assert fake.pushed == PROWLER_REPORT.read_bytes()
 
 
+def test_a_prowler_run_goes_through_the_context_wrapper_when_the_image_has_it(
+    api: tuple[FakeApi, RunnerApi],
+    fake_prowler: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import dataclasses
+
+    from lykoi.connectors.prowler import aws_context
+
+    # The real wrapper script, run by this Python: no boto3 here, so it adds nothing.
+    spec = dataclasses.replace(
+        ProwlerConnector.runner, wrapper=(sys.executable, "-I", aws_context.__file__)
+    )
+    monkeypatch.setattr(ProwlerConnector, "runner", spec)
+    fake, client = api
+    fake.jobs.append({"id": "job-w", "params": {"regions": ["eu-west-1"]}})
+
+    assert runner(client, tmp_path, cls=ProwlerConnector).run_once() is True
+
+    assert json.loads(fake_prowler.read_text())[0] == "aws"  # Prowler ran inside it
+    assert fake.pushed == PROWLER_REPORT.read_bytes()
+
+
 def test_a_failing_tool_reports_why(
     api: tuple[FakeApi, RunnerApi], fake_trivy: Path, tmp_path: Path
 ) -> None:

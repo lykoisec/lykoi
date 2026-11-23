@@ -214,6 +214,12 @@ class RunnerSpec:
     """What the tool appends to the output path it is given, for tools that name
     their own files (Prowler writes ``<output>.ocsf.json``)."""
 
+    wrapper: tuple[str, ...] = ()
+    """A fixed command in the runner image that runs the tool (given after ``--``) and
+    then adds to its output, such as the Prowler runner's ``aws_context.py``. Its
+    arguments come from ``ManagedSource.wrapper_args``. Without the wrapper's files in
+    the image, the tool runs alone."""
+
 
 class ManagedSource(FileSource):
     """Managed mode: a Lykoi runner executes the tool, then ``parse`` reads the output."""
@@ -247,3 +253,8 @@ class ManagedSource(FileSource):
         parameters, so a value can never become an option. ``params`` is an
         instance of ``runner.params``.
         """
+
+    def wrapper_args(self, params: BaseModel, output: str) -> list[str]:
+        """Arguments for ``runner.wrapper``, from the same validated parameters and output
+        path as ``build_argv``. None by default."""
+        return []
