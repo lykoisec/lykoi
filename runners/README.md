@@ -5,6 +5,7 @@ One container per scanner that Lykoi can run for you (Managed mode, [ADR 0003](.
 | Folder | What it is |
 | --- | --- |
 | `client/` | The runner client (`python -m lykoi.runner`), the same for every tool: claim a run through the public API, validate its typed parameters with the connector's model, build the argument list with the connector, run the tool without a shell, and push the file or report why it failed |
+| `nuclei/` | The Nuclei runner image: Python, the client and the Nuclei connector, the `nuclei` binary copied from its official image, and one release of nuclei-templates checked against its SHA-256. All pinned; no updates at run time, no interactsh ([ADR 0016](../docs/adr/0016-nuclei-scans.md)) |
 | `trivy/` | The Trivy runner image: Python, the client and the Trivy connector, plus the `trivy` binary copied from its official image. Both pinned by digest |
 | `prowler/` | The Prowler runner image: Prowler's official image, pinned by digest, with the client and the Prowler connector in their own environment. Scans AWS accounts |
 
@@ -20,7 +21,7 @@ Settings, from the environment:
 | `LYKOI_RUNNER_POLL_SECONDS` | `5` | How often an idle runner asks for work; it doubles as its heartbeat |
 | `LYKOI_RUNNER_TIMEOUT_SECONDS` | `1800` | How long one scan may take |
 
-Only `PATH`, `HOME`, proxy and CA settings and the tool's own variables (`RunnerSpec.env_prefixes`: `TRIVY_*` for Trivy, `AWS_*` for Prowler) reach the tool; the token and other `LYKOI_` settings never do.
+Only `PATH`, `HOME`, proxy and CA settings and the tool's own variables (`RunnerSpec.env_prefixes`: `TRIVY_*` for Trivy, `AWS_*` for Prowler, none for Nuclei) reach the tool; the token and other `LYKOI_` settings never do.
 
 ## AWS credentials for the Prowler runner
 
@@ -38,4 +39,4 @@ Lykoi never holds AWS credentials ([ADR 0014](../docs/adr/0014-cloud-credentials
 
 A failed run says why, for example that there are no credentials, or that the role cannot be assumed.
 
-Adding a runner: give the connector a `RunnerSpec`, `job_params` if one source has several targets, `build_argv` (with `--` before any target) and, if useful, `failure_reason`; write a Dockerfile like `trivy/Dockerfile` (or `prowler/Dockerfile` for a tool that is a Python application); add the two Compose services.
+Adding a runner: give the connector a `RunnerSpec`, `job_params` if one source has several targets, `build_argv` (with `--` before any target, or the target as an option's value when the tool has no `--`, as Nuclei's `-u`; either way the job's validation refuses a target that starts with `-`) and, if useful, `failure_reason`; write a Dockerfile like `trivy/Dockerfile` (or `prowler/Dockerfile` for a tool that is a Python application); add the two Compose services.

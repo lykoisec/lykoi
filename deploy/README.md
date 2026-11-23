@@ -15,6 +15,8 @@ Files to run Lykoi.
 | `runner-token-trivy` | Profile `runners`: keeps a valid token for the Trivy runner, then exits |
 | `runner-trivy` | Profile `runners`: runs Trivy for managed Trivy sources ([ADR 0013](../docs/adr/0013-managed-runners-in-practice.md)) |
 | `runner-token-prowler` | Profile `runners`: keeps a valid token for the Prowler runner, then exits |
+| `runner-token-nuclei` | Profile `runners`: keeps a valid token for the Nuclei runner, then exits |
+| `runner-nuclei` | Profile `runners`: runs Nuclei on the targets of managed Nuclei sources, with pinned templates and no interactsh ([ADR 0016](../docs/adr/0016-nuclei-scans.md)). It needs network access to those targets |
 | `runner-prowler` | Profile `runners`: runs Prowler on AWS for managed Prowler sources, with credentials from where it runs ([ADR 0014](../docs/adr/0014-cloud-credentials-for-runners.md)) |
 
 Ports are published on `127.0.0.1` only. Runners publish none.

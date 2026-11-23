@@ -13,6 +13,7 @@ dependencies = [
     "lykoi-connector-prowler",
     "lykoi-runner",
     "lykoi-connector-trivy",
+    "lykoi-connector-nuclei",
     "lykoi-connector-wazuh",
     "lykoi-core",
     "lykoi-mcp",
@@ -36,6 +37,7 @@ members = [
     "connectors/sdk",
     "connectors/prowler",
     "connectors/trivy",
+    "connectors/nuclei",
     "connectors/wazuh",
     "runners/client",
     "mcp",
@@ -48,6 +50,7 @@ lykoi-cli = { workspace = true }
 lykoi-connector-sdk = { workspace = true }
 lykoi-connector-prowler = { workspace = true }
 lykoi-connector-trivy = { workspace = true }
+lykoi-connector-nuclei = { workspace = true }
 lykoi-connector-wazuh = { workspace = true }
 lykoi-runner = { workspace = true }
 lykoi-core = { workspace = true }
@@ -62,8 +65,10 @@ src = [
     "connectors/sdk/src",
     "connectors/prowler/src",
     "connectors/trivy/src",
+    "connectors/nuclei/src",
     "connectors/prowler/src",
     "connectors/trivy/src",
+    "connectors/nuclei/src",
     "connectors/wazuh/src",
     "runners/client/src",
     "mcp/src",
@@ -92,6 +97,7 @@ mypy_path = [
     "connectors/sdk/src",
     "connectors/prowler/src",
     "connectors/trivy/src",
+    "connectors/nuclei/src",
     "connectors/wazuh/src",
     "runners/client/src",
     "mcp/src",
@@ -103,6 +109,7 @@ files = [
     "connectors/sdk/src",
     "connectors/prowler/src",
     "connectors/trivy/src",
+    "connectors/nuclei/src",
     "connectors/wazuh/src",
     "runners/client/src",
     "mcp/src",
@@ -114,6 +121,7 @@ files = [
     "connectors/sdk/tests",
     "connectors/prowler/tests",
     "connectors/trivy/tests",
+    "connectors/nuclei/tests",
     "connectors/wazuh/tests",
     "runners/client/tests",
 ]
@@ -138,6 +146,7 @@ testpaths = [
     "connectors/sdk/tests",
     "connectors/prowler/tests",
     "connectors/trivy/tests",
+    "connectors/nuclei/tests",
     "connectors/wazuh/tests",
     "runners/client/tests",
 ]

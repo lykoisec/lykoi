@@ -10,6 +10,7 @@ resolution-markers = [
 members = [
     "lykoi-api",
     "lykoi-cli",
+    "lykoi-connector-nuclei",
     "lykoi-connector-prowler",
     "lykoi-connector-sdk",
     "lykoi-connector-trivy",
@@ -596,6 +597,23 @@ version = "0.0.0"
 source = { editable = "cli" }
 
 [[package]]
+name = "lykoi-connector-nuclei"
+version = "0.1.0"
+source = { editable = "connectors/nuclei" }
+dependencies = [
+    { name = "lykoi-connector-sdk" },
+    { name = "py-ocsf-models" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "lykoi-connector-sdk", editable = "connectors/sdk" },
+    { name = "py-ocsf-models", specifier = ">=0.10.0" },
+    { name = "pydantic", specifier = ">=2.14.3" },
+]
+
+[[package]]
 name = "lykoi-connector-prowler"
 version = "0.1.0"
 source = { editable = "connectors/prowler" }
@@ -703,6 +721,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "lykoi-api" },
     { name = "lykoi-cli" },
+    { name = "lykoi-connector-nuclei" },
     { name = "lykoi-connector-prowler" },
     { name = "lykoi-connector-sdk" },
     { name = "lykoi-connector-trivy" },
@@ -724,6 +743,7 @@ dev = [
 requires-dist = [
     { name = "lykoi-api", editable = "api" },
     { name = "lykoi-cli", editable = "cli" },
+    { name = "lykoi-connector-nuclei", editable = "connectors/nuclei" },
     { name = "lykoi-connector-prowler", editable = "connectors/prowler" },
     { name = "lykoi-connector-sdk", editable = "connectors/sdk" },
     { name = "lykoi-connector-trivy", editable = "connectors/trivy" },

@@ -352,3 +352,27 @@ def test_a_pods_image_and_trivys_scan_of_it_are_one_image(api: Api) -> None:
         ("runs_image", "incoming", "workload")
     }
     assert image["open_findings"] > 0  # Trivy's vulnerabilities, on the image the pod runs
+
+
+def test_a_nuclei_scan_draws_the_web_layer_and_a_later_scan_resolves_it(api: Api) -> None:
+    """ADR 0016: a scan names the web app it reached; a later scan that still names it
+    but no longer reports a problem resolves that problem."""
+    scan = Path(__file__).parents[2] / "connectors/nuclei/tests/fixtures/juice-shop.jsonl"
+    source = api.source("nuclei")
+    assert api.imported(source, scan.read_bytes())["status"] == "done"
+    assert api.open_findings(source) == 1  # the exposed Prometheus metrics
+
+    def get(path: str, **params: Any) -> Any:
+        response = api.client.get(path, params=params, headers=api.headers)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    (app,) = get("/v1/entities", kind="web_app")["items"]
+    graph = get(f"/v1/entities/{app['id']}/graph", depth=3)
+    kinds = {(e["kind"]) for e in graph["edges"]}
+    assert kinds == {"served_by", "has_ip", "resolves_to"}
+    assert {n["kind"] for n in graph["nodes"]} == {"web_app", "service", "ip", "domain"}
+
+    fixed = [line for line in scan.read_text().splitlines() if "prometheus-metrics" not in line]
+    api.imported(source, ("\n".join(fixed) + "\n").encode())
+    assert api.open_findings(source) == 0

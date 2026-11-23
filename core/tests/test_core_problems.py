@@ -54,6 +54,12 @@ RECORDED = {
         {},
         None,
     ),
+    "nuclei-juice-shop": (
+        "nuclei",
+        ROOT / "connectors" / "nuclei" / "tests" / "fixtures" / "juice-shop.jsonl",
+        {},
+        None,
+    ),
     "trivy-python-3.12-slim-trixie": (
         "trivy",
         ROOT / "connectors" / "trivy" / "tests" / "fixtures" / "python-3.12-slim-trixie.json",

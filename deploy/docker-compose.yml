@@ -148,6 +148,56 @@ services:
       - ALL
     restart: unless-stopped
 
+  runner-token-nuclei:
+    image: lykoi-api:dev
+    build:
+      context: ..
+      dockerfile: api/Dockerfile
+    profiles: ["runners", "full"]
+    command: ["python", "-m", "lykoi.api.admin", "ensure-runner-token", "nuclei", "--output", "/run/lykoi/runner-token"]
+    healthcheck:
+      disable: true
+    environment:
+      LYKOI_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    volumes:
+      - runner-nuclei-token:/run/lykoi
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: "no"
+
+  # Scans the targets of managed Nuclei sources (ADR 0016). It needs network access to
+  # those targets and nothing else: templates are in the image and interactsh is off.
+  runner-nuclei:
+    image: lykoi-runner-nuclei:dev
+    build:
+      context: ..
+      dockerfile: runners/nuclei/Dockerfile
+    profiles: ["runners", "full"]
+    environment:
+      LYKOI_API_URL: http://api:8000
+      LYKOI_RUNNER_TIMEOUT_SECONDS: ${LYKOI_NUCLEI_TIMEOUT_SECONDS:-3600}
+    volumes:
+      - runner-nuclei-token:/run/lykoi:ro
+      - runner-nuclei-home:/home/lykoi
+      - runner-nuclei-tmp:/tmp
+    depends_on:
+      api:
+        condition: service_healthy
+      runner-token-nuclei:
+        condition: service_completed_successfully
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+
   runner-token-prowler:
     image: lykoi-api:dev
     build:
@@ -230,6 +280,9 @@ volumes:
   runner-trivy-token:
   runner-trivy-tmp:
   trivy-cache:
+  runner-nuclei-token:
+  runner-nuclei-home:
+  runner-nuclei-tmp:
   runner-prowler-token:
   runner-prowler-work:
   runner-prowler-tmp:

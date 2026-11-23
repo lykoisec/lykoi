@@ -731,8 +731,9 @@ def test_runner_tokens_are_created_on_the_server_and_rotated(api: Api, tmp_path:
 
 
 def test_runners_report_whether_they_are_running(api: Api) -> None:
-    # Prowler and Trivy can run managed scans, so they are listed before they have a token.
+    # Nuclei, Prowler and Trivy can run managed scans, so they are listed before a token.
     assert [(r["connector"], r["state"]) for r in api.get("/v1/runners")] == [
+        ("nuclei", "no_token"),
         ("prowler", "no_token"),
         ("trivy", "no_token"),
     ]
@@ -743,10 +744,12 @@ def test_runners_report_whether_they_are_running(api: Api) -> None:
     running = api.get("/v1/runners")
 
     assert [(r["connector"], r["state"], r["token_name"]) for r in idle] == [
+        ("nuclei", "no_token", None),
         ("prowler", "not_running", "prowler runner"),
         ("trivy", "no_token", None),
     ]
-    assert running[0]["state"] == "connected" and running[0]["last_seen_at"]
+    prowler = next(r for r in running if r["connector"] == "prowler")
+    assert prowler["state"] == "connected" and prowler["last_seen_at"]
 
 
 def test_ensure_runner_token_keeps_a_valid_token_and_replaces_a_revoked_one(
