@@ -2,11 +2,20 @@
 import {
   AppWindow,
   Box,
+  Boxes,
   Cloud,
   Container,
+  Database,
+  EthernetPort,
+  FileText,
+  Globe,
+  KeyRound,
+  MapPin,
   Network,
+  ScrollText,
   Server,
   User,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 
@@ -17,13 +26,42 @@ export type EntityKind = Schemas["EntityKind"];
 
 export const KIND: Record<EntityKind, { one: string; other: string; icon: LucideIcon }> = {
   host: { one: "host", other: "hosts", icon: Server },
-  ip: { one: "IP", other: "IPs", icon: Network },
+  workload: { one: "workload", other: "workloads", icon: Boxes },
+  container_image: { one: "image", other: "images", icon: Container },
+  service: { one: "service", other: "services", icon: EthernetPort },
+  web_app: { one: "web app", other: "web apps", icon: AppWindow },
+  domain: { one: "domain", other: "domains", icon: Globe },
+  ip: { one: "IP", other: "IPs", icon: MapPin },
+  network: { one: "network", other: "networks", icon: Network },
+  data_store: { one: "data store", other: "data stores", icon: Database },
   user: { one: "user", other: "users", icon: User },
-  service: { one: "service", other: "services", icon: AppWindow },
+  group: { one: "group", other: "groups", icon: Users },
+  role: { one: "role", other: "roles", icon: KeyRound },
+  policy: { one: "policy", other: "policies", icon: ScrollText },
+  file: { one: "file", other: "files", icon: FileText },
   cloud_account: { one: "cloud account", other: "cloud accounts", icon: Cloud },
   cloud_resource: { one: "cloud resource", other: "cloud resources", icon: Box },
-  container_image: { one: "image", other: "images", icon: Container },
 };
+
+/** Kinds in one order everywhere (ADR 0015): what runs, how it is reached, who acts, where. */
+export const KIND_ORDER: EntityKind[] = [
+  "host",
+  "workload",
+  "container_image",
+  "service",
+  "web_app",
+  "domain",
+  "ip",
+  "network",
+  "data_store",
+  "user",
+  "group",
+  "role",
+  "policy",
+  "file",
+  "cloud_account",
+  "cloud_resource",
+];
 
 /** "7 hosts, 3 images", largest first. */
 export function kindCounts(counts: Partial<Record<EntityKind, number>>): string {

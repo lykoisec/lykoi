@@ -977,10 +977,10 @@ export interface components {
         };
         /**
          * EntityKind
-         * @description The kinds of entity Lykoi tracks (ADR 0004).
+         * @description The kinds of entity Lykoi tracks (ADR 0015, which extends ADR 0004).
          * @enum {string}
          */
-        EntityKind: "host" | "ip" | "user" | "service" | "cloud_account" | "cloud_resource" | "container_image";
+        EntityKind: "host" | "workload" | "container_image" | "service" | "web_app" | "domain" | "ip" | "network" | "data_store" | "user" | "group" | "role" | "policy" | "file" | "cloud_account" | "cloud_resource";
         /** EntitySummary */
         EntitySummary: {
             /** Display Name */
@@ -1796,10 +1796,10 @@ export interface components {
             merged_name?: string | null;
             /**
              * Reason
-             * @description `identifier`: both held the same strong identifier. `manual`: a person.
+             * @description `identifier`: both held the same strong identifier. `manual`: a person. `adoption`: a reference with a strong identifier took over a placeholder that only had a name (ADR 0015).
              * @enum {string}
              */
-            reason: "identifier" | "manual";
+            reason: "identifier" | "manual" | "adoption";
             /**
              * Scheme
              * @description The shared strong identifier, if any.
@@ -1972,10 +1972,10 @@ export interface components {
         };
         /**
          * RelationshipKind
-         * @description Typed, directed relationships between entities (ADR 0004).
+         * @description Typed, directed relationships between entities (ADR 0015).
          * @enum {string}
          */
-        RelationshipKind: "has_ip" | "runs_on" | "runs_image" | "belongs_to" | "exposes" | "logged_into" | "connected_to";
+        RelationshipKind: "belongs_to" | "has_ip" | "exposes" | "runs_on" | "runs_image" | "runs_as" | "resolves_to" | "routes_to" | "served_by" | "in_network" | "protected_by" | "part_of" | "member_of" | "has_role" | "can_assume" | "has_policy" | "logged_into" | "connected_to" | "has_file";
         /** RelationshipOut */
         RelationshipOut: {
             /**

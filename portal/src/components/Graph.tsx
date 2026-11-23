@@ -34,13 +34,25 @@ import { Time } from "./Time";
 import styles from "./Graph.module.css";
 
 export const RELATIONSHIP_WORD: Record<Schemas["RelationshipKind"], string> = {
+  belongs_to: "belongs to",
   has_ip: "has IP",
+  exposes: "exposes",
   runs_on: "runs on",
   runs_image: "runs image",
-  belongs_to: "belongs to",
-  exposes: "exposes",
+  runs_as: "runs as",
+  resolves_to: "resolves to",
+  routes_to: "routes to",
+  served_by: "served by",
+  in_network: "in network",
+  protected_by: "protected by",
+  part_of: "part of",
+  member_of: "member of",
+  has_role: "has role",
+  can_assume: "can assume",
+  has_policy: "has policy",
   logged_into: "logged into",
   connected_to: "connected to",
+  has_file: "has file",
 };
 
 const STALE_MS = 7 * 24 * 3600_000;

@@ -7,6 +7,7 @@
  * simulation: the same data always draws the same picture.
  */
 import type { Schemas } from "../api/client";
+import { KIND_ORDER } from "../components/EntityKind";
 import { SEVERITY_WORD, type SeverityWord } from "../components/SeverityPill";
 
 export type GraphNode = Schemas["GraphNode"];
@@ -17,15 +18,6 @@ export interface Merged {
   truncated: boolean;
 }
 
-const KIND_ORDER: GraphNode["kind"][] = [
-  "user",
-  "ip",
-  "host",
-  "container_image",
-  "service",
-  "cloud_account",
-  "cloud_resource",
-];
 const WORSE_FIRST: SeverityWord[] = ["Critical", "High", "Medium", "Low", "Info", "Unknown"];
 
 /** Lower is worse, so the worst nodes of a ring sit together and are found first. */

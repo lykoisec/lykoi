@@ -6,7 +6,7 @@ import { Link } from "react-router";
 import { api, unwrap, type Schemas } from "../../api/client";
 import { hasScope, useMe } from "../../app/session";
 import { Empty, LoadError, Loading, LoadMore, NoPermission } from "../../components/BlockState";
-import { KIND, KindIcon, type EntityKind } from "../../components/EntityKind";
+import { KIND, KIND_ORDER, KindIcon, type EntityKind } from "../../components/EntityKind";
 import { SeverityPill } from "../../components/SeverityPill";
 import { Time } from "../../components/Time";
 import { formatNumber, truncateMiddle } from "../../lib/format";
@@ -14,16 +14,6 @@ import { useUrlState } from "../../lib/url";
 import styles from "./Inventory.module.css";
 
 type Entity = Schemas["EntitySummary"];
-
-const KIND_ORDER: EntityKind[] = [
-  "host",
-  "ip",
-  "user",
-  "service",
-  "cloud_account",
-  "cloud_resource",
-  "container_image",
-];
 
 function capitalised(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
