@@ -14,6 +14,7 @@ import { formatNumber, plural } from "../../lib/format";
 import { NotFound } from "../NotFound";
 import { MODE_WORD, sourceStatus, useCollectNow, useConnectors, useOpenFindings } from "./data";
 import { display, fieldsOf } from "./schemaForm";
+import { RunnerState } from "./ManagedForm";
 import { UploadResults } from "./UploadResults";
 import styles from "./Sources.module.css";
 
@@ -47,7 +48,7 @@ export function SourcePage() {
     refetchInterval: 15_000,
   });
   const connectors = useConnectors();
-  const collect = useCollectNow(id);
+  const collect = useCollectNow(id, source.data?.mode === "managed");
   const open = useOpenFindings(id, hasScope(me, "findings:read"));
   const entities = useQuery({
     queryKey: ["sources", id, "entities"],
@@ -108,14 +109,14 @@ export function SourcePage() {
           <Status kind={status.kind} />
         </div>
         <div className={styles.formActions}>
-          {canWrite && data.mode === "connect" && (
+          {canWrite && data.mode !== "import" && (
             <Button
               variant="primary"
               onPress={() => collect.mutate()}
               isWorking={collect.isPending}
               workingLabel="Queuing"
             >
-              Collect now
+              {data.mode === "managed" ? "Run now" : "Collect now"}
             </Button>
           )}
           {canWrite && (
@@ -128,11 +129,16 @@ export function SourcePage() {
 
       {data.status === "error" && (
         <InlineAlert
-          title={`${tool} stopped answering as expected`}
+          title={
+            data.mode === "connect"
+              ? `${tool} stopped answering as expected`
+              : `The last ${tool} ${data.mode === "managed" ? "scan" : "import"} failed`
+          }
           action={
-            canWrite && (
+            canWrite &&
+            data.mode !== "import" && (
               <Link to={`/sources/${id}/settings`} className={styles.secondaryLink}>
-                Fix the connection
+                {data.mode === "managed" ? "Check what to scan" : "Fix the connection"}
               </Link>
             )
           }
@@ -162,7 +168,9 @@ export function SourcePage() {
           </span>
         </div>
         <div>
-          <span className={styles.label}>{data.mode === "import" ? "Receives" : "Collects"}</span>
+          <span className={styles.label}>
+            {data.mode === "import" ? "Receives" : data.mode === "managed" ? "Scans" : "Collects"}
+          </span>
           <span className={styles.big}>
             {data.mode === "import"
               ? "Uploaded files"
@@ -176,6 +184,8 @@ export function SourcePage() {
           <span className={styles.big}>{lastSuccess ? <Time value={lastSuccess} /> : "Never"}</span>
         </div>
       </div>
+
+      {data.mode === "managed" && connector && <RunnerState connector={connector} />}
 
       {data.mode === "import" && connector && canWrite && (
         <section aria-labelledby="upload-heading" className={styles.section} id="upload">

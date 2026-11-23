@@ -125,7 +125,8 @@ export function Sources() {
                       ) : (
                         "Never started. "
                       )}
-                      Start it with <code>docker compose up -d runner-{runner.connector}</code>.
+                      Start it with{" "}
+                      <code>docker compose --profile runners up -d runner-{runner.connector}</code>.
                     </>
                   )}
                   {runner.state === "no_token" &&
@@ -152,7 +153,7 @@ function SourceRow({
   canReadFindings: boolean;
 }) {
   const status = sourceStatus(source);
-  const collect = useCollectNow(source.id);
+  const collect = useCollectNow(source.id, source.mode === "managed");
   const open = useOpenFindings(source.id, canReadFindings);
   return (
     <tr>
@@ -178,13 +179,13 @@ function SourceRow({
         {canWrite &&
           (source.status === "error" ? (
             <Link to={`/sources/${source.id}/settings`}>Fix</Link>
-          ) : source.mode === "connect" ? (
+          ) : source.mode !== "import" ? (
             <Button
               onPress={() => collect.mutate()}
               isWorking={collect.isPending}
               workingLabel="Queuing"
             >
-              Collect now
+              {source.mode === "managed" ? "Run now" : "Collect now"}
             </Button>
           ) : source.mode === "import" ? (
             <Link to={`/sources/${source.id}#upload`}>Upload results</Link>

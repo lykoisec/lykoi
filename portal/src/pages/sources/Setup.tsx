@@ -6,11 +6,14 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 
+import type { Schemas } from "../../api/client";
 import { hasScope, useMe } from "../../app/session";
 import { LoadError, Loading, NoPermission } from "../../components/BlockState";
 import { Accordion, AccordionRow } from "../../components/AccordionRow";
+import { RadioCards } from "../../components/Fields";
 import { Status } from "../../components/Status";
 import { ConnectForm } from "./ConnectForm";
+import { ManagedForm } from "./ManagedForm";
 import { UploadResults } from "./UploadResults";
 import { sourceStatus, useConnectors, useSources } from "./data";
 import styles from "./Sources.module.css";
@@ -108,17 +111,7 @@ export function Setup() {
                   />
                 </>
               ) : connector.modes.includes("import") ? (
-                <>
-                  <p className={styles.muted}>
-                    Lykoi reads the results files {connector.display_name} writes. Upload one now;
-                    CI jobs and the CLI can send the next ones to the same source.
-                  </p>
-                  <UploadResults
-                    connector={connector}
-                    {...(current && current.mode === "import" ? { sourceId: current.id } : {})}
-                    primary={!(ready && !only)}
-                  />
-                </>
+                <FileTool connector={connector} current={current} primary={!(ready && !only)} />
               ) : null}
             </AccordionRow>
           );
@@ -130,6 +123,61 @@ export function Setup() {
           {coming.length > 0 && `On the way: ${coming.join(", ")}. `}You can change all of this
           later in Sources.
         </p>
+      )}
+    </div>
+  );
+}
+
+/** A tool that writes files: upload them, or (if it has a runner) let Lykoi run it. */
+function FileTool({
+  connector,
+  current,
+  primary,
+}: {
+  connector: Schemas["ConnectorOut"];
+  current: Schemas["SourceOut"] | undefined;
+  primary: boolean;
+}) {
+  const managed = connector.modes.includes("managed");
+  const [how, setHow] = useState<string>(
+    current?.mode === "import" || !managed ? "import" : "managed",
+  );
+  const tool = connector.display_name;
+  return (
+    <div className={styles.form}>
+      {managed && (
+        <RadioCards
+          label={`Do you already run ${tool}?`}
+          value={how}
+          onChange={setHow}
+          options={[
+            {
+              value: "managed",
+              label: "No, let Lykoi run it",
+              description: `Lykoi's ${tool} runner scans what you list, on a schedule.`,
+            },
+            {
+              value: "import",
+              label: "Yes, I'll upload its reports",
+              description: "From here, a CI job or the CLI. Lykoi reads the files it writes.",
+            },
+          ]}
+        />
+      )}
+      {how === "managed" && managed ? (
+        <ManagedForm connector={connector} submitLabel={`Set up ${tool}`} primary={primary} />
+      ) : (
+        <>
+          <p className={styles.muted}>
+            Lykoi reads the results files {tool} writes. Upload one now; CI jobs and the CLI can
+            send the next ones to the same source.
+          </p>
+          <UploadResults
+            connector={connector}
+            {...(current && current.mode === "import" ? { sourceId: current.id } : {})}
+            primary={primary}
+          />
+        </>
       )}
     </div>
   );

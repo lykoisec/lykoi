@@ -50,6 +50,8 @@ export interface FakeOptions {
   signedIn?: boolean;
   scopes?: string[];
   failingSources?: number;
+  /** The Trivy runner: not running until the page checks again, unless "connected". */
+  trivyRunner?: "connected" | "not_running";
   /** Start with no sources at all, as a fresh install. */
   empty?: boolean;
 }
@@ -75,6 +77,7 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
   let created = 0;
   let lastPassword = "";
   let incidentStatus = "open";
+  let runnerChecks = 0;
   const uploads = new Map<string, { source: string; name: string; polls: number; bad: boolean }>();
   const tokens: Record<string, unknown>[] = TOKENS.map((t) => ({ ...t }));
   const sources: Record<string, unknown>[] = options.empty
@@ -184,6 +187,8 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
       return json(route, 200, [connector, TRIVY_CONNECTOR]);
     }
     if (path === "/v1/runners") {
+      runnerChecks += 1;
+      const trivyUp = options.trivyRunner === "connected" || runnerChecks > 1;
       return json(route, 200, [
         {
           connector: "prowler",
@@ -191,6 +196,13 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
           last_seen_at: null,
           token_id: null,
           token_name: "prowler runner",
+        },
+        {
+          connector: "trivy",
+          state: trivyUp ? "connected" : "not_running",
+          last_seen_at: trivyUp ? "2026-11-21T11:59:50Z" : null,
+          token_id: null,
+          token_name: "trivy runner",
         },
       ]);
     }
@@ -203,6 +215,7 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
         connector: body.connector,
         mode: body.mode,
         name: body.name,
+        schedule_minutes: body.schedule_minutes,
         config: body.config,
         status: "unknown",
         status_detail: null,
@@ -272,7 +285,14 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
         return json(route, 202, imported(importId, id ?? "", name, "received"));
       }
       if (rest === "/runs" && request.method() === "POST") {
-        return json(route, 202, { ...RUNS[0], status: "queued", result: null, finished_at: null });
+        const kind = found.mode === "managed" ? "run" : "collect";
+        return json(route, 202, {
+          ...RUNS[0],
+          kind,
+          status: "queued",
+          result: null,
+          finished_at: null,
+        });
       }
       if (rest === "/runs") return json(route, 200, { items: RUNS, next_cursor: null });
     }

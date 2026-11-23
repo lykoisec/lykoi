@@ -59,7 +59,7 @@ test("sources list errors first, with status in words and the runners", async ({
   await expect(rows.nth(1).getByRole("link", { name: "Fix" })).toBeVisible();
   await expect(rows.nth(2)).toContainText("Connected");
   await expect(rows.nth(2)).toContainText("10,385");
-  await expect(page.getByText(/Never started\. Start it with/)).toBeVisible();
+  await expect(page.getByText(/Never started\. Start it with/)).toHaveCount(2);
   await axe(page);
 });
 
@@ -107,6 +107,7 @@ test("matches the approved screenshots", async ({ page }) => {
 test("an Import tool is set up by uploading its first results file", async ({ page }) => {
   await open(page, "/setup", { empty: true });
   await page.getByRole("button", { name: /Trivy/ }).first().click();
+  await page.getByText("Yes, I'll upload its reports").click();
   await expect(
     page.getByText("trivy image --format json --output report.json IMAGE"),
   ).toBeVisible();
@@ -134,6 +135,7 @@ test("a file that is not a report says why, and one too large never leaves the p
 }, testInfo) => {
   await open(page, "/setup", { empty: true });
   await page.getByRole("button", { name: /Trivy/ }).first().click();
+  await page.getByText("Yes, I'll upload its reports").click();
 
   let chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Choose file" }).click();
@@ -152,4 +154,20 @@ test("a file that is not a report says why, and one too large never leaves the p
   await (await chooser).setFiles(huge);
   await expect(page.getByText("The file was not uploaded")).toBeVisible();
   await expect(page.getByText(/LYKOI_IMPORT_MAX_BYTES/)).toBeVisible();
+});
+
+test("a tool nobody runs yet is set up for Lykoi's runner and scanned", async ({ page }) => {
+  await open(page, "/setup", { empty: true });
+  await page.getByRole("button", { name: /Trivy/ }).first().click();
+
+  await expect(page.getByText("The Trivy runner isn't running")).toBeVisible();
+  await expect(page.getByText("docker compose --profile runners up -d runner-trivy")).toBeVisible();
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect(page.getByText("Trivy runner connected")).toBeVisible();
+  await axe(page);
+
+  await page.getByLabel("Images to scan").fill("nginx:1.27, ghcr.io/acme/web:1.4");
+  await page.getByRole("button", { name: "Set up Trivy" }).click();
+  await page.getByRole("button", { name: "Run first scan now" }).click();
+  await expect(page.getByText("First scan queued.")).toBeVisible();
 });

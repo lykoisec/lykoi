@@ -491,8 +491,20 @@ export const TRIVY_CONNECTOR = {
   description: "Vulnerabilities in container images, from Trivy image reports.",
   version: "0.1.0",
   supported_source_versions: ">=0.50,<1",
-  modes: ["import"],
-  config_schema: { type: "object", properties: {} },
+  modes: ["import", "managed"],
+  config_schema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      images: {
+        type: "array",
+        items: { type: "string" },
+        title: "Images to scan",
+        description:
+          "Separated by commas, for example nginx:1.27, ghcr.io/acme/web:1.4. Public registries only for now.",
+      },
+    },
+  },
   secrets_schema: { type: "object", properties: {} },
   import_command: "trivy image --format json --output report.json IMAGE",
   max_upload_bytes: 100 * 1024 * 1024,

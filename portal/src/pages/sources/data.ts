@@ -46,7 +46,8 @@ export function useOpenFindings(sourceId: string, enabled = true) {
   });
 }
 
-export function useCollectNow(sourceId: string) {
+/** Collect now (Connect) or run the scanner now (Managed: one run per target). */
+export function useCollectNow(sourceId: string, managed = false) {
   const queries = useQueryClient();
   const toast = useToast();
   return useMutation({
@@ -58,10 +59,13 @@ export function useCollectNow(sourceId: string) {
       ),
     onSuccess: () => {
       void queries.invalidateQueries({ queryKey: ["sources"] });
-      toast({ tone: "success", text: "Collection queued" });
+      toast({ tone: "success", text: managed ? "Scan queued" : "Collection queued" });
     },
     onError: (error) =>
-      toast({ tone: "error", text: `Couldn't queue a collection. ${error.message}` }),
+      toast({
+        tone: "error",
+        text: `Couldn't queue ${managed ? "a scan" : "a collection"}. ${error.message}`,
+      }),
   });
 }
 
@@ -70,7 +74,8 @@ export function sourceStatus(source: Schemas["SourceOut"]): { kind: StatusKind; 
   if (!source.enabled) return { kind: "paused" };
   if (source.status === "error")
     return { kind: "error", detail: source.status_detail ?? undefined };
-  if (source.status === "ok") return { kind: source.mode === "import" ? "imported" : "connected" };
+  if (source.status === "ok") return { kind: source.mode === "connect" ? "connected" : "imported" };
+  if (source.mode === "managed") return { kind: "ready", detail: "No scan yet" };
   return { kind: "not-set-up", detail: "Not checked yet" };
 }
 
@@ -79,3 +84,9 @@ export const MODE_WORD: Record<Schemas["IngestMode"], string> = {
   import: "Import",
   managed: "Managed",
 };
+
+/** The runner of a connector, if Lykoi knows it (ADR 0006): connected, not running, no token. */
+export function useRunner(connector: string, enabled = true) {
+  const runners = useRunners(enabled);
+  return { ...runners, runner: runners.data?.find((r) => r.connector === connector) };
+}

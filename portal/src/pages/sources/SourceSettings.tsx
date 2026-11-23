@@ -11,6 +11,7 @@ import { Button } from "../../components/Button";
 import { ConfirmDialog, useToast } from "../../components/Feedback";
 import { Checkbox, TextField } from "../../components/Fields";
 import { ConnectForm } from "./ConnectForm";
+import { ManagedForm } from "./ManagedForm";
 import { useConnectors } from "./data";
 import styles from "./Sources.module.css";
 
@@ -85,44 +86,48 @@ export function SourceSettings() {
       </Link>
       <h1>{data.name} settings</h1>
 
-      <section aria-labelledby="connection" className={styles.card}>
-        <h2 id="connection">Connection</h2>
-        {connector ? (
-          <ConnectForm connector={connector} source={data} submitLabel="Save changes" />
-        ) : (
-          <p className={styles.muted}>
-            The {data.connector} connector is not installed in this Lykoi.
-          </p>
-        )}
-      </section>
+      {data.mode !== "import" && (
+        <section aria-labelledby="connection" className={styles.card}>
+          <h2 id="connection">{data.mode === "managed" ? "What to scan" : "Connection"}</h2>
+          {!connector ? (
+            <p className={styles.muted}>
+              The {data.connector} connector is not installed in this Lykoi.
+            </p>
+          ) : data.mode === "managed" ? (
+            <ManagedForm connector={connector} source={data} submitLabel="Save changes" />
+          ) : (
+            <ConnectForm connector={connector} source={data} submitLabel="Save changes" />
+          )}
+        </section>
+      )}
 
-      <section aria-labelledby="collection" className={styles.card}>
-        <h2 id="collection">Collection</h2>
-        <Checkbox isSelected={data.enabled} onChange={(enabled) => update.mutate({ enabled })}>
-          Collect from {tool}
-        </Checkbox>
-        <p className={styles.muted}>
-          Turn off to pause collection without losing the configuration.
-        </p>
-        <form
-          className={styles.inline}
-          onSubmit={(event) => {
-            event.preventDefault();
-            update.mutate({ schedule_minutes: Number(minutes) });
-          }}
-        >
-          <TextField
-            label="Collect every (minutes)"
-            type="number"
-            value={minutes}
-            onChange={setSchedule}
-            help="Between 5 and 1,440 minutes."
-          />
-          <Button type="submit" isWorking={update.isPending} workingLabel="Saving">
-            Save schedule
-          </Button>
-        </form>
-      </section>
+      {data.mode !== "import" && (
+        <section aria-labelledby="collection" className={styles.card}>
+          <h2 id="collection">{data.mode === "managed" ? "Schedule" : "Collection"}</h2>
+          <Checkbox isSelected={data.enabled} onChange={(enabled) => update.mutate({ enabled })}>
+            {data.mode === "managed" ? `Scan with ${tool}` : `Collect from ${tool}`}
+          </Checkbox>
+          <p className={styles.muted}>Turn off to pause without losing the configuration.</p>
+          <form
+            className={styles.inline}
+            onSubmit={(event) => {
+              event.preventDefault();
+              update.mutate({ schedule_minutes: Number(minutes) });
+            }}
+          >
+            <TextField
+              label={data.mode === "managed" ? "Scan every (minutes)" : "Collect every (minutes)"}
+              type="number"
+              value={minutes}
+              onChange={setSchedule}
+              help="Between 5 and 1,440 minutes."
+            />
+            <Button type="submit" isWorking={update.isPending} workingLabel="Saving">
+              Save schedule
+            </Button>
+          </form>
+        </section>
+      )}
 
       <section aria-labelledby="delete" className={styles.card}>
         <h2 id="delete">Delete this source</h2>
