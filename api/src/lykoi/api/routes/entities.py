@@ -11,14 +11,18 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lykoi.api.db import Session
+from lykoi.api.groups import SEVERITY_RANK
 from lykoi.api.pagination import count_of, decode, encode
 from lykoi.api.queries import entity_summaries, finding_links, finding_out, risk_score
 from lykoi.api.routes.common import Count, Cursor, EntitiesRead, FindingsRead, IncidentsWrite, Limit
 from lykoi.api.schemas import (
     EntityDetail,
     EntityFacets,
+    EntityGraph,
     EntitySummary,
     FindingOut,
+    GraphEdge,
+    GraphNode,
     IdentifierOut,
     MergeOut,
     MergeRequest,
@@ -43,6 +47,9 @@ from lykoi.core.resolve import MergeError, canonical, merge_by_hand, undo
 router = APIRouter(tags=["entities"])
 
 RELATIONSHIP_LIMIT = 200
+# Relationships read per hop while walking a graph: enough for an account with thousands
+# of resources to keep its worst ones, bounded so one request stays cheap.
+GRAPH_SCAN = 5000
 
 
 def _filters(
@@ -152,6 +159,95 @@ async def entity_facets(
         )
     }
     return EntityFacets(total=sum(kinds.values()), kinds=kinds)
+
+
+def _badness(summary: EntitySummary) -> tuple[int, int, float]:
+    """Sort key, worst first: severity, then open findings, then risk."""
+    rank = SEVERITY_RANK.get(summary.worst_severity, 0) if summary.worst_severity else -1
+    return (-rank, -summary.open_findings, -summary.risk_score)
+
+
+@router.get("/v1/entities/{entity_id}/graph")
+async def get_entity_graph(
+    entity_id: uuid.UUID,
+    principal: EntitiesRead,
+    session: Session,
+    depth: Annotated[int, Query(ge=1, le=3, description="Relationships away from it.")] = 1,
+    limit: Annotated[int, Query(ge=2, le=300, description="Most entities, it included.")] = 150,
+) -> EntityGraph:
+    """The entities within ``depth`` relationships of this one, and the relationships
+    between them. Past ``limit``, each hop keeps its worst entities first, so a
+    critical one is never the one left out. A merged entity answers with its survivor.
+    """
+    if await session.get(Entity, entity_id) is None:
+        raise HTTPException(404, "There is no entity with that ID.")
+    root = await canonical(session, entity_id)
+    hops: dict[uuid.UUID, int] = {root: 0}
+    frontier = {root}
+    truncated = False
+    for hop in range(1, depth + 1):
+        if not frontier:
+            break
+        reached = (
+            await session.execute(
+                select(Relationship.from_entity_id, Relationship.to_entity_id)
+                .where(
+                    or_(
+                        Relationship.from_entity_id.in_(frontier),
+                        Relationship.to_entity_id.in_(frontier),
+                    )
+                )
+                .order_by(Relationship.last_seen.desc(), Relationship.id)
+                .limit(GRAPH_SCAN)
+            )
+        ).all()
+        truncated = truncated or len(reached) == GRAPH_SCAN
+        new = {e for pair in reached for e in pair if e not in hops}
+        room = limit - len(hops)
+        if len(new) > room:
+            truncated = True
+            ranked = sorted(
+                (await entity_summaries(session, new)).values(),
+                key=lambda s: (*_badness(s), str(s.id)),
+            )
+            new = {s.id for s in ranked[:room]}
+        for other in new:
+            hops[other] = hop
+        frontier = new
+
+    summaries = await entity_summaries(session, hops)
+    ids = list(summaries)
+    edges = (
+        await session.scalars(
+            select(Relationship)
+            .where(Relationship.from_entity_id.in_(ids), Relationship.to_entity_id.in_(ids))
+            .order_by(Relationship.last_seen.desc(), Relationship.id)
+            .limit(GRAPH_SCAN)
+        )
+    ).all()
+    return EntityGraph(
+        root=root,
+        depth=depth,
+        nodes=[
+            GraphNode(**summary.model_dump(), hop=hops[summary.id])
+            for summary in sorted(
+                summaries.values(), key=lambda s: (hops[s.id], *_badness(s), str(s.id))
+            )
+        ],
+        edges=[
+            GraphEdge.model_validate(
+                {
+                    "source": r.from_entity_id,
+                    "target": r.to_entity_id,
+                    "kind": r.kind,
+                    "first_seen": r.first_seen,
+                    "last_seen": r.last_seen,
+                }
+            )
+            for r in edges
+        ],
+        truncated=truncated,
+    )
 
 
 @router.get("/v1/entities/{entity_id}")

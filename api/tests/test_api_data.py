@@ -371,6 +371,50 @@ def test_entity_detail_shows_identifiers_relationships_and_sources(lab: Api) -> 
     assert detail["risk"] == [] and detail["risk_score"] == 0
 
 
+def test_the_graph_walks_hops_and_keeps_the_worst_past_its_limit(lab: Api) -> None:
+    noble = next(
+        e
+        for e in lab.get("/v1/entities", kind="host")["items"]
+        if e["display_name"] == "ubuntu-noble"
+    )
+    detail = lab.get(f"/v1/entities/{noble['id']}")
+    one = lab.get(f"/v1/entities/{noble['id']}/graph")
+
+    assert one["root"] == noble["id"] and one["depth"] == 1 and not one["truncated"]
+    assert {n["id"] for n in one["nodes"] if n["hop"] == 1} == {
+        r["entity"]["id"] for r in detail["relationships"]
+    }
+    assert one["nodes"][0]["hop"] == 0
+
+    # Some entity in the lab reaches further with a second hop.
+    for entity in lab.get("/v1/entities", limit=200)["items"]:
+        near = lab.get(f"/v1/entities/{entity['id']}/graph")
+        two = lab.get(f"/v1/entities/{entity['id']}/graph", depth=2)
+        if len(two["nodes"]) > len(near["nodes"]):
+            break
+    else:
+        raise AssertionError("no entity in the lab has a second hop")
+    ids = {n["id"] for n in two["nodes"]}
+    assert {n["id"] for n in near["nodes"]} < ids
+    assert max(n["hop"] for n in two["nodes"]) == 2
+    assert all(e["source"] in ids and e["target"] in ids for e in two["edges"])
+    assert len(two["edges"]) >= len(two["nodes"]) - 1  # every node is joined to the graph
+
+    # Past the limit, the worst are kept and the answer says some were left out.
+    limit = len(two["nodes"]) - 1
+    capped = lab.get(f"/v1/entities/{entity['id']}/graph", depth=2, limit=limit)
+    assert capped["truncated"] and len(capped["nodes"]) == limit
+    (left_out,) = [n for n in two["nodes"] if n["id"] not in {c["id"] for c in capped["nodes"]}]
+    assert left_out["hop"] == 2
+    assert all(
+        n["open_findings"] >= left_out["open_findings"] for n in capped["nodes"] if n["hop"] == 2
+    )
+
+    assert (
+        lab.call("GET", f"/v1/entities/{noble['id']}/graph", params={"depth": 4}).status_code == 422
+    )
+
+
 def _state(api: Api, entity_id: str) -> dict[str, Any]:
     """What an entity looks like, to compare before a merge and after undoing it."""
     detail = api.get(f"/v1/entities/{entity_id}")

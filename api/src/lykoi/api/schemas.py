@@ -104,6 +104,28 @@ class RelationshipOut(Model):
     last_seen: AwareDatetime
 
 
+class GraphNode(EntitySummary):
+    hop: int = Field(ge=0, description="Relationships between this entity and the graph's root.")
+
+
+class GraphEdge(Model):
+    source: uuid.UUID = Field(description="The entity the relationship goes from.")
+    target: uuid.UUID = Field(description="The entity the relationship goes to.")
+    kind: RelationshipKind
+    first_seen: AwareDatetime
+    last_seen: AwareDatetime
+
+
+class EntityGraph(Model):
+    root: uuid.UUID
+    depth: int = Field(ge=1, le=3)
+    nodes: list[GraphNode]
+    edges: list[GraphEdge] = Field(description="Every relationship between two listed nodes.")
+    truncated: bool = Field(
+        description="More entities were in reach than the limit allowed. The worst were kept."
+    )
+
+
 class RiskContributionOut(Model):
     domain: RiskDomain
     points: float

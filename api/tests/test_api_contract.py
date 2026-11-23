@@ -24,6 +24,7 @@ ROUTES: list[tuple[str, str, Scope, dict[str, Any]]] = [
     ("GET", "/v1/entities/facets", Scope.ENTITIES_READ, {}),
     ("GET", f"/v1/entities/{ID}", Scope.ENTITIES_READ, {}),
     ("GET", f"/v1/entities/{ID}/findings", Scope.FINDINGS_READ, {}),
+    ("GET", f"/v1/entities/{ID}/graph", Scope.ENTITIES_READ, {}),
     ("GET", f"/v1/entities/{ID}/merges", Scope.ENTITIES_READ, {}),
     ("POST", f"/v1/entities/{ID}/merges", Scope.INCIDENTS_WRITE, {"json": {"other_id": ID}}),
     ("GET", f"/v1/entities/{ID}/merge-suggestions", Scope.ENTITIES_READ, {}),

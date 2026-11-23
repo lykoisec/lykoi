@@ -451,6 +451,51 @@
         "title": "EntityFacets",
         "type": "object"
       },
+      "EntityGraph": {
+        "additionalProperties": false,
+        "properties": {
+          "depth": {
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Depth",
+            "type": "integer"
+          },
+          "edges": {
+            "description": "Every relationship between two listed nodes.",
+            "items": {
+              "$ref": "#/components/schemas/GraphEdge"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/GraphNode"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "root": {
+            "format": "uuid",
+            "title": "Root",
+            "type": "string"
+          },
+          "truncated": {
+            "description": "More entities were in reach than the limit allowed. The worst were kept.",
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "root",
+          "depth",
+          "nodes",
+          "edges",
+          "truncated"
+        ],
+        "title": "EntityGraph",
+        "type": "object"
+      },
       "EntityKind": {
         "description": "The kinds of entity Lykoi tracks (ADR 0004).",
         "enum": [
@@ -1178,6 +1223,129 @@
           "entities"
         ],
         "title": "FindingOut",
+        "type": "object"
+      },
+      "GraphEdge": {
+        "additionalProperties": false,
+        "properties": {
+          "first_seen": {
+            "format": "date-time",
+            "title": "First Seen",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RelationshipKind"
+          },
+          "last_seen": {
+            "format": "date-time",
+            "title": "Last Seen",
+            "type": "string"
+          },
+          "source": {
+            "description": "The entity the relationship goes from.",
+            "format": "uuid",
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "description": "The entity the relationship goes to.",
+            "format": "uuid",
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "target",
+          "kind",
+          "first_seen",
+          "last_seen"
+        ],
+        "title": "GraphEdge",
+        "type": "object"
+      },
+      "GraphNode": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-lykoi-untrusted": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "first_seen": {
+            "format": "date-time",
+            "title": "First Seen",
+            "type": "string"
+          },
+          "hop": {
+            "description": "Relationships between this entity and the graph's root.",
+            "minimum": 0.0,
+            "title": "Hop",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EntityKind"
+          },
+          "last_seen": {
+            "format": "date-time",
+            "title": "Last Seen",
+            "type": "string"
+          },
+          "open_findings": {
+            "default": 0,
+            "description": "Open findings (new or in progress) that affect it.",
+            "minimum": 0.0,
+            "title": "Open Findings",
+            "type": "integer"
+          },
+          "risk_score": {
+            "description": "Sum of the entity's risk contributions.",
+            "minimum": 0.0,
+            "title": "Risk Score",
+            "type": "number"
+          },
+          "sources": {
+            "description": "Names of the sources that reported this entity.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "worst_severity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Severity"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worst severity among those open findings."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "risk_score",
+          "first_seen",
+          "last_seen",
+          "sources",
+          "hop"
+        ],
+        "title": "GraphNode",
         "type": "object"
       },
       "Health": {
@@ -4107,6 +4275,120 @@
           }
         ],
         "summary": "List Entity Findings",
+        "tags": [
+          "entities"
+        ]
+      }
+    },
+    "/v1/entities/{entity_id}/graph": {
+      "get": {
+        "description": "The entities within ``depth`` relationships of this one, and the relationships\nbetween them. Past ``limit``, each hop keeps its worst entities first, so a\ncritical one is never the one left out. A merged entity answers with its survivor.",
+        "operationId": "get_entity_graph_v1_entities__entity_id__graph_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entity_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entity Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Relationships away from it.",
+            "in": "query",
+            "name": "depth",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "description": "Relationships away from it.",
+              "maximum": 3,
+              "minimum": 1,
+              "title": "Depth",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Most entities, it included.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 150,
+              "description": "Most entities, it included.",
+              "maximum": 300,
+              "minimum": 2,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityGraph"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unprocessable Content"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not Implemented"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "LykoiSession": []
+          }
+        ],
+        "summary": "Get Entity Graph",
         "tags": [
           "entities"
         ]
