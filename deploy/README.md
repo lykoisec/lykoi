@@ -14,6 +14,8 @@ Files to run Lykoi.
 | `worker` | Runs collections from Connect sources, parses imported files and schedules managed scans |
 | `runner-token-trivy` | Profile `runners`: keeps a valid token for the Trivy runner, then exits |
 | `runner-trivy` | Profile `runners`: runs Trivy for managed Trivy sources ([ADR 0013](../docs/adr/0013-managed-runners-in-practice.md)) |
+| `runner-token-prowler` | Profile `runners`: keeps a valid token for the Prowler runner, then exits |
+| `runner-prowler` | Profile `runners`: runs Prowler on AWS for managed Prowler sources, with credentials from where it runs ([ADR 0014](../docs/adr/0014-cloud-credentials-for-runners.md)) |
 
 Ports are published on `127.0.0.1` only. Runners publish none.
 
@@ -111,6 +113,16 @@ Then, in the portal, add Trivy, answer "No, let Lykoi run it" and list the image
 - The runner needs outbound access to the registries it scans and to `ghcr.io`, where Trivy's vulnerability database lives (kept in the `trivy-cache` volume). Public registries only for now.
 - Its token is created on first start and kept in a volume only the runner mounts. To replace it: `docker compose ... run --rm runner-token-trivy python -m lykoi.api.admin rotate-runner-token trivy --output /run/lykoi/runner-token`, then restart `runner-trivy`.
 - A scan stops after `LYKOI_RUNNER_TIMEOUT_SECONDS` (default 1800).
+
+## Let Lykoi scan an AWS account with Prowler
+
+The Prowler runner starts with the same `--profile runners`. It needs read-only AWS credentials from where it runs: an instance or task role on AWS, or a mounted profile elsewhere. Lykoi never stores them. `runners/README.md` shows both.
+
+Then, in the portal, add Prowler and answer "No, let Lykoi run it". Leave the regions empty to scan every enabled region, or list some. To scan another account, give a read-only role there that the runner can assume. A finding is resolved when a later scan reports its check as PASS.
+
+- A scan of every region takes a few minutes for a small account and longer for a large one. It stops after `LYKOI_PROWLER_TIMEOUT_SECONDS` (default 7200).
+- Prowler only reads. AWS does not charge for these read calls.
+- Kubernetes clusters are scanned by importing Prowler's reports (`prowler kubernetes`), not by the runner.
 
 ## What will go here
 

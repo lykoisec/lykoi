@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Gives the Prowler runner a read-only AWS profile from this machine, for installs
+# that do not run on AWS (on AWS, use the instance or task role instead):
+#
+#   AWS_PROFILE=lykoi-readonly docker compose -f deploy/docker-compose.yml \
+#     -f deploy/runner-prowler-profile.yml --env-file deploy/.env --profile runners up -d
+#
+# The profile should hold only read-only policies (SecurityAudit and ViewOnlyAccess).
+# The directory is mounted read-only; the runner never writes to it.
+services:
+  runner-prowler:
+    environment:
+      AWS_PROFILE: ${AWS_PROFILE:?set AWS_PROFILE to the read-only profile to use}
+    volumes:
+      - ${AWS_CONFIG_DIR:-~/.aws}:/home/lykoi/.aws:ro

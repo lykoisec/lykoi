@@ -148,6 +148,57 @@ services:
       - ALL
     restart: unless-stopped
 
+  runner-token-prowler:
+    image: lykoi-api:dev
+    build:
+      context: ..
+      dockerfile: api/Dockerfile
+    profiles: ["runners", "full"]
+    command: ["python", "-m", "lykoi.api.admin", "ensure-runner-token", "prowler", "--output", "/run/lykoi/runner-token"]
+    healthcheck:
+      disable: true
+    environment:
+      LYKOI_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    volumes:
+      - runner-prowler-token:/run/lykoi
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: "no"
+
+  # Scans the AWS account of managed Prowler sources. Lykoi never holds AWS credentials:
+  # on AWS the runner uses the instance or task role; elsewhere, add
+  # runner-prowler-profile.yml to mount a read-only profile (runners/README.md).
+  runner-prowler:
+    image: lykoi-runner-prowler:dev
+    build:
+      context: ..
+      dockerfile: runners/prowler/Dockerfile
+    profiles: ["runners", "full"]
+    environment:
+      LYKOI_API_URL: http://api:8000
+      LYKOI_RUNNER_TIMEOUT_SECONDS: ${LYKOI_PROWLER_TIMEOUT_SECONDS:-7200}
+    volumes:
+      - runner-prowler-token:/run/lykoi:ro
+      - runner-prowler-work:/work
+      - runner-prowler-tmp:/tmp
+    depends_on:
+      api:
+        condition: service_healthy
+      runner-token-prowler:
+        condition: service_completed_successfully
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+
   # Demo data, only with --profile demo: loads an invented environment into an empty
   # install, then exits. Its log shows a demo admin token: docker compose logs demo
   demo:
@@ -179,3 +230,6 @@ volumes:
   runner-trivy-token:
   runner-trivy-tmp:
   trivy-cache:
+  runner-prowler-token:
+  runner-prowler-work:
+  runner-prowler-tmp:
