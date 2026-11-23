@@ -13,7 +13,7 @@ gzip report.ocsf.json   # optional: Lykoi accepts gzip
 
 | In the report | In Lykoi |
 | --- | --- |
-| FAIL | An OCSF Compliance Finding: the check, severity, status detail, resource, compliance mappings (framework and requirement), remediation and risk |
+| FAIL | An OCSF Compliance Finding titled `Failed: <check title>` (Prowler's titles state what should be true): the check, severity, status detail, resource, compliance mappings (framework and requirement), remediation and risk |
 | PASS | Resolves the open finding for the same check on the same resource |
 | MANUAL | Skipped: a person has to check it |
 | AWS account | A `cloud_account` (`aws_account_id`) |

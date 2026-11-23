@@ -215,6 +215,17 @@ def test_placeholder_arns_are_findings_on_the_account(check: str) -> None:
     assert account.identifiers[0].value == "123456789012"
 
 
+def test_a_finding_title_says_the_check_failed() -> None:
+    finding = dump(aws_fail("iam_root_hardware_mfa_enabled"))
+
+    assert finding["finding_info"]["title"] == (
+        "Failed: Root account has a hardware MFA device enabled"
+    )
+    assert finding["compliance"]["checks"][0]["name"] == (
+        "Root account has a hardware MFA device enabled"  # the check keeps its own name
+    )
+
+
 def test_an_iam_user_is_a_resource_of_its_account() -> None:
     finding = aws_fail("iam_user_mfa_enabled_console_access")
     account, user, link = connector().entities(finding)

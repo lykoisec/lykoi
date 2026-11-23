@@ -313,7 +313,9 @@ class ProwlerConnector(ManagedSource):
                 time_dt=record.observed_at,
                 finding_info=FindingInformation(
                     uid=_str(data.get("uid"))[:500],
-                    title=title[:1000],
+                    # Prowler titles state what should be true ("Root account has a
+                    # hardware MFA device enabled"); this finding says it is not.
+                    title=f"Failed: {title}"[:1000],
                     desc=_str(data.get("desc")) or None,
                 ),
                 message=_str(data.get("status_detail")) or None,
