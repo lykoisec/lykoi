@@ -72,6 +72,7 @@ class _Context:
     collected_at: datetime
     job_id: uuid.UUID | None = None
     resolved: dict[tuple[str, ...], uuid.UUID] = field(default_factory=dict)
+    facts: dict[tuple[str, ...], set[tuple[str | None, str]]] = field(default_factory=dict)
     partitions: set[str] = field(default_factory=set)
 
 
@@ -81,8 +82,14 @@ def _key(ref: EntityRef) -> tuple[str, ...]:
 
 async def _entity(ctx: _Context, ref: EntityRef, seen: datetime) -> uuid.UUID:
     key = _key(ref)
-    if key not in ctx.resolved:
+    # A reference that brings facts or a name (the resource's own record) is resolved
+    # again even if a bare one (a relationship's end) was seen first in this import.
+    facts = (ref.display_name, repr(sorted(ref.attributes.items())))
+    if key not in ctx.resolved or (
+        (ref.attributes or ref.display_name) and facts not in ctx.facts.setdefault(key, set())
+    ):
         ctx.resolved[key] = await resolve(ctx.session, ref, source_id=ctx.source_id, seen=seen)
+        ctx.facts.setdefault(key, set()).add(facts)
     ctx.stats.entities.add(ctx.resolved[key])
     return ctx.resolved[key]
 
