@@ -455,3 +455,77 @@ def test_an_intelligence_sources_runs_list_with_what_they_read(api: Api) -> None
     response = api.client.get(f"/v1/sources/{feed}/runs", headers=api.headers)
     assert response.status_code == 200, response.text
     assert response.json()["items"][0]["result"]["cves"] == 411399
+
+
+def test_a_source_says_how_far_its_scans_got(api: Api) -> None:
+    """A round of jobs reports what finished, what runs and about how long is left, from
+    how long the same jobs took last time."""
+    from datetime import UTC, datetime, timedelta
+
+    from lykoi.core.db.models import Job
+
+    source = api.source("prowler", mode="import")
+    now = datetime.now(UTC)
+    first, whole = {"regions": ["us-east-1"]}, {"regions": None}
+
+    def job(params: dict[str, Any], status: str, created: timedelta, **times: Any) -> Job:
+        return Job(
+            source_id=source,
+            kind="run",
+            status=status,
+            params=params,
+            created_at=now - created,
+            **times,
+        )
+
+    engine = create_engine(normalise_url(api.url))
+    with Session(engine) as session:
+        session.add_all(
+            [
+                # Yesterday: the first look took 2 minutes, the whole account 5.
+                job(
+                    first,
+                    "succeeded",
+                    timedelta(days=1),
+                    started_at=now - timedelta(days=1),
+                    finished_at=now - timedelta(days=1) + timedelta(minutes=2),
+                ),
+                job(
+                    whole,
+                    "succeeded",
+                    timedelta(days=1),
+                    started_at=now - timedelta(days=1),
+                    finished_at=now - timedelta(days=1) + timedelta(minutes=5),
+                ),
+                # Now: the first look is done, the whole account has run for one minute.
+                job(
+                    first,
+                    "succeeded",
+                    timedelta(minutes=3),
+                    started_at=now - timedelta(minutes=3),
+                    finished_at=now - timedelta(minutes=1),
+                ),
+                job(whole, "running", timedelta(minutes=3), started_at=now - timedelta(minutes=1)),
+            ]
+        )
+        session.commit()
+
+    progress = api.client.get(f"/v1/sources/{source}", headers=api.headers).json()["progress"]
+    assert {k: progress[k] for k in ("done", "running", "waiting", "total")} == {
+        "done": 1,
+        "running": 1,
+        "waiting": 0,
+        "total": 2,
+    }
+    assert 230 <= progress["seconds_left"] <= 245  # about 4 of the 5 minutes left
+
+    with Session(engine) as session:
+        session.add(job({"regions": ["eu-west-1"]}, "queued", timedelta(seconds=10)))
+        session.commit()
+    engine.dispose()
+    listed = api.client.get("/v1/sources", headers=api.headers).json()["items"]
+    mine = next(s for s in listed if s["id"] == source)["progress"]
+    assert mine["waiting"] == 1 and mine["total"] == 3
+    assert mine["seconds_left"] is None  # a job never seen before: no guess
+    others = [s for s in listed if s["id"] != source]
+    assert all(s["progress"] is None for s in others)

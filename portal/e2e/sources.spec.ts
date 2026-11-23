@@ -63,6 +63,15 @@ test("sources list errors first, with status in words and the runners", async ({
   await axe(page);
 });
 
+test("a source in the middle of a scan says how far it got", async ({ page }) => {
+  await open(page, "/sources", { scanningSource: true });
+  const row = page.getByRole("row").filter({ hasText: "AWS production" });
+
+  await expect(row).toContainText("Running");
+  await expect(row).toContainText("1 of 2 done, about 4 min left");
+  await axe(page);
+});
+
 test("a source shows its runs and configuration, never its credentials", async ({ page }) => {
   await open(page, `/sources/${SOURCE}`);
 

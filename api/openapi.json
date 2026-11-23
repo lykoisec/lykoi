@@ -3176,6 +3176,17 @@
             "title": "Name",
             "type": "string"
           },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceProgress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while scans or collections of this source are under way."
+          },
           "schedule_minutes": {
             "title": "Schedule Minutes",
             "type": "integer"
@@ -3219,6 +3230,55 @@
           "secrets_stored"
         ],
         "title": "SourceOut",
+        "type": "object"
+      },
+      "SourceProgress": {
+        "additionalProperties": false,
+        "description": "The scans of a source that are under way, and the ones they started with.",
+        "properties": {
+          "done": {
+            "description": "Jobs of this round that have finished.",
+            "minimum": 0.0,
+            "title": "Done",
+            "type": "integer"
+          },
+          "running": {
+            "minimum": 0.0,
+            "title": "Running",
+            "type": "integer"
+          },
+          "seconds_left": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "About how long until the last one finishes, from how long the same jobs took last time. None when Lykoi has never seen them finish.",
+            "title": "Seconds Left"
+          },
+          "total": {
+            "minimum": 1.0,
+            "title": "Total",
+            "type": "integer"
+          },
+          "waiting": {
+            "description": "Jobs queued for a runner or the worker.",
+            "minimum": 0.0,
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "done",
+          "running",
+          "waiting",
+          "total"
+        ],
+        "title": "SourceProgress",
         "type": "object"
       },
       "SourceUpdate": {

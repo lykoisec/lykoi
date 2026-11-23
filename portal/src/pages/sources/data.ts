@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, unwrap, type Schemas } from "../../api/client";
+import { formatNumber, plural } from "../../lib/format";
 import { useToast } from "../../components/Feedback";
 import type { StatusKind } from "../../components/Status";
 
@@ -11,7 +12,8 @@ export function useSources(enabled = true) {
     queryFn: async () =>
       unwrap(await api.GET("/v1/sources", { params: { query: { limit: 500 } } })),
     enabled,
-    refetchInterval: 30_000,
+    refetchInterval: (query) =>
+      refreshWhileBusy(Boolean(query.state.data?.items.some((s) => s.progress))),
   });
 }
 
@@ -70,8 +72,23 @@ export function useCollectNow(sourceId: string, managed = false) {
 }
 
 /** How a source's state reads in words (components board: icon plus word). */
+/** "1 of 2 done, about 4 min left": how far a source's scans got. */
+export function progressWords(progress: Schemas["SourceProgress"]): string {
+  const done = `${formatNumber(progress.done)} of ${formatNumber(progress.total)} done`;
+  const left = progress.seconds_left;
+  if (left === null || left === undefined) return done;
+  if (left < 60) return `${done}, less than a minute left`;
+  return `${done}, about ${plural(Math.round(left / 60), "min", "min")} left`;
+}
+
+/** While a source has work under way, refresh often enough to watch it move. */
+export function refreshWhileBusy(busy: boolean): number {
+  return busy ? 5_000 : 30_000;
+}
+
 export function sourceStatus(source: Schemas["SourceOut"]): { kind: StatusKind; detail?: string } {
   if (!source.enabled) return { kind: "paused" };
+  if (source.progress) return { kind: "running", detail: progressWords(source.progress) };
   if (source.status === "error")
     return { kind: "error", detail: source.status_detail ?? undefined };
   if (source.status === "ok") return { kind: source.mode === "connect" ? "connected" : "imported" };

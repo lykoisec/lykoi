@@ -2194,6 +2194,8 @@ export interface components {
             mode: components["schemas"]["IngestMode"];
             /** Name */
             name: string;
+            /** @description Set while scans or collections of this source are under way. */
+            progress?: components["schemas"]["SourceProgress"] | null;
             /** Schedule Minutes */
             schedule_minutes: number;
             /**
@@ -2208,6 +2210,31 @@ export interface components {
             status: "unknown" | "ok" | "error";
             /** Status Detail */
             status_detail?: string | null;
+        };
+        /**
+         * SourceProgress
+         * @description The scans of a source that are under way, and the ones they started with.
+         */
+        SourceProgress: {
+            /**
+             * Done
+             * @description Jobs of this round that have finished.
+             */
+            done: number;
+            /** Running */
+            running: number;
+            /**
+             * Seconds Left
+             * @description About how long until the last one finishes, from how long the same jobs took last time. None when Lykoi has never seen them finish.
+             */
+            seconds_left?: number | null;
+            /** Total */
+            total: number;
+            /**
+             * Waiting
+             * @description Jobs queued for a runner or the worker.
+             */
+            waiting: number;
         };
         /** SourceUpdate */
         SourceUpdate: {

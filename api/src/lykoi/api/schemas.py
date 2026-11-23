@@ -384,6 +384,21 @@ class ConnectorOut(Model):
     )
 
 
+class SourceProgress(Model):
+    """The scans of a source that are under way, and the ones they started with."""
+
+    done: int = Field(ge=0, description="Jobs of this round that have finished.")
+    running: int = Field(ge=0)
+    waiting: int = Field(ge=0, description="Jobs queued for a runner or the worker.")
+    total: int = Field(ge=1)
+    seconds_left: int | None = Field(
+        default=None,
+        ge=0,
+        description="About how long until the last one finishes, from how long the same "
+        "jobs took last time. None when Lykoi has never seen them finish.",
+    )
+
+
 class SourceOut(Model):
     id: uuid.UUID
     connector: str
@@ -399,6 +414,9 @@ class SourceOut(Model):
     secrets_stored: bool = Field(
         description="Whether credentials are stored. They are never returned: send new ones "
         "to replace them."
+    )
+    progress: SourceProgress | None = Field(
+        default=None, description="Set while scans or collections of this source are under way."
     )
 
 

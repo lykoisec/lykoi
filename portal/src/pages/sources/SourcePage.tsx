@@ -12,7 +12,14 @@ import { Status, type StatusKind } from "../../components/Status";
 import { Time } from "../../components/Time";
 import { formatNumber, plural } from "../../lib/format";
 import { NotFound } from "../NotFound";
-import { MODE_WORD, sourceStatus, useCollectNow, useConnectors, useOpenFindings } from "./data";
+import {
+  MODE_WORD,
+  refreshWhileBusy,
+  sourceStatus,
+  useCollectNow,
+  useConnectors,
+  useOpenFindings,
+} from "./data";
 import { display, fieldsOf } from "./schemaForm";
 import { RunnerState } from "./ManagedForm";
 import { UploadResults } from "./UploadResults";
@@ -53,7 +60,7 @@ export function SourcePage() {
     queryKey: ["sources", id],
     queryFn: async () =>
       unwrap(await api.GET("/v1/sources/{source_id}", { params: { path: { source_id: id } } })),
-    refetchInterval: 15_000,
+    refetchInterval: (query) => refreshWhileBusy(Boolean(query.state.data?.progress)),
   });
   const connectors = useConnectors();
   const collect = useCollectNow(id, source.data?.mode === "managed");
@@ -78,7 +85,7 @@ export function SourcePage() {
       ),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
-    refetchInterval: 15_000,
+    refetchInterval: () => refreshWhileBusy(Boolean(source.data?.progress)),
   });
 
   if (source.isPending) {
@@ -114,7 +121,7 @@ export function SourcePage() {
             {tool}, {MODE_WORD[data.mode]}
           </p>
           <h1>{data.name}</h1>
-          <Status kind={status.kind} />
+          <Status kind={status.kind} detail={status.detail} />
         </div>
         <div className={styles.formActions}>
           {canWrite && data.mode !== "import" && (

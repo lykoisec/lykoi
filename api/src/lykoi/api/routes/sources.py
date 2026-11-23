@@ -5,7 +5,7 @@ import asyncio
 import hashlib
 import uuid
 from collections.abc import AsyncIterator
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile
@@ -14,6 +14,7 @@ from packaging.version import InvalidVersion, Version
 from pydantic import ValidationError
 from sqlalchemy import func, literal, select, tuple_
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from lykoi.api.db import Session
 from lykoi.api.pagination import count_of, decode, encode
@@ -26,6 +27,7 @@ from lykoi.api.schemas import (
     Page,
     SourceCreate,
     SourceOut,
+    SourceProgress,
     SourceUpdate,
 )
 from lykoi.connectors.sdk import (
@@ -49,7 +51,67 @@ ResultsFile = Annotated[UploadFile, File(description="Results file from the tool
 CHECK_TIMEOUT = 20.0
 
 
-def _out(source: Source) -> SourceOut:
+ACTIVE = ("queued", "running")
+
+
+async def _progress(
+    session: AsyncSession, source_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, SourceProgress]:
+    """For each source with work under way: the round of jobs that started with the oldest
+    unfinished one, how far it got, and about how long is left."""
+    if not source_ids:
+        return {}
+    starts = dict(
+        (
+            await session.execute(
+                select(Job.source_id, func.min(Job.created_at))
+                .where(Job.source_id.in_(source_ids), Job.status.in_(ACTIVE))
+                .group_by(Job.source_id)
+            )
+        ).all()
+    )
+    found: dict[uuid.UUID, SourceProgress] = {}
+    now = datetime.now(UTC)
+    for source_id, since in starts.items():
+        jobs = (
+            await session.scalars(
+                select(Job).where(Job.source_id == source_id, Job.created_at >= since)
+            )
+        ).all()
+        left: list[float] = []
+        for job in jobs:
+            if job.status not in ACTIVE:
+                continue
+            before = (
+                await session.execute(
+                    select(Job.started_at, Job.finished_at)
+                    .where(
+                        Job.source_id == source_id,
+                        Job.status == "succeeded",
+                        Job.params == job.params,
+                        Job.created_at < since,
+                    )
+                    .order_by(Job.finished_at.desc())
+                    .limit(1)
+                )
+            ).first()
+            if before is None or before[0] is None or before[1] is None:
+                left = []
+                break
+            took = (before[1] - before[0]).total_seconds()
+            ran = (now - job.started_at).total_seconds() if job.started_at else 0.0
+            left.append(max(took - ran, 0.0))
+        found[source_id] = SourceProgress(
+            done=sum(1 for j in jobs if j.status not in ACTIVE),
+            running=sum(1 for j in jobs if j.status == "running"),
+            waiting=sum(1 for j in jobs if j.status == "queued"),
+            total=len(jobs),
+            seconds_left=round(max(left)) if left else None,
+        )
+    return found
+
+
+def _out(source: Source, progress: SourceProgress | None = None) -> SourceOut:
     return SourceOut.model_validate(
         {
             "id": source.id,
@@ -64,6 +126,7 @@ def _out(source: Source) -> SourceOut:
             "last_success_at": source.last_success_at,
             "config": source.config,
             "secrets_stored": source.secrets_encrypted is not None,
+            "progress": progress,
         }
     )
 
@@ -160,9 +223,10 @@ async def list_sources(
     )
     more = len(rows) > limit
     rows = rows[:limit]
+    progress = await _progress(session, [s.id for s in rows])
     return Page(
         total=total,
-        items=[_out(s) for s in rows],
+        items=[_out(s, progress.get(s.id)) for s in rows],
         next_cursor=encode([rows[-1].name, str(rows[-1].id)]) if more else None,
     )
 
@@ -201,7 +265,8 @@ async def create_source(body: SourceCreate, principal: SourcesWrite, session: Se
 
 @router.get("/v1/sources/{source_id}")
 async def get_source(source_id: uuid.UUID, principal: SourcesRead, session: Session) -> SourceOut:
-    return _out(await _get(session, source_id))
+    source = await _get(session, source_id)
+    return _out(source, (await _progress(session, [source.id])).get(source.id))
 
 
 @router.patch("/v1/sources/{source_id}")

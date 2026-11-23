@@ -52,6 +52,8 @@ export interface FakeOptions {
   signedIn?: boolean;
   scopes?: string[];
   failingSources?: number;
+  /** A managed source in the middle of a scan. */
+  scanningSource?: boolean;
   /** A failing source someone turned off: it must not raise the alarm. */
   disabledFailingSource?: boolean;
   /** The Trivy runner: not running until the page checks again, unless "connected". */
@@ -89,6 +91,21 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
     ? []
     : [
         ...SOURCES.map((s) => ({ ...s })),
+        ...(options.scanningSource
+          ? [
+              source({
+                id: "00000000-0000-4000-8000-0000000000e1",
+                connector: "prowler",
+                name: "AWS production",
+                mode: "managed",
+                status: "unknown",
+                status_detail: null,
+                config: {},
+                secrets_stored: false,
+                progress: { done: 1, running: 1, waiting: 0, total: 2, seconds_left: 240 },
+              }),
+            ]
+          : []),
         ...Array.from({ length: options.failingSources ?? 0 }, (_, n) =>
           source({
             id: `00000000-0000-4000-8000-00000000f0${n}0`,
