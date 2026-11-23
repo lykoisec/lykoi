@@ -18,7 +18,7 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import { ExternalLink, Network } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 
 import type { Schemas } from "../api/client";
@@ -117,10 +117,12 @@ export function Graph({
   const result = useEntityGraph(root.id, depth, expanded);
   const graph = result.graph;
 
-  const built = useMemo(() => {
-    if (!graph) return { nodes: [] as FlowNode[], edges: [] as Edge[] };
+  // React Flow owns which node is selected; the side panel only follows it. Placing
+  // nodes never depends on the selection, so selecting cannot set off a re-layout.
+  const placed = useMemo(() => {
+    if (!graph) return [] as FlowNode[];
     const byId = new Map(graph.nodes.map((n) => [n.id, n]));
-    const nodes: FlowNode[] = layout(root.id, graph).flatMap((p) => {
+    return layout(root.id, graph).flatMap((p) => {
       const entity = byId.get(p.id);
       if (!entity) return [];
       const isRoot = p.id === root.id;
@@ -131,12 +133,15 @@ export function Graph({
           position: { x: p.x, y: p.y },
           data: { entity, isRoot },
           ariaRole: "button",
-          selected: p.id === selected,
-          domAttributes: { "aria-pressed": p.id === selected },
-        },
+        } satisfies FlowNode,
       ];
     });
-    const edges: Edge[] = graph.edges.map((e) => {
+  }, [graph, root.id]);
+
+  const edges = useMemo(() => {
+    if (!graph) return [] as Edge[];
+    const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+    return graph.edges.map((e): Edge => {
       const touches = e.source === selected || e.target === selected;
       const stale = now - new Date(e.last_seen).getTime() > STALE_MS;
       return {
@@ -151,17 +156,33 @@ export function Graph({
         ariaLabel: `${name(byId.get(e.source) ?? root)} ${RELATIONSHIP_WORD[e.kind]} ${name(byId.get(e.target) ?? root)}`,
       };
     });
-    return { nodes, edges };
   }, [graph, root, selected, now]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([]);
-  // Keep where the user dragged a node when the graph grows.
+  // When the graph grows, keep where the user dragged a node and what is selected.
   useEffect(() => {
     setNodes((current) => {
-      const moved = new Map(current.map((n) => [n.id, n.position]));
-      return built.nodes.map((n) => ({ ...n, position: moved.get(n.id) ?? n.position }));
+      const before = new Map(current.map((n) => [n.id, n]));
+      return placed.map((n) => {
+        const old = before.get(n.id);
+        return old ? { ...n, position: old.position, selected: old.selected } : n;
+      });
     });
-  }, [built.nodes, setNodes]);
+  }, [placed, setNodes]);
+  // aria-pressed tells screen readers which node the panel shows.
+  useEffect(() => {
+    setNodes((current) =>
+      current.map((n) =>
+        n.domAttributes?.["aria-pressed"] === (n.id === selected)
+          ? n
+          : { ...n, domAttributes: { "aria-pressed": n.id === selected } },
+      ),
+    );
+  }, [placed, selected, setNodes]);
+  // React Flow asks for a stable callback here.
+  const onSelectionChange = useCallback(({ nodes: chosen }: { nodes: Node[] }) => {
+    setSelected(chosen[0]?.id ?? null);
+  }, []);
 
   if (result.isPending) {
     return <Loading label="Loading the graph" rows={3} />;
@@ -176,16 +197,11 @@ export function Graph({
       <div className={styles.graph}>
         <ReactFlow
           nodes={nodes}
-          edges={built.edges}
+          edges={edges}
           nodeTypes={NODE_TYPES}
           onNodesChange={onNodesChange}
-          onNodeClick={(_, node) => setSelected(node.id)}
-          onSelectionChange={({ nodes: chosen }) => {
-            // Enter or Space on a focused node selects it, as a click does.
-            const [first] = chosen;
-            if (first) setSelected(first.id);
-          }}
-          onPaneClick={() => setSelected(null)}
+          // A click, or Enter or Space on a focused node, selects it.
+          onSelectionChange={onSelectionChange}
           nodeOrigin={[0.5, 0.2]}
           fitView
           fitViewOptions={{ padding: 0.15, maxZoom: 1.2 }}

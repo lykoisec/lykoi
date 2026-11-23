@@ -112,6 +112,23 @@ test("the graph grows by expanding a node or by hops, and moves and zooms", asyn
   await axe(page);
 });
 
+test("selecting one node after another moves the side panel", async ({ page }) => {
+  await open(page, `/entities/${HOST_ID}`);
+  const panel = page.getByRole("complementary", { name: "Selected entity" });
+  const sshd = page.getByRole("button", { name: /^22\/tcp \(sshd\)/ });
+  const postfix = page.getByRole("button", { name: /^25\/tcp \(postfix\)/ });
+
+  await sshd.click();
+  await expect(panel.getByRole("heading")).toHaveText("22/tcp (sshd)");
+  await postfix.click();
+  await expect(panel.getByRole("heading")).toHaveText("25/tcp (postfix)");
+  await expect(postfix).toHaveAttribute("aria-pressed", "true");
+  await expect(sshd).toHaveAttribute("aria-pressed", "false");
+  await page.getByRole("button", { name: /^web-prod-03/ }).click();
+  await expect(panel.getByRole("heading")).toHaveText("web-prod-03");
+  await expect(page.getByText("Unexpected Application Error")).toBeHidden();
+});
+
 test("the graph has a list view and a full screen that Esc leaves", async ({ page }) => {
   await open(page, `/entities/${HOST_ID}`);
 
