@@ -29,6 +29,7 @@ from lykoi.core.db.models import (
     Entity,
     EntityIdentifier,
     EntityMerge,
+    EntitySource,
     Finding,
     FindingEntity,
     Incident,
@@ -662,3 +663,22 @@ def test_a_name_that_is_only_an_id_never_replaces_a_real_one(fresh_database_url:
 
     # Prowler names an instance by its ID: it keeps Wazuh's name, and stands in when alone.
     assert run(fresh_database_url, scenario) == ["web-prod-03", "i-0def"]
+
+
+def test_every_source_that_names_an_entity_counts(fresh_database_url: str) -> None:
+    async def scenario(session: AsyncSession) -> tuple[int, int]:
+        wazuh, aws = await _source(session), await _source(session, "prowler")
+        first = await resolve(
+            session, _host(("aws_instance_id", "i-0abc")), source_id=wazuh, seen=NOW
+        )
+        again = await resolve(
+            session, _host(("aws_instance_id", "i-0abc")), source_id=aws, seen=NOW
+        )
+        await session.commit()
+        named = await session.scalars(
+            select(EntitySource.source_id).where(EntitySource.entity_id == first)
+        )
+        return len(set(named)), int(first == again)
+
+    # The identifier is Wazuh's (it came first), but AWS reports the same host.
+    assert run(fresh_database_url, scenario) == (2, 1)

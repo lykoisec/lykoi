@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from sqlalchemy import ColumnElement, and_, case, exists, func, literal, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from lykoi.api.db import Session
 from lykoi.api.groups import SEVERITY_RANK
@@ -36,6 +37,7 @@ from lykoi.core.db.models import (
     Entity,
     EntityIdentifier,
     EntityMerge,
+    EntitySource,
     Finding,
     FindingEntity,
     MergeDismissal,
@@ -74,9 +76,16 @@ def _filters(
             )
         )
     if source_id is not None:
+        merged = aliased(Entity)
         conditions.append(
             exists().where(
-                EntityIdentifier.entity_id == Entity.id, EntityIdentifier.source_id == source_id
+                EntitySource.source_id == source_id,
+                or_(
+                    EntitySource.entity_id == Entity.id,
+                    EntitySource.entity_id.in_(
+                        select(merged.id).where(merged.merged_into == Entity.id)
+                    ),
+                ),
             )
         )
     if min_risk is not None:

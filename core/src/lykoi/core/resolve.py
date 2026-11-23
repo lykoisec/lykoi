@@ -28,6 +28,7 @@ from lykoi.core.db.models import (
     Entity,
     EntityIdentifier,
     EntityMerge,
+    EntitySource,
     FindingEntity,
     IncidentEntity,
     Relationship,
@@ -422,6 +423,16 @@ async def resolve(
             .on_conflict_do_update(
                 index_elements=["entity_id", "scheme", "value"],
                 set_={"last_seen": func.greatest(EntityIdentifier.last_seen, seen)},
+            )
+        )
+    if source_id is not None:
+        # Every source that names the entity, even by an identifier another gave first.
+        await session.execute(
+            pg_insert(EntitySource)
+            .values(entity_id=entity_id, source_id=source_id, first_seen=seen, last_seen=seen)
+            .on_conflict_do_update(
+                index_elements=["entity_id", "source_id"],
+                set_={"last_seen": func.greatest(EntitySource.last_seen, seen)},
             )
         )
     return entity_id

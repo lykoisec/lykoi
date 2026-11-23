@@ -20,7 +20,7 @@ from lykoi.api.schemas import (
 from lykoi.connectors.sdk import EntityKind
 from lykoi.core.db.models import (
     Entity,
-    EntityIdentifier,
+    EntitySource,
     Finding,
     FindingEntity,
     RiskContribution,
@@ -34,6 +34,16 @@ def risk_score() -> ScalarSelect[Any]:
         select(func.coalesce(func.sum(RiskContribution.points), 0))
         .where(RiskContribution.entity_id == Entity.id)
         .scalar_subquery()
+    )
+
+
+def merged_family(ids: list[uuid.UUID]) -> Any:
+    """Each entity (root) with itself and every entity merged into it, at any depth."""
+    base = select(Entity.id.label("root"), Entity.id.label("member")).where(Entity.id.in_(ids))
+    family = base.cte("family", recursive=True)
+    merged = Entity.__table__.alias("merged")
+    return family.union_all(
+        select(family.c.root, merged.c.id).where(merged.c.merged_into == family.c.member)
     )
 
 
@@ -65,10 +75,12 @@ async def entity_summaries(
     ):
         open_counts[entity_id] = (int(count), int(worst))
     sources: dict[uuid.UUID, set[str]] = defaultdict(set)
+    family = merged_family(ids)
     for entity_id, name in await session.execute(
-        select(EntityIdentifier.entity_id, Source.name)
-        .join(Source, Source.id == EntityIdentifier.source_id)
-        .where(EntityIdentifier.entity_id.in_(ids))
+        select(family.c.root, Source.name)
+        .select_from(family)
+        .join(EntitySource, EntitySource.entity_id == family.c.member)
+        .join(Source, Source.id == EntitySource.source_id)
         .distinct()
     ):
         sources[entity_id].add(name)

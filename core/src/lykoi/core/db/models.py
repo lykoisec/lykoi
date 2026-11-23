@@ -115,6 +115,22 @@ class Entity(Base):
     created_at: Mapped[datetime] = _now()
 
 
+class EntitySource(Base):
+    """A source that reported an entity, by any identifier (ADR 0015). Rows stay on the
+    entity a source named: an entity's sources include those merged into it."""
+
+    __tablename__ = "entity_sources"
+
+    entity_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("entities.id", ondelete="CASCADE"), primary_key=True
+    )
+    source_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sources.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class EntityIdentifier(Base):
     __tablename__ = "entity_identifiers"
     __table_args__ = (
