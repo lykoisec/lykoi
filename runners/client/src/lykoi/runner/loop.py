@@ -24,7 +24,6 @@ log = logging.getLogger("lykoi.runner")
 HEARTBEAT_SECONDS = 60.0
 # Only these reach the tool: never the runner's token or other LYKOI_ settings.
 PASSED_ENV = ("PATH", "HOME", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "SSL_CERT_FILE")
-PASSED_PREFIXES = ("TRIVY_",)
 
 
 @dataclass(frozen=True)
@@ -61,11 +60,11 @@ def load_connector(name: str) -> type[ManagedSource]:
     return cls
 
 
-def _tool_env() -> dict[str, str]:
+def _tool_env(prefixes: tuple[str, ...]) -> dict[str, str]:
     return {
         key: value
         for key, value in os.environ.items()
-        if key in PASSED_ENV or key.startswith(PASSED_PREFIXES)
+        if key in PASSED_ENV or (prefixes and key.startswith(prefixes))
     }
 
 
@@ -118,6 +117,7 @@ class Runner:
         try:
             output = workdir / "results"
             argv = self.connector.build_argv(params, str(output))
+            output = workdir / f"results{self.cls.runner.output_suffix}"
             if not argv or argv[0] != self.cls.runner.tool:
                 return f"The connector built a command for {argv[:1]}, not {self.cls.runner.tool}."
             stderr = workdir / "stderr"
@@ -142,7 +142,7 @@ class Runner:
         process = subprocess.Popen(  # noqa: S603 - argv is a list built from validated params
             argv,
             cwd=cwd,
-            env=_tool_env(),
+            env=_tool_env(self.cls.runner.env_prefixes),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=err,

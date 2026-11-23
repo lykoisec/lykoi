@@ -32,9 +32,85 @@ def dump(record: RawRecord) -> dict[str, Any]:
     return model.model_dump(mode="json", exclude_none=True)
 
 
-def test_declares_import_mode() -> None:
-    assert ProwlerConnector.modes() == {IngestMode.IMPORT}
+def test_imports_reports_and_runs_on_aws() -> None:
+    assert ProwlerConnector.modes() == {IngestMode.IMPORT, IngestMode.MANAGED}
     assert "json-ocsf" in ProwlerConnector.file_command
+    assert ProwlerConnector.runner.tool == "prowler"
+    assert ProwlerConnector.runner.env_prefixes == ("AWS_",)  # credentials from the runner
+
+
+def test_a_run_scans_the_runners_own_account_by_default() -> None:
+    (job,) = ProwlerConnector.job_params({})
+
+    argv = connector().build_argv(job, "/work/run-1/results")
+
+    assert argv[:2] == ["prowler", "aws"]
+    assert "--ignore-exit-code-3" in argv
+    assert argv[argv.index("--output-directory") + 1] == "/work/run-1"
+    assert argv[argv.index("--output-filename") + 1] == "results"
+    assert "--role" not in argv and "--region" not in argv
+    assert ProwlerConnector.runner.output_suffix == ".ocsf.json"
+
+
+def test_a_run_can_assume_a_role_in_some_regions() -> None:
+    settings = {
+        "regions": ["eu-west-1", " us-east-1"],
+        "role_arn": "arn:aws:iam::123456789012:role/LykoiAudit",
+        "external_id": "lykoi-7f3a",
+    }
+    (job,) = ProwlerConnector.job_params(settings)
+
+    argv = connector().build_argv(job, "/w/results")
+
+    assert argv[argv.index("--role") + 1] == "arn:aws:iam::123456789012:role/LykoiAudit"
+    assert argv[argv.index("--external-id") + 1] == "lykoi-7f3a"
+    assert argv[-3:] == ["--region", "eu-west-1", "us-east-1"]
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"regions": ["--output-directory=/etc"]},
+        {"regions": ["eu-west-1 --role x"]},
+        {"role_arn": "--external-id"},
+        {"role_arn": "arn:aws:iam::123:role/short-account"},
+        {"role_arn": "arn:aws:iam::123456789012:role/A", "external_id": "-z"},
+        {"external_id": "lykoi-7f3a"},  # an external ID without a role
+        {"profile": "default"},  # credentials never come from Lykoi
+    ],
+)
+def test_settings_that_could_change_the_command_are_refused(settings: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        ProwlerConnector.job_params(settings)
+
+
+def test_failures_say_what_to_do() -> None:
+    no_credentials = (
+        "2026-11-23 09:57:10 [File: aws_provider.py:1471] [Module: aws_provider] "
+        "CRITICAL: NoCredentialsError[1432]: Unable to locate credentials\n"
+    )
+    denied = (
+        "x CRITICAL: ClientError[200]: An error occurred (AccessDenied) when calling the "
+        "AssumeRole operation: not authorized\n"
+    )
+
+    assert "no AWS credentials where the runner runs" in ProwlerConnector.failure_reason(
+        no_credentials
+    )
+    assume = (
+        "x CRITICAL: AWSAssumeRoleError[1012]: AWSAssumeRoleError[1012]: AWS assume role "
+        "error - An error occurred (AccessDenied) when calling the AssumeRole operation\n"
+    )
+
+    assert ProwlerConnector.failure_reason(denied).startswith(
+        "Prowler stopped: ClientError: An error occurred (AccessDenied)"
+    )
+    reason = ProwlerConnector.failure_reason(assume)
+    assert reason.startswith(
+        "The runner's credentials cannot assume the source's role: An error occurred"
+    )
+    assert reason.count("AWSAssumeRoleError") == 0
+    assert "operation. Check that the role trusts them" in reason
 
 
 def test_fail_becomes_a_finding_pass_resolves_manual_is_skipped() -> None:

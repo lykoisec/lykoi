@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Parse Prowler json-ocsf reports and map them to Lykoi (ADR 0012)."""
 
+import re
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from typing import Any, BinaryIO, ClassVar
@@ -20,16 +21,18 @@ from py_ocsf_models.objects.remediation import Remediation
 from py_ocsf_models.objects.resource_details import ResourceDetails
 from pydantic import BaseModel, JsonValue
 
+from lykoi.connectors.prowler.managed import ProwlerJob, ProwlerSettings
 from lykoi.connectors.sdk import (
     ConnectorInfo,
     EntityKind,
     EntityRef,
-    FileSource,
     Identifier,
     IdentifierScheme,
+    ManagedSource,
     RawRecord,
     RelationshipKind,
     RelationshipRef,
+    RunnerSpec,
     iter_json_array,
 )
 
@@ -120,7 +123,11 @@ def _names_a_resource(uid: str, name: str, kind: str, account: str) -> bool:
     return not (kind == "Other" and "/" not in path and ":" not in path)
 
 
-class ProwlerConnector(FileSource):
+# "... CRITICAL: NoCredentialsError[1432]: Unable to locate credentials"
+CRITICAL = re.compile(r"CRITICAL:\s*(\w+?)(?:\[\d+\])?:\s*(.+)$")
+
+
+class ProwlerConnector(ManagedSource):
     info: ClassVar[ConnectorInfo] = ConnectorInfo(
         name="prowler",
         version="0.1.0",
@@ -131,6 +138,61 @@ class ProwlerConnector(FileSource):
     file_command: ClassVar[str] = (
         "prowler aws --output-formats json-ocsf --output-directory . --output-filename report"
     )
+    config_model: ClassVar[type[BaseModel]] = ProwlerSettings
+    # Managed runs scan AWS; Kubernetes reports are imported (ADR 0013).
+    runner: ClassVar[RunnerSpec] = RunnerSpec(
+        tool="prowler",
+        version="5.51.0",
+        params=ProwlerJob,
+        env_prefixes=("AWS_",),
+        output_suffix=".ocsf.json",
+    )
+
+    @classmethod
+    def failure_reason(cls, stderr: str) -> str:
+        """Prowler's last CRITICAL line, without its file and module prefix."""
+        found = [m for line in stderr.splitlines() if (m := CRITICAL.search(line.strip()))]
+        if not found:
+            return super().failure_reason(stderr)
+        error, message = found[-1].groups()
+        if error == "NoCredentialsError":
+            return (
+                "Prowler found no AWS credentials where the runner runs. Give the runner a "
+                "read-only role or mount a read-only profile (runners/README.md)."
+            )
+        # Prowler often repeats the error's name inside its message.
+        message = re.sub(rf"^{error}(?:\[\d+\])?:\s*", "", message.strip())
+        if error == "AWSAssumeRoleError":
+            detail = message.split(" - ", 1)[-1]
+            return (
+                f"The runner's credentials cannot assume the source's role: "
+                f"{detail[:500].rstrip('. ')}. "
+                "Check that the role trusts them, and the external ID if it asks for one."
+            )
+        return f"Prowler stopped: {error}: {message[:500]}"
+
+    def build_argv(self, params: BaseModel, output: str) -> list[str]:
+        job = ProwlerJob.model_validate(params.model_dump())
+        directory, _, name = output.rpartition("/")
+        argv = [
+            "prowler",
+            "aws",
+            "--no-banner",
+            "--ignore-exit-code-3",  # 3 means some checks failed: that is the report
+            "--output-formats",
+            "json-ocsf",
+            "--output-directory",
+            directory or ".",
+            "--output-filename",
+            name,
+        ]
+        if job.role_arn:
+            argv += ["--role", job.role_arn]
+            if job.external_id:
+                argv += ["--external-id", job.external_id]
+        if job.regions:
+            argv += ["--region", *job.regions]
+        return argv
 
     def parse(self, stream: BinaryIO) -> Iterator[RawRecord]:
         """A ``fail`` or ``pass`` record per result; MANUAL results are skipped.

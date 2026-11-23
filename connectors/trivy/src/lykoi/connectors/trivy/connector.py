@@ -118,7 +118,9 @@ class TrivyConnector(ManagedSource):
     full_state: ClassVar[bool] = True  # a report lists every vulnerability in its image
     file_command: ClassVar[str] = "trivy image --format json --output report.json IMAGE"
     config_model: ClassVar[type[BaseModel]] = TrivySettings
-    runner: ClassVar[RunnerSpec] = RunnerSpec(tool="trivy", version="0.76.2", params=TrivyJob)
+    runner: ClassVar[RunnerSpec] = RunnerSpec(
+        tool="trivy", version="0.76.2", params=TrivyJob, env_prefixes=("TRIVY_",)
+    )
 
     @classmethod
     def job_params(cls, settings: dict[str, Any]) -> list[BaseModel]:

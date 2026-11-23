@@ -687,8 +687,11 @@ def test_runner_tokens_are_created_on_the_server_and_rotated(api: Api, tmp_path:
 
 
 def test_runners_report_whether_they_are_running(api: Api) -> None:
-    # Trivy can run managed scans, so it is listed even before it has a token.
-    assert [(r["connector"], r["state"]) for r in api.get("/v1/runners")] == [("trivy", "no_token")]
+    # Prowler and Trivy can run managed scans, so they are listed before they have a token.
+    assert [(r["connector"], r["state"]) for r in api.get("/v1/runners")] == [
+        ("prowler", "no_token"),
+        ("trivy", "no_token"),
+    ]
 
     _, plain = create_runner_token(api.url, "prowler")
     idle = api.get("/v1/runners")

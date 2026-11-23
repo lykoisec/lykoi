@@ -202,6 +202,18 @@ class RunnerSpec:
     params: type[BaseModel]
     """Pydantic model for one job's parameters (one image, one account…)."""
 
+    env_prefixes: tuple[str, ...] = ()
+    """Environment variables the tool reads, by prefix (``"TRIVY_"``, ``"AWS_"``).
+
+    The runner passes only these to the tool, plus a few basics such as ``PATH``
+    and proxies. Credentials reach a tool this way, from where the runner runs
+    (an instance role, a mounted profile), never from Lykoi.
+    """
+
+    output_suffix: str = ""
+    """What the tool appends to the output path it is given, for tools that name
+    their own files (Prowler writes ``<output>.ocsf.json``)."""
+
 
 class ManagedSource(FileSource):
     """Managed mode: a Lykoi runner executes the tool, then ``parse`` reads the output."""

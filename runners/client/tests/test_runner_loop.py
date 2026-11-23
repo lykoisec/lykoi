@@ -16,11 +16,14 @@ from typing import Any
 
 import pytest
 
+from lykoi.connectors.prowler import ProwlerConnector
 from lykoi.connectors.trivy import TrivyConnector
 from lykoi.runner import Runner, RunnerApi, Settings
 from lykoi.runner.loop import load_connector
 
-REPORT = Path(__file__).parents[3] / "connectors/trivy/tests/fixtures/python-3.12-slim-trixie.json"
+ROOT = Path(__file__).parents[3]
+REPORT = ROOT / "connectors/trivy/tests/fixtures/python-3.12-slim-trixie.json"
+PROWLER_REPORT = ROOT / "connectors/prowler/tests/fixtures/aws-account.ocsf.json"
 TOKEN = "lykoi_test-runner-token"  # noqa: S105 - a test value, not a credential
 
 
@@ -84,7 +87,7 @@ def fake_trivy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         f"#!{sys.executable}\n"
         "import json, os, shutil, sys\n"
         f"json.dump(sys.argv[1:], open({str(log)!r}, 'w'))\n"
-        "leaked = sorted(k for k in os.environ if k.startswith('LYKOI'))\n"
+        "leaked = sorted(k for k in os.environ if k.startswith(('LYKOI', 'AWS_')))\n"
         f"json.dump(leaked, open({str(log)!r} + '.env', 'w'))\n"
         "if sys.argv[-1].startswith('missing'):\n"
         "    sys.stderr.write('FATAL unable to find the image\\n'); sys.exit(1)\n"
@@ -94,6 +97,34 @@ def fake_trivy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("LYKOI_SECRET_THAT_MUST_NOT_LEAK", "x")
+    monkeypatch.setenv("AWS_PROFILE", "only-for-prowler")
+    return log
+
+
+@pytest.fixture
+def fake_prowler(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A prowler that records its arguments and environment, then writes a report
+    the way Prowler names it: <directory>/<filename>.ocsf.json."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "prowler-argv.json"
+    script = bin_dir / "prowler"
+    script.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, shutil, sys\n"
+        f"json.dump(sys.argv[1:], open({str(log)!r}, 'w'))\n"
+        "seen = sorted(k for k in os.environ if k.startswith(('LYKOI', 'AWS_', 'TRIVY_')))\n"
+        f"json.dump(seen, open({str(log)!r} + '.env', 'w'))\n"
+        "a = sys.argv\n"
+        "out = os.path.join(a[a.index('--output-directory') + 1],"
+        " a[a.index('--output-filename') + 1] + '.ocsf.json')\n"
+        f"shutil.copy({str(PROWLER_REPORT)!r}, out)\n"
+    )
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("LYKOI_SECRET_THAT_MUST_NOT_LEAK", "x")
+    monkeypatch.setenv("AWS_PROFILE", "lykoi-readonly")
+    monkeypatch.setenv("TRIVY_USERNAME", "not-for-prowler")
     return log
 
 
@@ -105,15 +136,17 @@ def api() -> Iterator[tuple[FakeApi, RunnerApi]]:
     server.shutdown()
 
 
-def runner(client: RunnerApi, tmp_path: Path, timeout: float = 30) -> Runner:
+def runner(
+    client: RunnerApi, tmp_path: Path, timeout: float = 30, cls: Any = TrivyConnector
+) -> Runner:
     settings = Settings(
         api_url="unused",
-        connector="trivy",
+        connector=cls.info.name,
         token_file=tmp_path / "token",
         timeout_seconds=timeout,
         work_dir=tmp_path,
     )
-    return Runner(settings, client, TrivyConnector)
+    return Runner(settings, client, cls)
 
 
 def test_a_run_executes_the_tool_and_pushes_its_file(
@@ -126,10 +159,25 @@ def test_a_run_executes_the_tool_and_pushes_its_file(
 
     argv = json.loads(fake_trivy.read_text())
     assert argv[0] == "image" and argv[-2:] == ["--", "python:3.12-slim-trixie"]
-    assert json.loads(Path(f"{fake_trivy}.env").read_text()) == []  # no LYKOI_ variable leaks
+    # Neither Lykoi's variables nor another tool's credentials reach the tool.
+    assert json.loads(Path(f"{fake_trivy}.env").read_text()) == []
     assert fake.pushed == REPORT.read_bytes()
     assert fake.calls[-1] == ("results", "results.json.gz")
     assert [p.name for p in tmp_path.iterdir() if p.name.startswith("run-")] == []  # cleaned
+
+
+def test_a_prowler_run_gets_aws_credentials_and_finds_its_named_report(
+    api: tuple[FakeApi, RunnerApi], fake_prowler: Path, tmp_path: Path
+) -> None:
+    fake, client = api
+    fake.jobs.append({"id": "job-p", "params": {"regions": ["eu-west-1"]}})
+
+    assert runner(client, tmp_path, cls=ProwlerConnector).run_once() is True
+
+    argv = json.loads(fake_prowler.read_text())
+    assert argv[0] == "aws" and argv[-2:] == ["--region", "eu-west-1"]
+    assert json.loads(Path(f"{fake_prowler}.env").read_text()) == ["AWS_PROFILE"]
+    assert fake.pushed == PROWLER_REPORT.read_bytes()
 
 
 def test_a_failing_tool_reports_why(
@@ -167,6 +215,7 @@ def test_no_job_means_nothing_runs(api: tuple[FakeApi, RunnerApi], tmp_path: Pat
 
 def test_only_managed_connectors_load() -> None:
     assert load_connector("trivy") is TrivyConnector
+    assert load_connector("prowler") is ProwlerConnector
     with pytest.raises(SystemExit, match="cannot run a tool"):
         load_connector("wazuh")
     with pytest.raises(SystemExit, match="not installed"):
