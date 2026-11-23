@@ -11,6 +11,7 @@ import { KIND, KindIcon, kindCounts } from "../../components/EntityKind";
 import { Segmented } from "../../components/Filters";
 import { SeverityPill } from "../../components/SeverityPill";
 import { Time } from "../../components/Time";
+import { SourceText } from "../../components/SourceText";
 import { plural } from "../../lib/format";
 import { useAffected, useProblem } from "./data";
 import { problemId } from "./problem";
@@ -108,7 +109,7 @@ export function ProblemPage() {
       <div className={styles.cards}>
         <section className={styles.card}>
           <h2 className={styles.cardTitle}>What it is</h2>
-          <p>{group.description ?? "The source gave no description."}</p>
+          <SourceText text={group.description ?? "The source gave no description."} />
         </section>
         <section className={styles.card}>
           <h2 className={styles.cardTitle}>Why it matters here</h2>
@@ -120,7 +121,7 @@ export function ProblemPage() {
         </section>
         <section className={styles.card}>
           <h2 className={styles.cardTitle}>How to fix it</h2>
-          <p>{group.remediation ?? "The source gave no fix. Check its references."}</p>
+          <SourceText text={group.remediation ?? "The source gave no fix. Check its references."} />
           <References references={group.references ?? []} />
         </section>
       </div>

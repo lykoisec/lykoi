@@ -46,7 +46,6 @@
 .text {
   margin: 0;
   overflow-wrap: anywhere;
-  white-space: pre-line;
 }
 
 .entities {

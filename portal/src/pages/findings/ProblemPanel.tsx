@@ -5,6 +5,7 @@ import { Loading, LoadError } from "../../components/BlockState";
 import { KindIcon } from "../../components/EntityKind";
 import { SeverityPill } from "../../components/SeverityPill";
 import { TechnicalValue } from "../../components/TechnicalValue";
+import { SourceText } from "../../components/SourceText";
 import { plural } from "../../lib/format";
 import { useAffected, useProblem } from "./data";
 import { problemId, problemPath, type Group } from "./problem";
@@ -39,7 +40,7 @@ export function ProblemPanel({ group }: { group: Group }) {
       {detail.data && (
         <>
           <Fact label="What it is">
-            {detail.data.description ?? "The source gave no description."}
+            <SourceText text={detail.data.description ?? "The source gave no description."} />
           </Fact>
           <Fact label="Why it matters here">
             {
@@ -47,7 +48,9 @@ export function ProblemPanel({ group }: { group: Group }) {
             }
           </Fact>
           <Fact label="How to fix it">
-            {detail.data.remediation ?? "The source gave no fix. Check its references."}
+            <SourceText
+              text={detail.data.remediation ?? "The source gave no fix. Check its references."}
+            />
           </Fact>
           <References references={detail.data.references ?? []} />
         </>
@@ -108,7 +111,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   return (
     <section className={styles.section}>
       <h3 className={styles.label}>{label}</h3>
-      <p className={styles.text}>{children}</p>
+      <div className={styles.text}>{children}</div>
     </section>
   );
 }

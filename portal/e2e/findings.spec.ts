@@ -56,6 +56,13 @@ test("opens a problem in the panel, moves with J and K, and opens it with Enter"
     panel.getByRole("heading", { name: "Ensure SSH root login is disabled." }),
   ).toBeVisible();
   await expect(panel).toContainText("Set PermitRootLogin no in sshd_config.");
+  // The source's Markdown is shown as bold, code and a list; its HTML stays text.
+  await expect(panel.locator("strong", { hasText: "PermitRootLogin no" })).toBeVisible();
+  await expect(panel.locator("code", { hasText: "sshd_config" })).toBeVisible();
+  await expect(panel.getByRole("listitem").filter({ hasText: "Restart sshd" })).toBeVisible();
+  await expect(panel.getByText('<img src=x onerror="alert(1)">', { exact: false })).toBeVisible();
+  await expect(panel.locator("img")).toHaveCount(0);
+  await expect(panel).not.toContainText("**");
   await expect(panel.getByText(/reconciliation-worker-007/)).toBeVisible();
 
   await page.locator("body").press("j");

@@ -140,7 +140,12 @@ export function groupDetail(key: string) {
           key === "wazuh:rule:100200"
             ? null
             : "What the source says this problem is, in its own words.",
-        remediation: key.includes("check") ? "Set PermitRootLogin no in sshd_config." : null,
+        // Markdown as Prowler writes it, with HTML that must stay text.
+        remediation: key.includes("check")
+          ? "Set **PermitRootLogin no** in `sshd_config`.\n" +
+            "- Restart sshd\n" +
+            '- Never paste <img src=x onerror="alert(1)"> into the config'
+          : null,
         references: key.startsWith("cve:")
           ? [`https://nvd.nist.gov/vuln/detail/${key.slice(4)}`]
           : [],
