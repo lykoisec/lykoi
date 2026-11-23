@@ -20,6 +20,15 @@ def test_domains_come_from_the_problem_and_the_entity() -> None:
     assert domain_of("wazuh:rule:510", "host") == "endpoint"
 
 
+def test_cloud_iam_checks_are_identity_even_on_a_cloud_account() -> None:
+    assert domain_of("prowler:check:iam_root_hardware_mfa_enabled", "cloud_account") == "identity"
+    assert domain_of("prowler:check:iam_user_mfa_enabled_console_access", "cloud_resource") == (
+        "identity"
+    )
+    assert domain_of("prowler:check:guardduty_is_enabled", "cloud_account") == "cloud"
+    assert domain_of("wazuh:check:cis:iam_like", "host") == "endpoint"  # not a check ID prefix
+
+
 def test_each_domain_is_capped_and_the_biggest_lines_count_first() -> None:
     lines = [_line("vulnerability", 10) for _ in range(6)] + [_line("endpoint", 5)]
 

@@ -44,7 +44,7 @@ The first four rules:
 
 - An entity's risk is the sum of stored contributions, capped per domain and at 100 overall. Every contribution says which problem or incident adds how many points, and why.
 - **Findings** add one contribution per entity and problem (not per finding, so 5,978 rootcheck alerts are one line), by the problem's worst open severity: Critical 10, High 5, Medium 2, Low 0.5, other 0.
-- **Domain** comes from the problem and the entity: a CVE is `vulnerability`; anything on a cloud account or resource is `cloud`; on a user, `identity`; on an IP, `network`; threat intelligence matches are `threat_intel`; the rest is `endpoint`.
+- **Domain** comes from the problem and the entity: a CVE is `vulnerability`; a cloud IAM check (a check ID starting with `iam_`: users, roles, policies, the root user) is `identity`; anything else on a cloud account or resource is `cloud`; on a user, `identity`; on an IP, `network`; threat intelligence matches are `threat_intel`; the rest is `endpoint`.
 - **Caps:** `vulnerability`, `endpoint` and `cloud` up to 40 each; `identity`, `network` and `threat_intel` up to 30 each.
 - **Incidents** add to each affected entity: Critical 30, High 20, Medium 10, outside the domain caps, still within 100.
 - **Posture** per domain uses the same direction: the mean domain risk of the ten riskiest entities in that domain, scaled to 0–100. One scale, one direction, everywhere in the product.

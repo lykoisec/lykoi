@@ -5,6 +5,7 @@ The weights and caps below are product decisions. Change them here, and the
 explanations change with them: every point stays traceable to a problem or incident.
 """
 
+import re
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass
@@ -33,10 +34,16 @@ MAX = 100.0
 WORDS = {5: "Critical", 6: "Critical", 4: "High", 3: "Medium", 2: "Low"}
 
 
+# A cloud IAM check (Prowler names them iam_* on AWS, Azure and GCP).
+IAM_CHECK = re.compile(r"[a-z0-9_-]+:check:iam_")
+
+
 def domain_of(problem_key: str, entity_kind: str) -> str:
     """Which part of the estate a problem is about."""
     if problem_key.startswith(("cve:", "advisory:")):
         return "vulnerability"
+    if IAM_CHECK.match(problem_key):
+        return "identity"  # who can do what in a cloud: users, roles, policies, root
     if entity_kind in ("cloud_account", "cloud_resource"):
         return "cloud"
     if entity_kind == "user":
