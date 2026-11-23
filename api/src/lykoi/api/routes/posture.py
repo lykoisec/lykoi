@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter
 from sqlalchemy import and_, case, func, select
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 
 from lykoi.api.db import Session
 from lykoi.api.routes.common import PostureRead
@@ -45,8 +46,14 @@ async def get_posture(principal: PostureRead, session: Session) -> PostureOut:
 
     open_findings: dict[str, dict[Severity, int]] = defaultdict(lambda: defaultdict(int))
     rank = case((Finding.severity_id == 99, 0), else_=Finding.severity_id)
-    for key, kind, severity, n in await session.execute(
-        select(Finding.problem_key, Entity.kind, rank, func.count(func.distinct(Finding.id)))
+    # A finding counts once per domain, even when it affects several entities of
+    # kinds in the same domain (a cloud account and one of its resources).
+    per_finding = (
+        select(
+            Finding.problem_key.label("key"),
+            rank.label("rank"),
+            func.array_agg(aggregate_order_by(Entity.kind.distinct(), Entity.kind)).label("kinds"),
+        )
         .join(
             FindingEntity,
             and_(
@@ -55,10 +62,17 @@ async def get_posture(principal: PostureRead, session: Session) -> PostureOut:
         )
         .join(Entity, Entity.id == FindingEntity.entity_id)
         .where(FindingEntity.role == "affected", Finding.status.in_(("new", "in_progress")))
-        .group_by(Finding.problem_key, Entity.kind, rank)
+        .group_by(Finding.id, Finding.time, Finding.problem_key, rank)
+        .subquery()
+    )
+    for key, severity, kinds, n in await session.execute(
+        select(per_finding.c.key, per_finding.c.rank, per_finding.c.kinds, func.count()).group_by(
+            per_finding.c.key, per_finding.c.rank, per_finding.c.kinds
+        )
     ):
         word = SEVERITY_BY_ID.get(int(severity), Severity.UNKNOWN)
-        open_findings[domain_of(key, kind)][word] += int(n)
+        for domain in {domain_of(key, kind) for kind in kinds}:
+            open_findings[domain][word] += int(n)
 
     incidents: dict[Severity, int] = defaultdict(int)
     for severity, n in await session.execute(

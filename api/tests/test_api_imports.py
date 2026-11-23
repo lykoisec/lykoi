@@ -107,7 +107,9 @@ class Api:
 def api(fresh_database_url: str, make_token: MakeToken) -> Iterator[Api]:
     settings = Settings(database_url=fresh_database_url, import_max_bytes=1024 * 1024)
     with TestClient(create_app(settings)) as client:
-        token = make_token("sources:read", "sources:write", "findings:read", "entities:read")
+        token = make_token(
+            "sources:read", "sources:write", "findings:read", "entities:read", "posture:read"
+        )
         yield Api(client, token, fresh_database_url)
 
 
@@ -235,6 +237,18 @@ def test_a_lost_file_fails_the_import(api: Api) -> None:
     done = api.client.get(f"/v1/imports/{response.json()['id']}", headers=api.headers).json()
 
     assert done["status"] == "failed" and "Upload it again" in done["error"]
+
+
+def test_a_finding_on_an_account_and_its_resource_counts_once_in_posture(api: Api) -> None:
+    source = api.source("prowler")
+    api.imported(source, PROWLER.read_bytes())
+    cloud = next(
+        d
+        for d in api.client.get("/v1/posture", headers=api.headers).json()["domains"]
+        if d["domain"] == "cloud"
+    )
+
+    assert sum(cloud["open_findings"].values()) == api.open_findings(source) == 48
 
 
 def test_a_prowler_pass_resolves_its_fail_and_a_new_fail_reopens_it(api: Api) -> None:
