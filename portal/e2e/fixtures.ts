@@ -278,10 +278,15 @@ export const HOST_DETAIL = {
     ].map(([name, n]) => ({
       kind: "exposes",
       direction: "outgoing",
-      entity: summary(`00000000-0000-4000-8000-0000000000${n}`, "service", name ?? "", {
-        open_findings: 2,
-        worst_severity: "medium",
-      }),
+      // The last has the fewest findings but the worst: it must not hide in "+N more".
+      entity: summary(
+        `00000000-0000-4000-8000-0000000000${n}`,
+        "service",
+        name ?? "",
+        n === "ca"
+          ? { open_findings: 1, worst_severity: "critical" }
+          : { open_findings: 2, worst_severity: "medium" },
+      ),
       first_seen: "2026-11-09T12:00:00Z",
       last_seen: "2026-11-21T11:00:00Z",
     })),

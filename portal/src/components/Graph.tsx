@@ -10,7 +10,7 @@ import { useMemo, useState } from "react";
 import type { Schemas } from "../api/client";
 import { formatNumber, truncateMiddle } from "../lib/format";
 import { KIND, KindIcon, type EntityKind } from "./EntityKind";
-import { SEVERITY_WORD } from "./SeverityPill";
+import { SEVERITY_WORD, type SeverityWord } from "./SeverityPill";
 import styles from "./Graph.module.css";
 
 export type Relationship = Schemas["RelationshipOut"];
@@ -57,6 +57,14 @@ interface Group {
   y: number;
 }
 
+const WORSE_FIRST: SeverityWord[] = ["Critical", "High", "Medium", "Low", "Info", "Unknown"];
+
+/** Lower is worse: a column shows its worst neighbours, so a critical is never in "+N more". */
+function badness(entity: Summary): number {
+  const word = entity.worst_severity ? SEVERITY_WORD[entity.worst_severity] : null;
+  return word ? WORSE_FIRST.indexOf(word) : WORSE_FIRST.length;
+}
+
 function layout(relationships: Relationship[]) {
   const byKind = new Map<EntityKind, Relationship[]>();
   for (const r of relationships) {
@@ -75,7 +83,9 @@ function layout(relationships: Relationship[]) {
     const column = i < centreIndex ? i : i + 1;
     const x = ((column + 0.5) / columns) * 100;
     const list = (byKind.get(kind) ?? []).sort(
-      (a, b) => (b.entity.open_findings ?? 0) - (a.entity.open_findings ?? 0),
+      (a, b) =>
+        badness(a.entity) - badness(b.entity) ||
+        (b.entity.open_findings ?? 0) - (a.entity.open_findings ?? 0),
     );
     const shown = list.slice(0, PER_COLUMN);
     const slots = shown.length + (list.length > PER_COLUMN ? 1 : 0);

@@ -55,6 +55,7 @@ test("an entity shows its identifiers, findings, a merge suggestion and its grap
 
   // A full column: no node covers another's name or severity.
   await expect(page.getByText("more services")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^25\/tcp \(postfix\)/ })).toBeVisible();
   const boxes = await page
     .locator("[class*=graph] button")
     .evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().toJSON() as DOMRect));
