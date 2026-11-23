@@ -37,6 +37,14 @@ function duration(job: Job): string {
   return seconds < 60 ? `${Math.round(seconds)} s` : `${Math.round(seconds / 60)} min`;
 }
 
+/** What a run did, in words: an ingest's findings, or a feed's facts (ADR 0017). */
+function summary(result: NonNullable<Schemas["JobOut"]["result"]>): string {
+  if ("cves" in result) {
+    return `${plural(result.cves, "CVE")} and ${plural(result.indicators, "indicator")} listed, ${plural(result.matches, "match", "matches")} on known entities`;
+  }
+  return `${plural(result.findings_new, "new finding")}, ${formatNumber(result.findings_updated)} updated, ${plural(result.entities, "entity", "entities")}`;
+}
+
 export function SourcePage() {
   const id = useParams().sourceId ?? "";
   const me = useMe().data;
@@ -228,9 +236,7 @@ export function SourcePage() {
                     </td>
                     <td className={styles.note}>
                       {job.error ??
-                        (job.result
-                          ? `${plural(job.result.findings_new, "new finding")}, ${formatNumber(job.result.findings_updated)} updated, ${plural(job.result.entities, "entity", "entities")}`
-                          : JOB_STATUS[job.status].word)}
+                        (job.result ? summary(job.result) : JOB_STATUS[job.status].word)}
                     </td>
                   </tr>
                 ))}

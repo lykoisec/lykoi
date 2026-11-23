@@ -479,6 +479,17 @@ class JobResult(Model):
     )
 
 
+class IntelResult(Model):
+    """What a finished run of a threat intelligence source did (ADR 0017)."""
+
+    records: int = Field(ge=0, description="Records read from the feeds.")
+    skipped: int = Field(ge=0, description="Records that could not be read and were skipped.")
+    indicators: int = Field(ge=0, description="Indicators the source lists now.")
+    cves: int = Field(ge=0, description="CVEs the source has facts about now.")
+    matches: int = Field(ge=0, description="Indicators found on entities Lykoi knows.")
+    resolved: int = Field(default=0, ge=0, description="Matches the feeds no longer list.")
+
+
 class JobOut(Model):
     id: uuid.UUID
     source_id: uuid.UUID
@@ -490,7 +501,9 @@ class JobOut(Model):
     started_at: AwareDatetime | None = None
     finished_at: AwareDatetime | None = None
     error: Untrusted | None = None
-    result: JobResult | None = Field(default=None, description="Set when the run succeeded.")
+    result: JobResult | IntelResult | None = Field(
+        default=None, description="Set when the run succeeded."
+    )
 
 
 class JobStatusUpdate(Model):

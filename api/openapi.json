@@ -1916,6 +1916,58 @@
         "title": "IngestMode",
         "type": "string"
       },
+      "IntelResult": {
+        "additionalProperties": false,
+        "description": "What a finished run of a threat intelligence source did (ADR 0017).",
+        "properties": {
+          "cves": {
+            "description": "CVEs the source has facts about now.",
+            "minimum": 0.0,
+            "title": "Cves",
+            "type": "integer"
+          },
+          "indicators": {
+            "description": "Indicators the source lists now.",
+            "minimum": 0.0,
+            "title": "Indicators",
+            "type": "integer"
+          },
+          "matches": {
+            "description": "Indicators found on entities Lykoi knows.",
+            "minimum": 0.0,
+            "title": "Matches",
+            "type": "integer"
+          },
+          "records": {
+            "description": "Records read from the feeds.",
+            "minimum": 0.0,
+            "title": "Records",
+            "type": "integer"
+          },
+          "resolved": {
+            "default": 0,
+            "description": "Matches the feeds no longer list.",
+            "minimum": 0.0,
+            "title": "Resolved",
+            "type": "integer"
+          },
+          "skipped": {
+            "description": "Records that could not be read and were skipped.",
+            "minimum": 0.0,
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "records",
+          "skipped",
+          "indicators",
+          "cves",
+          "matches"
+        ],
+        "title": "IntelResult",
+        "type": "object"
+      },
       "JobOut": {
         "additionalProperties": false,
         "properties": {
@@ -1979,10 +2031,14 @@
                 "$ref": "#/components/schemas/JobResult"
               },
               {
+                "$ref": "#/components/schemas/IntelResult"
+              },
+              {
                 "type": "null"
               }
             ],
-            "description": "Set when the run succeeded."
+            "description": "Set when the run succeeded.",
+            "title": "Result"
           },
           "source_id": {
             "format": "uuid",

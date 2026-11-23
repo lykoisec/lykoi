@@ -420,3 +420,38 @@ def test_a_cve_problem_says_whether_it_is_exploited(api: Api) -> None:
         "/v1/findings/groups", params={"kind": "vulnerability", "limit": 200}, headers=api.headers
     ).json()["items"]
     assert all(g["exploitation"] is None for g in others if g["key"] != f"cve:{cve}")
+
+
+def test_an_intelligence_sources_runs_list_with_what_they_read(api: Api) -> None:
+    """A feed's run reports CVEs, indicators and matches, not findings (ADR 0017)."""
+    from datetime import UTC, datetime
+
+    from lykoi.core.db.models import Job
+
+    feed = api.source("intel", mode="connect")
+    engine = create_engine(normalise_url(api.url))
+    with Session(engine) as session:
+        now = datetime.now(UTC)
+        session.add(
+            Job(
+                source_id=feed,
+                kind="collect",
+                status="succeeded",
+                started_at=now,
+                finished_at=now,
+                result={
+                    "records": 1880,
+                    "skipped": 0,
+                    "indicators": 0,
+                    "cves": 411399,
+                    "matches": 0,
+                    "resolved": 0,
+                },
+            )
+        )
+        session.commit()
+    engine.dispose()
+
+    response = api.client.get(f"/v1/sources/{feed}/runs", headers=api.headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["items"][0]["result"]["cves"] == 411399

@@ -1684,6 +1684,43 @@ export interface components {
          * @enum {string}
          */
         IngestMode: "connect" | "import" | "managed";
+        /**
+         * IntelResult
+         * @description What a finished run of a threat intelligence source did (ADR 0017).
+         */
+        IntelResult: {
+            /**
+             * Cves
+             * @description CVEs the source has facts about now.
+             */
+            cves: number;
+            /**
+             * Indicators
+             * @description Indicators the source lists now.
+             */
+            indicators: number;
+            /**
+             * Matches
+             * @description Indicators found on entities Lykoi knows.
+             */
+            matches: number;
+            /**
+             * Records
+             * @description Records read from the feeds.
+             */
+            records: number;
+            /**
+             * Resolved
+             * @description Matches the feeds no longer list.
+             * @default 0
+             */
+            resolved: number;
+            /**
+             * Skipped
+             * @description Records that could not be read and were skipped.
+             */
+            skipped: number;
+        };
         /** JobOut */
         JobOut: {
             /**
@@ -1714,8 +1751,11 @@ export interface components {
             params: {
                 [key: string]: unknown;
             };
-            /** @description Set when the run succeeded. */
-            result?: components["schemas"]["JobResult"] | null;
+            /**
+             * Result
+             * @description Set when the run succeeded.
+             */
+            result?: components["schemas"]["JobResult"] | components["schemas"]["IntelResult"] | null;
             /**
              * Source Id
              * Format: uuid
