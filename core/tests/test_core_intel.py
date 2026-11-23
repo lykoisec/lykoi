@@ -27,7 +27,14 @@ from lykoi.connectors.sdk import (
 from lykoi.connectors.sdk.testing import load_recorded
 from lykoi.connectors.wazuh import WazuhConnector
 from lykoi.core import connectors, intel, risk
-from lykoi.core.db.models import Entity, Finding, IntelIndicator, RiskContribution, Source
+from lykoi.core.db.models import (
+    CveIntel,
+    Entity,
+    Finding,
+    IntelIndicator,
+    RiskContribution,
+    Source,
+)
 from lykoi.core.ingest import ingest
 from lykoi.core.resolve import resolve
 
@@ -167,6 +174,20 @@ def test_kev_makes_a_cve_critical_wherever_it_is_found(fresh_database_url: str) 
         connector = IntelFeedsConnector()
         connector.transport = httpx.MockTransport(feeds)
         await intel.store(session, feed, connector, connector.collect(), collected_at=NOW)
+        # EPSS is kept only for CVEs a finding names; KEV entries are kept whole.
+        named = {
+            str(k)[4:]
+            for k in await session.scalars(
+                select(Finding.problem_key).where(Finding.problem_key.like("cve:%"))
+            )
+        }
+        stray = await session.scalar(
+            select(func.count())
+            .select_from(CveIntel)
+            .where(CveIntel.kev.is_not(True), CveIntel.cve.not_in(named))
+        )
+        assert stray == 0
+        assert (await session.scalar(select(func.count()).select_from(CveIntel)) or 0) < 40
         await risk.recompute(session)
         await session.commit()
         rows = await session.execute(

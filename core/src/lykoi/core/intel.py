@@ -19,7 +19,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lykoi.connectors.sdk import CveFact, Indicator, IntelSource, RawRecord, match_record
 from lykoi.core import connectors
-from lykoi.core.db.models import CveIntel, Entity, EntityIdentifier, IntelIndicator, Source
+from lykoi.core.db.models import (
+    CveIntel,
+    Entity,
+    EntityIdentifier,
+    Finding,
+    IntelIndicator,
+    Source,
+)
 from lykoi.core.ingest import IngestStats, ingest
 from lykoi.core.resolution import resolve_missing
 
@@ -66,6 +73,16 @@ async def _insert(session: AsyncSession, table: Any, rows: list[dict[str, Any]])
         await session.execute(insert(table), rows[start : start + BATCH])
 
 
+async def _known_cves(session: AsyncSession) -> set[str]:
+    """The CVEs some finding names, open or not."""
+    rows = await session.scalars(
+        select(func.substr(Finding.problem_key, 5))
+        .where(Finding.problem_key.like("cve:%"))
+        .distinct()
+    )
+    return {str(cve).upper() for cve in rows}
+
+
 async def store(
     session: AsyncSession,
     source_id: uuid.UUID,
@@ -103,6 +120,11 @@ async def store(
         except ValueError:
             stats.skipped += 1  # one bad line in a feed never costs the rest
 
+    # Facts about CVEs nobody here has are not kept: EPSS scores every published CVE,
+    # 400,000 rows a day, and only the few the estate has matter. KEV entries are kept
+    # whole: they are few, and a CVE in KEV found tomorrow must count at once.
+    known = await _known_cves(session)
+    facts = {cve: f for cve, f in facts.items() if f.get("kev") or cve in known}
     await session.execute(delete(IntelIndicator).where(IntelIndicator.source_id == source_id))
     await session.execute(delete(CveIntel).where(CveIntel.source_id == source_id))
     await _insert(

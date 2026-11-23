@@ -23,6 +23,7 @@ Indicators must never become entities. A feed is not part of the estate: a graph
 - **Indicators live in their own table**, keyed by the identifier they would match (`ip`, `fqdn`, `url_origin`, `sha256`), with the threat they are about, a confidence, a reference and when the feed first and last listed them. A URL indicator also yields the `fqdn` of its host, which is what other sources name; the finding says the domain hosted that URL.
 - **Matching only marks what exists.** After a collection, and after every ingest, the worker matches indicators against the identifiers of existing entities. A match is a finding of the intelligence source on that entity, in the `threat_intel` risk domain: *"Known malicious address: 203.0.113.45 (ThreatFox: Cobalt Strike C2)"*. It is a state: when the feed stops listing the indicator, the finding resolves. An indicator that matches nothing stays in its table and costs nothing.
 - **CVE facts mark problems, not entities.** A CVE problem shows whether it is in KEV (with the date CISA added it, and whether it is known to be used in ransomware) and its EPSS score and percentile. Risk weighs them: a CVE in KEV counts as critical on every entity it affects, and an EPSS of 0.5 or more as at least high, whatever severity the scanner gave it. The risk explanation says why: *"Critical: CVE-2024-6387 (exploited in the wild, CISA KEV)"*.
+- **Only what the estate needs is kept.** EPSS scores every published CVE, about 400,000 a day; Lykoi keeps the scores of the CVEs its findings name, and every KEV entry (a few thousand), so a CVE in KEV found tomorrow counts at once. A CVE that appears between two collections gets its EPSS score at the next one, within a day.
 - **Feeds shipped with Lykoi:**
   - KEV and EPSS, on by default, daily, no key.
   - abuse.ch ThreatFox and URLhaus, when the source is given an abuse.ch Auth-Key (stored encrypted, like other secrets). Without one, the source says what it does not get.
@@ -30,7 +31,7 @@ Indicators must never become entities. A feed is not part of the estate: a graph
 
 ## Consequences
 
-- F4 needs no new service: the worker downloads a few megabytes a day.
+- F4 needs no new service: the worker downloads a few megabytes a day, and keeps a few thousand rows.
 - A medium CVE that is being exploited now outranks a critical one nobody exploits, and the explanation shows it.
 - An address that brute-forced a host and is on a C2 list becomes a finding on that address, which correlation can use (an access after brute force from a known-malicious address).
 - The indicator table holds data about no one in the estate. It is bounded by the feeds' size and replaced on every collection.
