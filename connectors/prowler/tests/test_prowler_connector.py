@@ -149,6 +149,18 @@ def test_a_privileged_pod_is_a_resource_of_its_cluster() -> None:
     assert isinstance(link, RelationshipRef) and link.kind.value == "belongs_to"
 
 
+def test_cluster_wide_objects_are_named_without_a_namespace() -> None:
+    names = {
+        ref.display_name
+        for record in records(K8S)
+        for ref in connector().entities(record)
+        if isinstance(ref, EntityRef) and ref.kind is EntityKind.CLOUD_RESOURCE
+    }
+
+    assert not any(name.startswith("cluster-wide/") for name in names)
+    assert "shop/web" in names  # namespaced objects keep theirs
+
+
 def test_resource_data_is_never_kept() -> None:
     raw = json.loads(K8S.read_text())
     assert any(r["resources"][0]["data"] for r in raw), "the fixture keeps some data to test this"

@@ -283,6 +283,8 @@ class ProwlerConnector(ManagedSource):
                 return None
             scheme = "k8s_uid"
         namespace = _str(resource.get("namespace"))
+        if namespace == "cluster-wide":
+            namespace = ""  # Prowler's word for objects in no namespace (ClusterRoles)
         shown = f"{namespace}/{name}" if namespace and name else name or uid
         return EntityRef(
             kind=EntityKind.CLOUD_RESOURCE,
