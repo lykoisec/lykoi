@@ -15,6 +15,7 @@ gzip report.ocsf.json   # optional: Lykoi accepts gzip
 | MANUAL | Skipped: a person has to check it |
 | AWS account | A `cloud_account` (`aws_account_id`) |
 | AWS resource with an ARN | A `cloud_resource` (`aws_arn`) that `belongs_to` its account |
+| AWS account-level check (a service off in a region, the password policy, the root user) | A finding on the account. Prowler gives these a placeholder ARN such as `...:hub/unknown`, which names no resource |
 | Kubernetes cluster | A `cloud_account` (`k8s_cluster`, the context name) |
 | Kubernetes object (pod, role, binding, node) | A `cloud_resource` (`k8s_uid`) that `belongs_to` its cluster |
 

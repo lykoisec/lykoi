@@ -100,6 +100,26 @@ def _keep(result: dict[str, Any], provider: str) -> dict[str, JsonValue]:
     }
 
 
+def _names_a_resource(uid: str, name: str, kind: str, account: str) -> bool:
+    """Whether an AWS result is about a resource, or about the account in one region.
+
+    Prowler gives account-level checks a placeholder ARN: ``...:hub/unknown`` when
+    Security Hub is off, ``...:recorder`` named after the account when AWS Config is.
+    Those are the account's findings, not resources of their own, and so are
+    the root user's (``<root_account>``).
+    """
+    if not uid.startswith("arn:"):
+        return False
+    path = uid.split(":", 5)[-1]
+    if (
+        path == "unknown"
+        or path.endswith("/unknown")
+        or name in (account, "unknown", "<root_account>")
+    ):
+        return False
+    return not (kind == "Other" and "/" not in path and ":" not in path)
+
+
 class ProwlerConnector(FileSource):
     info: ClassVar[ConnectorInfo] = ConnectorInfo(
         name="prowler",
@@ -188,9 +208,14 @@ class ProwlerConnector(FileSource):
         uid, name = _str(resource.get("uid")), _str(resource.get("name"))
         scheme: IdentifierScheme
         if data.get("provider") == "aws":
-            if not uid.startswith("arn:"):
+            if not _names_a_resource(
+                uid, name, _str(resource.get("type")), _str(data.get("account"))
+            ):
                 return None  # account-level checks name no resource of their own
             scheme = "aws_arn"
+            head = name.split("/")[0]
+            if head and uid.endswith(f"/{head}"):
+                name = head  # "user/Policy" in attached-policy checks: the user is the resource
         else:
             if not uid:
                 return None
