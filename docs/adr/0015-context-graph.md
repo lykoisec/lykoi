@@ -90,10 +90,10 @@ New schemes: `scoped_ip`, `url_origin`, `endpoint` (replaces `service_endpoint`)
 - A global address (Python's `ipaddress.is_global`, plus the documentation ranges of RFC 5737 and RFC 3849, which stand for the internet in examples and tests) is identified by `ip`, as today: one entity across the install.
 - Any other address is identified by `scoped_ip`, `<scope>|<address>`, and keeps the scope as an attribute. Loopback and link-local addresses are dropped: they say nothing about the network.
 - The scope is the network the source knows the address belongs to:
-  - `aws:<vpc-id>` for an address Prowler reads from an instance or interface;
+  - `aws:<subnet-id>` for an address read from an AWS instance or interface: every AWS resource reports its subnet, an instance does not report its VPC, and an address lives in exactly one subnet;
   - `k8s:<cluster>` for pod and node addresses;
   - otherwise, the source's own instance (`wazuh:<instance>`).
-- A source may declare the network its machines are in (`network_scope`, for example `aws:vpc-0abc`). That joins its private addresses to the cloud's.
+- A source may declare the network its machines are in (`network_scope`, for example `aws:subnet-0abc`). That joins its private addresses to the cloud's.
 - Without a declaration, a Wazuh agent and an EC2 instance never share a private address node. They meet through the instance ID when the agent reports it, or through a merge suggestion on the hostname and the instance's private DNS name, which a person confirms.
 
 ### References by name: placeholders and adoption
@@ -118,7 +118,7 @@ Resource data from a source (Prowler's resource models, Kubernetes specs, a Wazu
 
 | Source | Entities | Relationships |
 | --- | --- | --- |
-| Prowler, AWS | account, host (EC2), workload (Lambda, ECS), service (load balancers, endpoints), domain, ip, network, data_store, user, group, role, policy, cloud_resource | `belongs_to`, `has_ip`, `runs_as` (instance profile, function role), `in_network`, `protected_by`, `resolves_to` (load balancer, RDS and Route 53 names), `routes_to`, `exposes`, `member_of`, `can_assume`, `has_policy` |
+| Prowler, AWS | account, host (EC2), workload (Lambda, ECS), service (load balancers), domain, ip, network, data_store, user, group, role, policy, cloud_resource | `belongs_to`, `has_ip`, `in_network`, `part_of` (subnet of a VPC), `protected_by`, `resolves_to` (load balancer and instance names), `member_of`, `can_assume`, `has_policy`. Prowler's data names no instance profile's role, no function's role and no load balancer's targets, so `runs_as` and `routes_to` from AWS wait for a source that reads them |
 | Prowler, Kubernetes | cluster, host (node), workload, container_image, user (service account), role, group | `belongs_to`, `runs_on`, `runs_image`, `runs_as`, `part_of`, `has_role`, `has_ip` |
 | Wazuh | host, ip, service, user, file | `has_ip` (every interface), `exposes`, `logged_into`, `connected_to`, `has_file` |
 | Trivy | container_image, host and workload (filesystem and Kubernetes modes) | `runs_image` |

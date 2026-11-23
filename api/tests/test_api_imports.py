@@ -290,3 +290,30 @@ def test_a_prowler_pass_resolves_its_fail_and_a_new_fail_reopens_it(api: Api) ->
         "/v1/entities", params={"kind": "cloud_account"}, headers=api.headers
     ).json()["items"]
     assert [c["display_name"] for c in clusters] == ["kind-lykoi-prowler"]
+
+
+def test_an_aws_report_draws_identity_three_hops_from_the_account(api: Api) -> None:
+    """ADR 0015 end to end: account → user → can_assume role → has_policy, through the API."""
+    report = Path(__file__).parents[2] / "connectors/prowler/tests/fixtures/aws-account.ocsf.json"
+    source = api.source("prowler")
+    assert api.imported(source, report.read_bytes())["status"] == "done"
+
+    def get(path: str, **params: Any) -> Any:
+        response = api.client.get(path, params=params, headers=api.headers)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    (account,) = get("/v1/entities", kind="cloud_account")["items"]
+    graph = get(f"/v1/entities/{account['id']}/graph", depth=3, limit=300)
+    names = {n["id"]: n["display_name"] for n in graph["nodes"]}
+    edges = {(names[e["source"]], e["kind"], names[e["target"]]) for e in graph["edges"]}
+    hops = {n["display_name"]: n["hop"] for n in graph["nodes"]}
+
+    assert ("example-user-1", "can_assume", "example-role-2") in edges
+    assert ("example-role-2", "has_policy", "SecurityAudit") in edges
+    assert ("example-user-2", "member_of", "example-group-1") in edges
+    assert hops["example-user-1"] == 1 and hops["example-role-2"] == 1
+    # AWS-managed policies belong to no account: they are reached through who holds them.
+    assert hops["SecurityAudit"] == 2
+    kinds = {n["kind"] for n in graph["nodes"]}
+    assert {"cloud_account", "user", "group", "role", "policy"} <= kinds

@@ -297,6 +297,33 @@ def test_identified_entities_never_merge_by_name(fresh_database_url: str) -> Non
     assert one != other  # a tag that moved: two images, as ADR 0004 asks
 
 
+def test_a_cloud_resource_becomes_what_a_source_says_it_is(fresh_database_url: str) -> None:
+    arn = Identifier(scheme="aws_arn", value="arn:aws:iam::123456789012:role/app")
+
+    async def scenario(session: AsyncSession) -> tuple[uuid.UUID, uuid.UUID, str | None]:
+        generic = await resolve(
+            session,
+            EntityRef(kind=EntityKind.CLOUD_RESOURCE, identifiers=(arn,)),
+            source_id=None,
+            seen=NOW,
+        )
+        role = await resolve(
+            session, EntityRef(kind=EntityKind.ROLE, identifiers=(arn,)), source_id=None, seen=NOW
+        )
+        # A source that still says cloud_resource never turns it back.
+        await resolve(
+            session,
+            EntityRef(kind=EntityKind.CLOUD_RESOURCE, identifiers=(arn,)),
+            source_id=None,
+            seen=NOW,
+        )
+        await session.commit()
+        return generic, role, await session.scalar(select(Entity.kind).where(Entity.id == role))
+
+    generic, role, kind = run(fresh_database_url, scenario)
+    assert generic == role and kind == "role"
+
+
 def test_a_name_is_one_entity_only_on_the_kind_it_names(fresh_database_url: str) -> None:
     def named(kind: EntityKind) -> EntityRef:
         return EntityRef(

@@ -19,11 +19,11 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import and_, delete, exists, func, insert, or_, select, update
+from sqlalchemy import and_, case, delete, exists, func, insert, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from lykoi.connectors.sdk import EntityRef, Identifier
+from lykoi.connectors.sdk import EntityKind, EntityRef, Identifier
 from lykoi.core.db.models import (
     Entity,
     EntityIdentifier,
@@ -450,6 +450,12 @@ async def _seen(
     values: dict[str, Any] = {
         "last_seen": func.greatest(Entity.last_seen, seen),
         "first_seen": func.least(Entity.first_seen, seen),
+        # A generic cloud resource becomes what a source says it is (a role, a host):
+        # sources mapped before ADR 0015, or by type, reported it as cloud_resource.
+        "kind": case(
+            (Entity.kind == EntityKind.CLOUD_RESOURCE.value, ref.kind.value),
+            else_=Entity.kind,
+        ),
     }
     if ref.display_name:
         values["display_name"] = ref.display_name

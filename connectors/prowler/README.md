@@ -14,19 +14,30 @@ gzip report.ocsf.json   # optional: Lykoi accepts gzip
 | In the report | In Lykoi |
 | --- | --- |
 | FAIL | An OCSF Compliance Finding titled `Failed: <check title>` (Prowler's titles state what should be true): the check, severity, status detail, resource, compliance mappings (framework and requirement), remediation and risk |
-| PASS | Resolves the open finding for the same check on the same resource |
+| PASS | Resolves the open finding for the same check on the same resource. The resource is still inventory: it joins the graph like a failing one |
 | MANUAL | Skipped: a person has to check it |
 | AWS account | A `cloud_account` (`aws_account_id`) |
-| AWS resource with an ARN | A `cloud_resource` (`aws_arn`) that `belongs_to` its account |
+| AWS resource with an ARN | An entity of the kind it is (`aws_arn`): IAM users, groups, roles and policies; EC2 instances as hosts; Lambda functions and ECS services as workloads; buckets, databases, tables and queues as data stores; VPCs and subnets as networks; load balancers as services; anything else a `cloud_resource`. It `belongs_to` its account, except AWS-managed policies, which belong to none |
 | AWS account-level check (a service off in a region, the password policy, the root user) | A finding on the account. Prowler gives these a placeholder ARN such as `...:hub/unknown`, which names no resource |
 | Kubernetes cluster | A `cloud_account` (`k8s_cluster`, the context name) |
-| Kubernetes object (pod, role, binding, node) | A `cloud_resource` (`k8s_uid`) that `belongs_to` its cluster |
+| Kubernetes object | Pods and controllers as workloads, nodes as hosts, roles as roles, service accounts as users, the rest as `cloud_resource` (`k8s_uid`); each `belongs_to` its cluster |
 
 Why it works this way is in [ADR 0012](../../docs/adr/0012-prowler-reports.md):
 
 - **Filtered scans are safe.** Nothing is resolved because it is missing from a report, only by a PASS, so `--services`, `--region` or `--checks` never close findings the scan did not look at. The flip side: findings of a deleted resource stay open until retention.
 - **One problem per check** (`prowler:check:<check ID>`), whatever frameworks it maps to.
-- **Resource data is dropped.** Prowler includes each resource's full data (a pod's spec, with its environment); Lykoi keeps only what identifies the resource.
+- **Resource data gives the graph, then is dropped** ([ADR 0015](../../docs/adr/0015-context-graph.md)). Prowler includes each resource's full data (a pod's spec with its environment, an instance's user data, policy documents). While parsing, `graph.py` reads only identifiers and the relationships they name, and nothing else is stored:
+
+  | Resource | Relationships |
+  | --- | --- |
+  | IAM user, group, role | `has_policy` for each attached policy; group members `member_of` it |
+  | IAM role | `can_assume` from each user, role or account its trust policy allows; trusted AWS services, and a trust of anyone, are kept as facts |
+  | EC2 instance | `has_ip` (a private address in its subnet, a public one global), `in_network` its subnet, `protected_by` its security groups, its public DNS name `resolves_to` its public address; instance ID, private DNS name and short host name as identifiers, so a Wazuh agent on it is suggested as the same host |
+  | Lambda, ECS, RDS, load balancer | `protected_by` their security groups, `in_network` their subnets; a load balancer's DNS name `resolves_to` it |
+  | VPC | each VPC in use or made on purpose, its subnets `part_of` it (unused default VPCs are left out) |
+  | Kubernetes pod | `runs_on` its node, `runs_as` its service account, `runs_image` each container's image (by name, until a source reports the digest), `has_ip` its address in the cluster |
+
+  Prowler's data does not say which role an instance profile or a function uses, which targets a load balancer sends to, or whom a Kubernetes binding grants a role; Lykoi does not guess them.
 - **Context names must be unique.** Two clusters reported under the same Kubernetes context name become one entity.
 - **Not supported yet:** infrastructure as code (`prowler iac`), Azure, GCP and the other providers. Their reports are refused with a clear message.
 

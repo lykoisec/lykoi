@@ -21,6 +21,7 @@ from py_ocsf_models.objects.remediation import Remediation
 from py_ocsf_models.objects.resource_details import ResourceDetails
 from pydantic import BaseModel, JsonValue
 
+from lykoi.connectors.prowler import graph
 from lykoi.connectors.prowler.managed import ProwlerJob, ProwlerSettings
 from lykoi.connectors.sdk import (
     ConnectorInfo,
@@ -66,14 +67,18 @@ def _time(result: dict[str, Any]) -> datetime:
 
 
 def _keep(result: dict[str, Any], provider: str) -> dict[str, JsonValue]:
-    """What Lykoi keeps of one result: never the resource's data (specs, tags)."""
+    """What Lykoi keeps of one result: never the resource's data (specs, tags), only the
+    identifiers and relationships ``graph`` reads from it (ADR 0015)."""
     info = result.get("finding_info") or {}
     cloud = result.get("cloud") or {}
     unmapped = result.get("unmapped") or {}
     resource = (result.get("resources") or [{}])[0] or {}
     remediation = result.get("remediation") or {}
     compliance = unmapped.get("compliance") or {}
+    account = _str((cloud.get("account") or {}).get("uid") or unmapped.get("provider_uid"))
+    region = _str(resource.get("region") or cloud.get("region"))
     return {
+        "graph": _graph(resource, provider, account, region, _str(result.get("status_code"))),
         "provider": provider,
         "uid": _str(info.get("uid")),
         "check": _str((result.get("metadata") or {}).get("event_code"))
@@ -83,9 +88,9 @@ def _keep(result: dict[str, Any], provider: str) -> dict[str, JsonValue]:
         "status_detail": _str(result.get("status_detail") or result.get("message")),
         "severity": _str(result.get("severity")).lower(),
         "risk": _str(result.get("risk_details")),
-        "account": _str((cloud.get("account") or {}).get("uid") or unmapped.get("provider_uid")),
+        "account": account,
         "account_name": _str((cloud.get("account") or {}).get("name")),
-        "region": _str(resource.get("region") or cloud.get("region")),
+        "region": region,
         "resource": {
             "uid": _str(resource.get("uid")),
             "name": _str(resource.get("name")),
@@ -123,8 +128,80 @@ def _names_a_resource(uid: str, name: str, kind: str, account: str) -> bool:
     return not (kind == "Other" and "/" not in path and ":" not in path)
 
 
+def _unused_default(resource: dict[str, Any]) -> bool:
+    """A default security group no interface uses: one per VPC per region, all alike.
+    It joins the graph only if a check fails on it, so the graph shows what matters."""
+    metadata = (resource.get("data") or {}).get("metadata") or {}
+    return (
+        _str(resource.get("type")) == "AwsEc2SecurityGroup"
+        and isinstance(metadata, dict)
+        and _str(metadata.get("name")) == "default"
+        and not metadata.get("network_interfaces")
+    )
+
+
+def _graph(
+    resource: dict[str, Any], provider: str, account: str, region: str, status: str = ""
+) -> JsonValue:
+    """The resource as a graph node, with its links (see ``graph``). None when the result
+    is about the account rather than a resource of its own."""
+    uid, name = _str(resource.get("uid")), _str(resource.get("name"))
+    type_ = _str(resource.get("type"))
+    if provider == "aws":
+        if not _names_a_resource(uid, name, type_, account):
+            # About the account, but its data may still name things: every VPC, for one.
+            kind = graph.AWS_KINDS.get(type_, EntityKind.CLOUD_RESOURCE)
+            links = (
+                graph.aws(resource, kind, region, account)[0] if kind is EntityKind.NETWORK else []
+            )
+            return {"self": None, "links": list[JsonValue](links)}
+        if status.upper() == "PASS" and _unused_default(resource):
+            return {"self": None, "links": []}
+        head = name.split("/")[0]
+        if head and uid.endswith(f"/{head}"):
+            name = head  # "user/Policy" in attached-policy checks: the user is the resource
+        kind = graph.AWS_KINDS.get(type_, EntityKind.CLOUD_RESOURCE)
+        if type_ == "AwsIamPolicy" and ":policy/" in uid:
+            kind = EntityKind.POLICY  # Prowler also files the password policy under this type
+        links, extra, facts = graph.aws(resource, kind, region, account)
+        ids = [["aws_arn", uid], *extra]
+    else:
+        if not uid:
+            return {"self": None, "links": []}
+        kind = graph.K8S_KINDS.get(type_, EntityKind.CLOUD_RESOURCE)
+        links, extra, facts = graph.kubernetes(resource, kind, account)
+        ids = [["k8s_uid", uid], *extra]
+    namespace = _str(resource.get("namespace"))
+    if namespace == "cluster-wide":
+        namespace = ""  # Prowler's word for objects in no namespace (ClusterRoles)
+    shown = f"{namespace}/{name}" if namespace and name else name or uid
+    self_node = graph.node(kind, ids, shown, type_)
+    self_node["facts"] = {"type": type_ or None, "region": region or None, **facts}
+    found: JsonValue = {"self": self_node, "links": list[JsonValue](links)}
+    return found
+
+
 # "... CRITICAL: NoCredentialsError[1432]: Unable to locate credentials"
 CRITICAL = re.compile(r"CRITICAL:\s*(\w+?)(?:\[\d+\])?:\s*(.+)$")
+
+
+def _ref(found: Any) -> EntityRef | None:
+    """An entity reference from a stored graph node, or None if it is not one."""
+    if not isinstance(found, dict):
+        return None
+    try:
+        facts = found.get("facts") or {}
+        return EntityRef(
+            kind=EntityKind(found["kind"]),
+            identifiers=tuple(
+                Identifier.model_validate({"scheme": scheme, "value": value})
+                for scheme, value in found.get("ids") or []
+            ),
+            display_name=_str(found.get("name"))[:512] or None,
+            attributes={k: v for k, v in facts.items() if v is not None},
+        )
+    except (KeyError, ValueError):
+        return None
 
 
 class ProwlerConnector(ManagedSource):
@@ -233,21 +310,44 @@ class ProwlerConnector(ManagedSource):
         return [uid] if record.kind == "pass" and uid else []
 
     def entities(self, record: RawRecord) -> Iterable[EntityRef | RelationshipRef]:
-        if record.kind != "fail":
-            return []
+        """The account, the resource and what its data links it to, for every result:
+        a resource that passes every check is still part of the graph (ADR 0015).
+        Linked entities appear only inside relationships, so findings attach to the
+        resource and the account alone."""
         data: dict[str, Any] = record.data
         account = self._account(data)
         if account is None:
             return []
         refs: list[EntityRef | RelationshipRef] = [account]
-        resource = self._resource(data)
+        found = data.get("graph") or {}
+        resource = _ref(found.get("self"))
         if resource is not None:
             refs.append(resource)
-            refs.append(
-                RelationshipRef(
-                    kind=RelationshipKind.BELONGS_TO, source_entity=resource, target_entity=account
+            # AWS-managed policies (arn:aws:iam::aws:policy/...) are checked in every
+            # account but belong to none: they are reached through who holds them.
+            if not any(i.value.startswith("arn:aws:iam::aws:") for i in resource.identifiers):
+                refs.append(
+                    RelationshipRef(
+                        kind=RelationshipKind.BELONGS_TO,
+                        source_entity=resource,
+                        target_entity=account,
+                    )
                 )
-            )
+        named = {"self": resource, "account": account}
+        for kind, source, target in found.get("links") or []:
+            ends = [
+                named.get(end) if isinstance(end, str) else _ref(end) for end in (source, target)
+            ]
+            if ends[0] is None or ends[1] is None:
+                continue
+            try:
+                refs.append(
+                    RelationshipRef(
+                        kind=RelationshipKind(kind), source_entity=ends[0], target_entity=ends[1]
+                    )
+                )
+            except ValueError:
+                continue  # a pair the model does not allow: never let it cost the finding
         return refs
 
     @staticmethod
@@ -262,34 +362,6 @@ class ProwlerConnector(ManagedSource):
             kind=EntityKind.CLOUD_ACCOUNT,
             identifiers=(Identifier(scheme=scheme, value=uid),),
             display_name=_str(data.get("account_name")) or uid,
-        )
-
-    @staticmethod
-    def _resource(data: dict[str, Any]) -> EntityRef | None:
-        resource = data.get("resource") or {}
-        uid, name = _str(resource.get("uid")), _str(resource.get("name"))
-        scheme: IdentifierScheme
-        if data.get("provider") == "aws":
-            if not _names_a_resource(
-                uid, name, _str(resource.get("type")), _str(data.get("account"))
-            ):
-                return None  # account-level checks name no resource of their own
-            scheme = "aws_arn"
-            head = name.split("/")[0]
-            if head and uid.endswith(f"/{head}"):
-                name = head  # "user/Policy" in attached-policy checks: the user is the resource
-        else:
-            if not uid:
-                return None
-            scheme = "k8s_uid"
-        namespace = _str(resource.get("namespace"))
-        if namespace == "cluster-wide":
-            namespace = ""  # Prowler's word for objects in no namespace (ClusterRoles)
-        shown = f"{namespace}/{name}" if namespace and name else name or uid
-        return EntityRef(
-            kind=EntityKind.CLOUD_RESOURCE,
-            identifiers=(Identifier(scheme=scheme, value=uid),),
-            display_name=shown,
         )
 
     def normalize(self, record: RawRecord) -> Iterable[BaseModel]:
