@@ -1,18 +1,25 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Entity resolution (ADR 0004).
+"""Entity resolution (ADR 0004, extended by ADR 0015).
 
 A reference resolves to the entity that holds one of its strong
-identifiers. With none, a new entity is created. When its strong
-identifiers point to two or more entities, they are the same thing seen
-twice and are merged into the oldest, with a record in ``entity_merges``.
-Weak identifiers are stored but never decide anything.
+identifiers; how strong an identifier is depends on the entity's kind. With
+none, a new entity is created. When its strong identifiers point to two or
+more entities, they are the same thing seen twice and are merged into the
+oldest, with a record in ``entity_merges``.
+
+Weak identifiers never merge two identified entities. A few of them,
+reference identifiers such as an image's ``name:tag``, may stand for an
+entity: a reference with only those joins the entity that holds them, or
+creates a placeholder, and the first reference with a strong identifier
+adopts that placeholder. An adoption is a merge with reason ``adoption``, so
+it can be undone like any other.
 """
 
 import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import and_, delete, func, insert, or_, select, update
+from sqlalchemy import and_, delete, exists, func, insert, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -373,23 +380,9 @@ async def undo(session: AsyncSession, merge_id: uuid.UUID) -> EntityMerge:
 async def resolve(
     session: AsyncSession, ref: EntityRef, *, source_id: uuid.UUID | None, seen: datetime
 ) -> uuid.UUID:
-    """The stored entity for a reference, created or merged as needed."""
+    """The stored entity for a reference, created, merged or adopted as needed."""
     owners = await _owners(session, ref.strong_identifiers)
-    if not owners:
-        entity_id = await session.scalar(
-            insert(Entity)
-            .values(
-                kind=ref.kind.value,
-                display_name=ref.display_name,
-                attributes=_clean(ref.attributes),
-                first_seen=seen,
-                last_seen=seen,
-            )
-            .returning(Entity.id)
-        )
-        if entity_id is None:
-            raise RuntimeError("entity insert returned no id")
-    else:
+    if owners:
         ordered = (
             (
                 await session.execute(
@@ -404,15 +397,15 @@ async def resolve(
         entity_id, others = ordered[0], ordered[1:]
         for other in others:
             await merge(session, entity_id, other, reason="identifier", identifier=owners[other])
-        values: dict[str, Any] = {
-            "last_seen": func.greatest(Entity.last_seen, seen),
-            "first_seen": func.least(Entity.first_seen, seen),
-        }
-        if ref.display_name:
-            values["display_name"] = ref.display_name
-        if ref.attributes:
-            values["attributes"] = Entity.attributes.op("||")(_clean(ref.attributes))
-        await session.execute(update(Entity).where(Entity.id == entity_id).values(values))
+        await _seen(session, entity_id, ref, seen)
+    elif not ref.strong_identifiers and (named := await _named(session, ref)) is not None:
+        entity_id = named
+        await _seen(session, entity_id, ref, seen)
+    else:
+        entity_id = await _create(session, ref, seen)
+        if ref.strong_identifiers:
+            for placeholder in await _placeholders(session, ref, entity_id):
+                await merge(session, entity_id, placeholder, reason="adoption")
 
     for identifier in ref.identifiers:
         await session.execute(
@@ -421,7 +414,7 @@ async def resolve(
                 entity_id=entity_id,
                 scheme=identifier.scheme,
                 value=identifier.value,
-                strength=identifier.strength.value,
+                strength=ref.strength_of(identifier).value,
                 source_id=source_id,
                 first_seen=seen,
                 last_seen=seen,
@@ -432,6 +425,89 @@ async def resolve(
             )
         )
     return entity_id
+
+
+async def _create(session: AsyncSession, ref: EntityRef, seen: datetime) -> uuid.UUID:
+    entity_id: uuid.UUID | None = await session.scalar(
+        insert(Entity)
+        .values(
+            kind=ref.kind.value,
+            display_name=ref.display_name,
+            attributes=_clean(ref.attributes),
+            first_seen=seen,
+            last_seen=seen,
+        )
+        .returning(Entity.id)
+    )
+    if entity_id is None:
+        raise RuntimeError("entity insert returned no id")
+    return entity_id
+
+
+async def _seen(
+    session: AsyncSession, entity_id: uuid.UUID, ref: EntityRef, seen: datetime
+) -> None:
+    values: dict[str, Any] = {
+        "last_seen": func.greatest(Entity.last_seen, seen),
+        "first_seen": func.least(Entity.first_seen, seen),
+    }
+    if ref.display_name:
+        values["display_name"] = ref.display_name
+    if ref.attributes:
+        values["attributes"] = Entity.attributes.op("||")(_clean(ref.attributes))
+    await session.execute(update(Entity).where(Entity.id == entity_id).values(values))
+
+
+def _holding(ref: EntityRef) -> Any:
+    """Entities of the reference's kind that hold one of its reference identifiers."""
+    return (
+        select(EntityIdentifier.entity_id)
+        .join(Entity, Entity.id == EntityIdentifier.entity_id)
+        .where(
+            Entity.kind == ref.kind.value,
+            Entity.merged_into.is_(None),
+            or_(
+                *(
+                    and_(EntityIdentifier.scheme == i.scheme, EntityIdentifier.value == i.value)
+                    for i in ref.reference_identifiers
+                )
+            ),
+        )
+    )
+
+
+async def _named(session: AsyncSession, ref: EntityRef) -> uuid.UUID | None:
+    """The entity a reference by name stands for: the most recently seen one that holds
+    the name (a tag that moved points at its newest image), if any."""
+    if not ref.reference_identifiers:
+        return None
+    return await session.scalar(
+        select(Entity.id)
+        .where(Entity.id.in_(_holding(ref)))
+        .order_by(Entity.last_seen.desc(), Entity.id)
+        .limit(1)
+    )
+
+
+async def _placeholders(
+    session: AsyncSession, ref: EntityRef, entity_id: uuid.UUID
+) -> list[uuid.UUID]:
+    """Placeholders this identified reference adopts: entities of its kind that hold one
+    of its names and no strong identifier at all."""
+    if not ref.reference_identifiers:
+        return []
+    rows = await session.scalars(
+        select(Entity.id)
+        .where(
+            Entity.id.in_(_holding(ref)),
+            Entity.id != entity_id,
+            ~exists().where(
+                EntityIdentifier.entity_id == Entity.id, EntityIdentifier.strength == "strong"
+            ),
+        )
+        .order_by(Entity.first_seen, Entity.id)
+    )
+    return list(rows)
 
 
 def _clean(attributes: dict[str, Any]) -> dict[str, Any]:

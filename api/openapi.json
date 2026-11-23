@@ -497,15 +497,24 @@
         "type": "object"
       },
       "EntityKind": {
-        "description": "The kinds of entity Lykoi tracks (ADR 0004).",
+        "description": "The kinds of entity Lykoi tracks (ADR 0015, which extends ADR 0004).",
         "enum": [
           "host",
-          "ip",
-          "user",
+          "workload",
+          "container_image",
           "service",
+          "web_app",
+          "domain",
+          "ip",
+          "network",
+          "data_store",
+          "user",
+          "group",
+          "role",
+          "policy",
+          "file",
           "cloud_account",
-          "cloud_resource",
-          "container_image"
+          "cloud_resource"
         ],
         "title": "EntityKind",
         "type": "string"
@@ -2125,10 +2134,11 @@
             "title": "Merged Name"
           },
           "reason": {
-            "description": "`identifier`: both held the same strong identifier. `manual`: a person.",
+            "description": "`identifier`: both held the same strong identifier. `manual`: a person. `adoption`: a reference with a strong identifier took over a placeholder that only had a name (ADR 0015).",
             "enum": [
               "identifier",
-              "manual"
+              "manual",
+              "adoption"
             ],
             "title": "Reason",
             "type": "string"
@@ -2629,15 +2639,27 @@
         "type": "object"
       },
       "RelationshipKind": {
-        "description": "Typed, directed relationships between entities (ADR 0004).",
+        "description": "Typed, directed relationships between entities (ADR 0015).",
         "enum": [
+          "belongs_to",
           "has_ip",
+          "exposes",
           "runs_on",
           "runs_image",
-          "belongs_to",
-          "exposes",
+          "runs_as",
+          "resolves_to",
+          "routes_to",
+          "served_by",
+          "in_network",
+          "protected_by",
+          "part_of",
+          "member_of",
+          "has_role",
+          "can_assume",
+          "has_policy",
           "logged_into",
-          "connected_to"
+          "connected_to",
+          "has_file"
         ],
         "title": "RelationshipKind",
         "type": "string"

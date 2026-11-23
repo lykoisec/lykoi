@@ -152,7 +152,10 @@ def test_two_strong_identifiers_of_one_thing_merge_into_the_oldest(fresh_databas
         )
         ip = await resolve(
             session,
-            EntityRef(kind=EntityKind.IP, identifiers=(Identifier(scheme="ip", value="10.0.0.5"),)),
+            EntityRef(
+                kind=EntityKind.IP,
+                identifiers=(Identifier(scheme="scoped_ip", value="m|10.0.0.5"),),
+            ),
             source_id=None,
             seen=NOW,
         )
@@ -219,6 +222,96 @@ async def _undo_and_look(
             "relationship_from": await session.scalar(select(Relationship.from_entity_id)),
         }
     }
+
+
+def _image(*identifiers: tuple[str, str]) -> EntityRef:
+    return EntityRef(
+        kind=EntityKind.CONTAINER_IMAGE,
+        identifiers=tuple(
+            Identifier.model_validate({"scheme": s, "value": v}) for s, v in identifiers
+        ),
+    )
+
+
+def test_an_image_named_before_its_digest_is_one_entity_and_can_be_split(
+    fresh_database_url: str,
+) -> None:
+    """ADR 0015: a pod names nginx:1.27; Trivy later reports its digest and adopts it."""
+
+    async def scenario(session: AsyncSession) -> dict[str, Any]:
+        by_name = await resolve(
+            session, _image(("image_name", "nginx:1.27")), source_id=None, seen=NOW
+        )
+        again = await resolve(
+            session, _image(("image_name", "nginx:1.27")), source_id=None, seen=NOW
+        )
+        scanned = await resolve(
+            session,
+            _image(("image_digest", "sha256:" + "a" * 64), ("image_name", "nginx:1.27")),
+            source_id=None,
+            seen=NOW + timedelta(hours=1),
+        )
+        await session.commit()
+        merge = (await session.scalars(select(EntityMerge))).one()
+        adopted = await canonical(session, by_name)
+        # The next pod that names the tag lands on the scanned image.
+        later = await resolve(
+            session, _image(("image_name", "nginx:1.27")), source_id=None, seen=NOW
+        )
+        await undo(session, merge.id)
+        await session.commit()
+        return {
+            "by_name": by_name,
+            "again": again,
+            "scanned": scanned,
+            "adopted": adopted,
+            "later": later,
+            "reason": merge.reason,
+            "split": await canonical(session, by_name),
+            "live": await session.scalar(
+                select(func.count()).select_from(Entity).where(Entity.merged_into.is_(None))
+            ),
+        }
+
+    result = run(fresh_database_url, scenario)
+
+    assert result["again"] == result["by_name"]  # one placeholder per name, not one per pod
+    assert result["scanned"] != result["by_name"] and result["adopted"] == result["scanned"]
+    assert result["later"] == result["scanned"] and result["reason"] == "adoption"
+    assert result["split"] == result["by_name"] and result["live"] == 2  # undone: two again
+
+
+def test_identified_entities_never_merge_by_name(fresh_database_url: str) -> None:
+    async def scenario(session: AsyncSession) -> list[uuid.UUID]:
+        return [
+            await resolve(
+                session,
+                _image(("image_digest", "sha256:" + c * 64), ("image_name", "nginx:1.27")),
+                source_id=None,
+                seen=NOW,
+            )
+            for c in "ab"
+        ]
+
+    one, other = run(fresh_database_url, scenario)
+    assert one != other  # a tag that moved: two images, as ADR 0004 asks
+
+
+def test_a_name_is_one_entity_only_on_the_kind_it_names(fresh_database_url: str) -> None:
+    def named(kind: EntityKind) -> EntityRef:
+        return EntityRef(
+            kind=kind, identifiers=(Identifier(scheme="fqdn", value="shop.example.com"),)
+        )
+
+    async def scenario(session: AsyncSession) -> list[uuid.UUID]:
+        return [
+            await resolve(session, named(kind), source_id=None, seen=NOW)
+            for kind in (EntityKind.DOMAIN, EntityKind.DOMAIN, EntityKind.HOST, EntityKind.HOST)
+        ]
+
+    domain, same_domain, host, other_host = run(fresh_database_url, scenario)
+    assert domain == same_domain  # the FQDN is what a domain is
+    assert host != other_host  # only a name a host happens to have
 
 
 # Ingest

@@ -151,8 +151,10 @@ class MergeOut(Model):
     survivor_name: Untrusted | None = None
     merged_id: uuid.UUID
     merged_name: Untrusted | None = None
-    reason: Literal["identifier", "manual"] = Field(
-        description="`identifier`: both held the same strong identifier. `manual`: a person."
+    reason: Literal["identifier", "manual", "adoption"] = Field(
+        description="`identifier`: both held the same strong identifier. `manual`: a person. "
+        "`adoption`: a reference with a strong identifier took over a placeholder that "
+        "only had a name (ADR 0015)."
     )
     scheme: str | None = Field(default=None, description="The shared strong identifier, if any.")
     value: Untrusted | None = None

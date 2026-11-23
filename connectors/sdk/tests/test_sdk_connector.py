@@ -13,6 +13,7 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from lykoi.connectors.sdk import (
+    RELATIONSHIP_PAIRS,
     ApiSource,
     Connector,
     ConnectorInfo,
@@ -27,6 +28,8 @@ from lykoi.connectors.sdk import (
     RelationshipRef,
     RunnerSpec,
     Strength,
+    address_identifier,
+    strength,
 )
 from lykoi.connectors.sdk.testing import load_recorded
 
@@ -174,7 +177,23 @@ def test_identifiers_are_normalised() -> None:
     assert (
         Identifier(scheme="hostname", value="  Web-01.Example.COM ").value == "web-01.example.com"
     )
-    assert Identifier(scheme="ip", value="2001:0DB8:0000::0042").value == "2001:db8::42"
+    assert Identifier(scheme="ip", value="2606:4700:0000::0042").value == "2606:4700::42"
+    assert Identifier(scheme="fqdn", value="Shop.Example.COM.").value == "shop.example.com"
+    assert (
+        Identifier(scheme="url_origin", value="HTTPS://Shop.example.com/cart?id=1").value
+        == "https://shop.example.com:443"
+    )
+    assert Identifier(scheme="url_origin", value="http://[2606:4700::42]").value == (
+        "http://[2606:4700::42]:80"
+    )
+    assert (
+        Identifier(scheme="endpoint", value="203.0.113.7:0443/TCP").value == "203.0.113.7:443/tcp"
+    )
+    assert (
+        Identifier(scheme="scoped_ip", value=" aws:vpc-0abc|10.0.1.5 ").value
+        == "aws:vpc-0abc|10.0.1.5"
+    )
+    assert Identifier(scheme="sha256", value="A" * 64).value == "a" * 64
     assert (
         Identifier(scheme="aws_arn", value="arn:aws:s3:::My-Bucket").value
         == "arn:aws:s3:::My-Bucket"
@@ -182,8 +201,11 @@ def test_identifiers_are_normalised() -> None:
 
 
 def test_identifier_strength() -> None:
-    assert Identifier(scheme="aws_instance_id", value="i-0abc").strength is Strength.STRONG
-    assert Identifier(scheme="hostname", value="web-01").strength is Strength.WEAK
+    instance = Identifier(scheme="aws_instance_id", value="i-0abc")
+    assert strength(EntityKind.HOST, instance) is Strength.STRONG
+    assert strength(EntityKind.HOST, Identifier(scheme="hostname", value="web-01")) is (
+        Strength.WEAK
+    )
 
     ref = EntityRef(
         kind=EntityKind.HOST,
@@ -195,11 +217,69 @@ def test_identifier_strength() -> None:
     assert [i.scheme for i in ref.strong_identifiers] == ["wazuh_agent"]
 
 
+def test_a_name_is_strong_only_on_the_kind_it_names() -> None:
+    fqdn = Identifier(scheme="fqdn", value="shop.example.com")
+    assert strength(EntityKind.DOMAIN, fqdn) is Strength.STRONG
+    assert strength(EntityKind.HOST, fqdn) is Strength.WEAK
+    origin = Identifier(scheme="url_origin", value="https://shop.example.com")
+    assert strength(EntityKind.WEB_APP, origin) is Strength.STRONG
+    assert strength(EntityKind.SERVICE, origin) is Strength.WEAK
+    address = Identifier(scheme="ip", value="203.0.113.7")
+    assert strength(EntityKind.IP, address) is Strength.STRONG
+    assert strength(EntityKind.HOST, address) is Strength.WEAK
+
+
+def test_an_endpoint_is_strong_only_at_a_global_address() -> None:
+    def on_service(value: str) -> Strength:
+        return strength(EntityKind.SERVICE, Identifier(scheme="endpoint", value=value))
+
+    assert on_service("8.8.8.8:53/udp") is Strength.STRONG
+    assert on_service("10.0.1.5:22/tcp") is Strength.WEAK  # repeats in every network
+    assert on_service("ip-10-0-1-5.ec2.internal:22/tcp") is Strength.WEAK
+
+
+def test_addresses_are_identified_within_their_network() -> None:
+    assert address_identifier("8.8.8.8", "wazuh:lab") == Identifier(scheme="ip", value="8.8.8.8")
+    assert address_identifier("10.0.1.5", "aws:vpc-0abc") == Identifier(
+        scheme="scoped_ip", value="aws:vpc-0abc|10.0.1.5"
+    )
+    unspecified = "0.0.0.0"  # noqa: S104 - an address to reject, not one to bind
+    for meaningless in ("127.0.0.1", "::1", "169.254.169.254", unspecified, "224.0.0.1", "nope"):
+        assert address_identifier(meaningless, "wazuh:lab") is None
+    with pytest.raises(ValidationError):
+        Identifier(scheme="ip", value="10.0.1.5")  # private: needs its network
+    with pytest.raises(ValidationError):
+        Identifier(scheme="scoped_ip", value="aws:vpc-0abc|8.8.8.8")  # global: one everywhere
+
+
+def test_relationships_join_only_the_pairs_the_model_allows() -> None:
+    host = EntityRef(
+        kind=EntityKind.HOST, identifiers=(Identifier(scheme="aws_instance_id", value="i-1"),)
+    )
+    role = EntityRef(
+        kind=EntityKind.ROLE,
+        identifiers=(Identifier(scheme="aws_arn", value="arn:aws:iam::123456789012:role/app"),),
+    )
+    assert RelationshipRef(kind=RelationshipKind.RUNS_AS, source_entity=host, target_entity=role)
+    with pytest.raises(ValidationError, match="cannot join role to host"):
+        RelationshipRef(kind=RelationshipKind.RUNS_AS, source_entity=role, target_entity=host)
+    assert all(RELATIONSHIP_PAIRS[kind] for kind in RelationshipKind)
+
+
 def test_invalid_identifiers_are_rejected() -> None:
     with pytest.raises(ValidationError):
         Identifier(scheme="ip", value="999.1.1.1")
     with pytest.raises(ValidationError):
         Identifier(scheme="hostname", value="   ")
+    for scheme, value in [
+        ("endpoint", "203.0.113.7:99999/tcp"),
+        ("endpoint", "203.0.113.7:443/icmp"),
+        ("url_origin", "ftp://files.example.com"),
+        ("scoped_ip", "10.0.1.5"),
+        ("sha256", "abc"),
+    ]:
+        with pytest.raises(ValidationError):
+            Identifier(scheme=scheme, value=value)  # type: ignore[arg-type]
     with pytest.raises(ValidationError):
         Identifier(scheme="favourite_colour", value="blue")  # type: ignore[arg-type]
     with pytest.raises(ValidationError):

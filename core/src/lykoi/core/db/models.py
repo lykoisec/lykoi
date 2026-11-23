@@ -169,7 +169,9 @@ class EntityMerge(Base):
     """Every merge, so it can be explained and undone (ADR 0004)."""
 
     __tablename__ = "entity_merges"
-    __table_args__ = (CheckConstraint(_one_of("reason", ("identifier", "manual")), name="reason"),)
+    __table_args__ = (
+        CheckConstraint(_one_of("reason", ("identifier", "manual", "adoption")), name="reason"),
+    )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     survivor_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("entities.id"))

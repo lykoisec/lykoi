@@ -104,12 +104,16 @@ def test_agents_become_hosts_with_their_ip() -> None:
     host, ip, link = refs
 
     assert isinstance(host, EntityRef) and host.kind is EntityKind.HOST
-    assert [(i.scheme, i.value, i.strength) for i in host.identifiers] == [
+    assert [(i.scheme, i.value, host.strength_of(i)) for i in host.identifiers] == [
         ("wazuh_agent", "wazuh-lab:002", Strength.STRONG),
         ("hostname", "ubuntu-noble", Strength.WEAK),
     ]
     assert host.attributes["os"] == "Ubuntu 24.04.5 LTS"
-    assert isinstance(ip, EntityRef) and ip.identifiers[0].value == "192.168.139.128"
+    # A private address lives in the manager's network until the source declares one.
+    assert (
+        isinstance(ip, EntityRef) and ip.identifiers[0].value == "wazuh:wazuh-lab|192.168.139.128"
+    )
+    assert ip.identifiers[0].scheme == "scoped_ip" and ip.display_name == "192.168.139.128"
     assert isinstance(link, RelationshipRef) and link.kind is RelationshipKind.HAS_IP
     assert list(connector().normalize(noble)) == []
 
@@ -124,7 +128,7 @@ def test_ipv6_agent_addresses_are_normalised() -> None:
     lab = next(r for r in _of("agent") if r.data["name"] == "ubuntu-lab")
     ip = _entities(lab)[1]
 
-    assert ip.identifiers[0].value == "fd07:b51a:cc66:0:c8d5:55ff:feda:c58e"
+    assert ip.identifiers[0].value == "wazuh:wazuh-lab|fd07:b51a:cc66:0:c8d5:55ff:feda:c58e"
 
 
 def test_listening_ports_become_services_exposed_by_the_host() -> None:

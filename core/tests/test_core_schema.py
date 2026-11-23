@@ -130,3 +130,59 @@ def test_runner_tokens_belong_to_a_connector(engine: Engine) -> None:
                 scopes=["runner"],
             )
         )
+
+
+def test_the_context_graph_migration_puts_private_addresses_in_their_network(
+    empty_database_url: str,
+) -> None:
+    """ADR 0015: stored addresses and endpoints move to the new identity rules."""
+    upgrade(empty_database_url)
+    downgrade(empty_database_url, "base")  # whatever an earlier test left
+    upgrade(empty_database_url, "0011")
+    eng = create_engine(empty_database_url)
+    source_id = uuid.uuid4()
+    with eng.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO sources (id, connector, name, mode, config) VALUES "
+                "(:id, 'wazuh', 'lab', 'connect', CAST(:config AS jsonb))"
+            ),
+            {"id": source_id, "config": '{"instance": "wazuh-lab"}'},
+        )
+        private, public, service = (
+            _entity(conn, "ip"),
+            _entity(conn, "ip"),
+            _entity(conn, "service"),
+        )
+        for entity_id, scheme, value, strength in [
+            (private, "ip", "192.168.1.10", "strong"),
+            (public, "ip", "203.0.113.7", "strong"),
+            (service, "service_endpoint", "Web-01:22/tcp6", "weak"),
+        ]:
+            conn.execute(
+                insert(EntityIdentifier).values(
+                    entity_id=entity_id,
+                    scheme=scheme,
+                    value=value,
+                    strength=strength,
+                    source_id=source_id,
+                    first_seen=NOW,
+                    last_seen=NOW,
+                )
+            )
+    upgrade(empty_database_url)
+    with eng.connect() as conn:
+        rows = conn.execute(
+            text("SELECT entity_id, scheme, value, strength FROM entity_identifiers")
+        ).all()
+        scope = conn.scalar(
+            text("SELECT attributes->>'scope' FROM entities WHERE id = :id"), {"id": private}
+        )
+    eng.dispose()
+
+    assert {(r.entity_id, r.scheme, r.value, r.strength) for r in rows} == {
+        (private, "scoped_ip", "wazuh:wazuh-lab|192.168.1.10", "strong"),
+        (public, "ip", "203.0.113.7", "strong"),
+        (service, "endpoint", "web-01:22/tcp", "weak"),
+    }
+    assert scope == "wazuh:wazuh-lab"

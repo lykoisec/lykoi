@@ -19,6 +19,8 @@ from lykoi.connectors.sdk.connector import (
 )
 from lykoi.connectors.sdk.jsonstream import iter_json_array
 from lykoi.connectors.sdk.models import (
+    REFERENCE_IDENTIFIERS,
+    RELATIONSHIP_PAIRS,
     STRENGTH,
     ConnectorInfo,
     EntityKind,
@@ -31,9 +33,15 @@ from lykoi.connectors.sdk.models import (
     RelationshipKind,
     RelationshipRef,
     Strength,
+    address_identifier,
+    ip_entity,
+    is_global,
+    strength,
 )
 
 __all__ = [
+    "REFERENCE_IDENTIFIERS",
+    "RELATIONSHIP_PAIRS",
     "STRENGTH",
     "ApiSource",
     "CheckCode",
@@ -55,5 +63,9 @@ __all__ = [
     "RelationshipRef",
     "RunnerSpec",
     "Strength",
+    "address_identifier",
+    "ip_entity",
+    "is_global",
     "iter_json_array",
+    "strength",
 ]

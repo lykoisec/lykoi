@@ -87,7 +87,7 @@ New schemes: `scoped_ip`, `url_origin`, `endpoint` (replaces `service_endpoint`)
 
 ### Private addresses live in a network
 
-- A global address (Python's `ipaddress.is_global`) is identified by `ip`, as today: one entity across the install.
+- A global address (Python's `ipaddress.is_global`, plus the documentation ranges of RFC 5737 and RFC 3849, which stand for the internet in examples and tests) is identified by `ip`, as today: one entity across the install.
 - Any other address is identified by `scoped_ip`, `<scope>|<address>`, and keeps the scope as an attribute. Loopback and link-local addresses are dropped: they say nothing about the network.
 - The scope is the network the source knows the address belongs to:
   - `aws:<vpc-id>` for an address Prowler reads from an instance or interface;

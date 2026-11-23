@@ -16,7 +16,6 @@ Everything in a record is untrusted: values are copied as text, never
 interpreted.
 """
 
-import ipaddress
 from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
@@ -53,6 +52,7 @@ from lykoi.connectors.sdk import (
     RawRecord,
     RelationshipKind,
     RelationshipRef,
+    ip_entity,
 )
 
 Ref = EntityRef | RelationshipRef
@@ -119,25 +119,10 @@ def host_ref(instance: str, agent_id: str, agent_name: str | None, **extra: Any)
     )
 
 
-def ip_ref(value: Any, **extra: Any) -> EntityRef | None:
-    """An IP entity, or None for values that do not name a real address."""
-    try:
-        address = ipaddress.ip_address(_str(value).strip())
-    except ValueError:
-        return None
-    if (
-        address.is_loopback
-        or address.is_unspecified
-        or address.is_link_local
-        or address.is_multicast
-    ):
-        return None
-    return EntityRef(
-        kind=EntityKind.IP,
-        identifiers=(Identifier(scheme="ip", value=str(address)),),
-        display_name=str(address),
-        **extra,
-    )
+def scope_of(instance: str) -> str:
+    """The network a Wazuh manager's private addresses live in, until the source
+    declares one (ADR 0015): its own instance, so they never join another network's."""
+    return f"wazuh:{instance}"
 
 
 def _agent_entities(instance: str, data: dict[str, Any]) -> list[Ref]:
@@ -157,7 +142,7 @@ def _agent_entities(instance: str, data: dict[str, Any]) -> list[Ref]:
         },
     )
     refs: list[Ref] = [host]
-    ip = ip_ref(data.get("ip"))
+    ip = ip_entity(data.get("ip"), scope_of(instance))
     if ip is not None:
         refs += [
             ip,
@@ -178,9 +163,7 @@ def _port_entities(instance: str, data: dict[str, Any]) -> list[Ref]:
             Identifier(
                 scheme="source_object", value=f"wazuh:{instance}:{agent_id}:{protocol}/{port}"
             ),
-            Identifier(
-                scheme="service_endpoint", value=f"{data.get('agent_name')}:{port}/{protocol}"
-            ),
+            Identifier(scheme="endpoint", value=f"{data.get('agent_name')}:{port}/{protocol}"),
         ),
         display_name=f"{port}/{protocol}" + (f" ({process})" if process else ""),
         attributes={"port": port, "protocol": protocol, "process": process},
@@ -196,7 +179,7 @@ def _alert_entities(instance: str, data: dict[str, Any]) -> list[Ref]:
     agent = data.get("agent") or {}
     refs: list[Ref] = [host_ref(instance, _str(agent.get("id")), agent.get("name"))]
     fields = data.get("data") or {}
-    source_ip = ip_ref(fields.get("srcip"), role="actor")
+    source_ip = ip_entity(fields.get("srcip"), scope_of(instance), role="actor")
     if source_ip is not None:
         refs.append(source_ip)
     user = fields.get("dstuser")
