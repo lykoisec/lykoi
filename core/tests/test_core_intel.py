@@ -13,7 +13,8 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from lykoi.connectors.intel import IntelFeedsConnector
+from lykoi.connectors.intel import AbuseChConnector, IntelFeedsConnector
+from lykoi.connectors.intel.abusech import THREATFOX_EXPORT, URLHAUS_EXPORT
 from lykoi.connectors.intel.connector import EPSS_URL, KEV_URL
 from lykoi.connectors.sdk import (
     ConnectorInfo,
@@ -219,3 +220,70 @@ def test_exploitation_weighs_a_cve_and_says_why() -> None:
     assert risk.exploited(5, {"kev": False, "epss": 0.62}) == (5, "")  # already above
     assert risk.exploited(3, {"kev": False, "epss": 0.1}) == (3, "")
     assert risk.exploited(3, None) == (3, "")
+
+
+def test_abusech_marks_an_address_and_a_domain_lykoi_knows(
+    fresh_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import io
+    import zipfile
+
+    from lykoi.core.secrets import encrypt, generate_key
+
+    monkeypatch.setenv("LYKOI_SECRET_KEY", generate_key())
+    key = "0f" * 24
+    fixtures = ROOT / "connectors" / "intel" / "tests" / "fixtures"
+
+    def export(name: str) -> bytes:
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("full.csv", (fixtures / name).read_text())
+        return buffer.getvalue()
+
+    exports = {
+        THREATFOX_EXPORT.format(key=key): export("threatfox.csv"),
+        URLHAUS_EXPORT.format(key=key): export("urlhaus.csv"),
+    }
+
+    async def scenario(session: AsyncSession) -> list[str]:
+        # The key is stored encrypted, as the API stores it: matching builds the source.
+        source = Source(
+            connector="abusech",
+            name="abuse.ch",
+            mode="connect",
+            secrets_encrypted=encrypt({"auth_key": key}),
+        )
+        session.add(source)
+        await session.commit()
+        feed = source.id
+        for ref in (
+            EntityRef(
+                kind=EntityKind.IP, identifiers=(Identifier(scheme="ip", value="198.51.100.7"),)
+            ),
+            EntityRef(
+                kind=EntityKind.DOMAIN,
+                identifiers=(Identifier(scheme="fqdn", value="files.example.org"),),
+            ),
+            EntityRef(
+                kind=EntityKind.HOST,
+                identifiers=(Identifier(scheme="fqdn", value="c2.example.net"),),
+            ),
+        ):
+            await resolve(session, ref, source_id=None, seen=NOW)
+        await session.commit()
+        connector = AbuseChConnector.build({}, {"auth_key": key})
+        connector.transport = httpx.MockTransport(
+            lambda request: httpx.Response(200, content=exports[str(request.url)])
+        )
+        await intel.store(session, feed, connector, connector.collect(), collected_at=NOW)
+        await intel.match(session, started=NOW, job_id=uuid.uuid4())
+        return sorted((await session.scalars(select(Finding.title))).all())
+
+    titles = run(fresh_database_url, scenario)
+
+    # A host merely named c2.example.net is not that domain: names are weak on hosts.
+    assert titles == [
+        "Address hosts a known malicious URL (URLhaus: Malware download)",
+        "Domain hosts a known malicious URL (URLhaus: Malware download)",
+        "Known malicious address: 198.51.100.7 (ThreatFox: XWorm C2)",
+    ]

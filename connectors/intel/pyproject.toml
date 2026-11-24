@@ -1,7 +1,7 @@
 [project]
 name = "lykoi-connector-intel"
 version = "0.1.0"
-description = "Lykoi threat intelligence feeds: CISA KEV and FIRST EPSS."
+description = "Lykoi threat intelligence feeds: CISA KEV, FIRST EPSS and abuse.ch."
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.12"
 dependencies = [
@@ -12,6 +12,7 @@ dependencies = [
 
 [project.entry-points."lykoi.connectors"]
 intel = "lykoi.connectors.intel:IntelFeedsConnector"
+abusech = "lykoi.connectors.intel:AbuseChConnector"
 
 [build-system]
 requires = ["hatchling>=1.27"]
