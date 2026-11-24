@@ -126,6 +126,25 @@ Then, in the portal, add Prowler and answer "No, let Lykoi run it". Leave the re
 - Prowler only reads. AWS does not charge for these read calls.
 - Kubernetes clusters are scanned by importing Prowler's reports (`prowler kubernetes`), not by the runner.
 
+## Run a release instead of building
+
+Each version tag publishes the images to `ghcr.io/lykoisec`, for amd64 and arm64, signed with Sigstore and with an SBOM and build provenance attached ([ADR 0019](../docs/adr/0019-release-images.md)). To use them, set in `deploy/.env`:
+
+```sh
+LYKOI_IMAGE_REGISTRY=ghcr.io/lykoisec/
+LYKOI_VERSION=0.1.0
+```
+
+Check the signature before running them (needs [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)):
+
+```sh
+cosign verify ghcr.io/lykoisec/lykoi-api:0.1.0 \
+  --certificate-identity-regexp '^https://github.com/lykoisec/lykoi/.github/workflows/release.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Then `docker compose -f deploy/docker-compose.yml --env-file deploy/.env pull` and `up -d`, without `--build`. To read what an image contains: `docker buildx imagetools inspect ghcr.io/lykoisec/lykoi-api:0.1.0 --format '{{ json .SBOM }}'`. While the repository is private, `docker login ghcr.io` first with a GitHub token that has `read:packages`.
+
 ## Let AI agents ask Lykoi (MCP)
 
 The MCP server lets an agent (Claude Code, Claude Desktop, Cursor…) read posture, incidents and assets with a read-only token. Make the token with `docker compose ... exec api python -m lykoi.api.admin create-token my-agent --mcp`. For an agent on another machine, start the HTTP server with `--profile mcp`; it listens on `127.0.0.1:8001`. `mcp/README.md` shows how to connect each kind of agent.
@@ -134,4 +153,4 @@ The MCP server lets an agent (Claude Code, Claude Desktop, Cursor…) read postu
 
 - Trivy and Kubernetes data in the demo scenario, and known-malicious addresses once an indicator feed is connected.
 - The Prowler runner, and the `full` profile with a single-node Wazuh wired to Lykoi (ADR 0003).
-- Later, a Helm chart and signed container images with an SBOM.
+- Later, a Helm chart.
