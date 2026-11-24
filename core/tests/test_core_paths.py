@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, select, text, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from lykoi.core.correlation import correlate
@@ -324,3 +324,49 @@ def test_path_evidence_comes_from_the_path_whichever_source_saw_it(
         "Role is admin",
         "SSH exposed",
     ]
+
+
+def test_a_brute_force_across_the_hour_is_one_attack(fresh_database_url: str) -> None:
+    """Three tries at 16:53, 16:57 and 17:01 used to fall into two clock hours, two and
+    one, each under the minimum: the attack went unseen. A burst is what follows within
+    the window. A later run that sees only a new try adds it to the same incident."""
+    start = datetime(2026, 11, 23, 16, 53, tzinfo=UTC)
+
+    async def scenario(session: AsyncSession) -> tuple[list[str], int]:
+        world = await World(session).start()
+        jump = await world.entity("host", "jump-01", ("wazuh_agent", "lab:005"))
+        ssh = await world.entity("service", "22/tcp (sshd)", ("endpoint", "lab:005:22"))
+        attacker = await world.entity("ip", "198.51.100.7", ("ip", "198.51.100.7"))
+        await world.link("exposes", jump, ssh)
+        for n in range(3):
+            await world.finding(
+                "wazuh:rule:5551",
+                f"PAM: multiple failed logins ({n})",
+                (jump, "affected"),
+                (attacker, "actor"),
+                time=start + timedelta(minutes=4 * n),
+                technique="T1110",
+                state=False,
+            )
+        await session.commit()
+        await correlate(session, now=start + timedelta(hours=1))
+        later = start + timedelta(minutes=12)
+        await world.finding(
+            "wazuh:rule:5551",
+            "PAM: multiple failed logins (3)",
+            (jump, "affected"),
+            (attacker, "actor"),
+            time=later,
+            technique="T1110",
+            state=False,
+        )
+        await session.commit()
+        await correlate(session, since=later, now=start + timedelta(hours=2))
+        titles = [t for _, _, t, _ in await incidents(session)]
+        evidence = await session.scalar(select(func.count()).select_from(IncidentFinding))
+        return titles, int(evidence or 0)
+
+    titles, evidence = run(fresh_database_url, scenario)
+
+    assert titles == ["Brute force on an exposed service on jump-01"]
+    assert evidence == 4

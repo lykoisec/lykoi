@@ -246,10 +246,16 @@ async def access_from_known_threat(session: AsyncSession, base: Match) -> list[C
 
 
 async def brute_force_on_exposed_service(
-    session: AsyncSession, host: EntityRole, actor: EntityRole, tries: list[Evidence]
+    session: AsyncSession,
+    host: EntityRole,
+    actor: EntityRole,
+    tries: list[Evidence],
+    *,
+    continuing: bool = False,
 ) -> Match | None:
-    """Repeated brute force against a host that exposes a service, without access."""
-    if len(tries) < BRUTE_FORCE_MINIMUM:
+    """Repeated brute force against a host that exposes a service, without access. Tries
+    that continue an open incident count however few they are."""
+    if len(tries) < BRUTE_FORCE_MINIMUM and not continuing:
         return None
     services = await exposed_services(session, host.id)
     if not services:

@@ -125,6 +125,7 @@ def test_the_demo_attack_is_one_critical_incident_among_paths(
 
     assert sorted(i.rule_id for i in incidents) == [
         "lykoi.admin-without-mfa",
+        "lykoi.brute-force-on-exposed-service",
         "lykoi.exploited-vulnerability-exposed",
         "lykoi.exploited-vulnerability-exposed",
         "lykoi.exposed-runs-as-admin",
@@ -143,7 +144,7 @@ def test_incidents_explain_themselves_and_drive_risk(demo: Demo) -> None:
     detail = demo.get(f"/v1/incidents/{incident['id']}")
     host = next(e for e in incident["entities"] if e["role"] == "affected" and e["kind"] == "host")
 
-    assert queue["total"] == 5
+    assert queue["total"] == 6
     assert (incident["severity"], incident["rule_name"]) == ("critical", "Persistence after access")
     assert incident["sources"] == ["Wazuh (demo)"]
     assert {e["role"] for e in incident["entities"]} >= {"affected", "actor"}
@@ -176,7 +177,7 @@ def test_posture_uses_the_risk_scale(demo: Demo) -> None:
     posture = demo.get("/v1/posture")
     domains = {d["domain"]: d for d in posture["domains"]}
 
-    assert posture["open_incidents"] == {"critical": 4, "high": 1}
+    assert posture["open_incidents"] == {"critical": 4, "high": 1, "medium": 1}
     assert posture["entities_above_70"] >= 1
     assert 0 < domains["vulnerability"]["score"] <= 100
     assert domains["vulnerability"]["open_findings"]["high"] > 0

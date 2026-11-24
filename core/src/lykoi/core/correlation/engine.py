@@ -175,27 +175,76 @@ async def _access(
     return keys
 
 
+def _hours(start: datetime, end: datetime) -> list[str]:
+    """Every hour bucket from start to end."""
+    buckets, moment = [], start.replace(minute=0, second=0, microsecond=0)
+    while moment <= end:
+        buckets.append(_bucket(moment))
+        moment += timedelta(hours=1)
+    return buckets
+
+
+def _bursts(attempts: list[Evidence]) -> list[list[Evidence]]:
+    """Attempts that follow each other within the window, as one burst: an attack at
+    16:53, 16:57 and 17:01 is one, whatever the clock says."""
+    bursts: list[list[Evidence]] = []
+    for attempt in sorted(attempts, key=lambda e: e.finding_time):
+        if bursts and attempt.finding_time - bursts[-1][-1].finding_time <= rules.WINDOW:
+            bursts[-1].append(attempt)
+        else:
+            bursts.append([attempt])
+    return bursts
+
+
+async def _burst_key(
+    session: AsyncSession, host_id: uuid.UUID, actor_id: uuid.UUID, start: datetime
+) -> tuple[str, bool]:
+    """The open incident a burst continues, so a run that sees only its tail adds to it
+    (and whether it does); otherwise a new key, from the hour the burst began."""
+    prefix = f"brute-force:{host_id}:{actor_id}:"
+    existing = await session.scalar(
+        select(Incident.dedup_key)
+        .where(
+            Incident.dedup_key.startswith(prefix, autoescape=True),
+            Incident.status.in_(("open", "acknowledged")),
+            Incident.last_seen >= start - rules.WINDOW,
+            Incident.first_seen <= start + rules.WINDOW,
+        )
+        .order_by(Incident.last_seen.desc())
+        .limit(1)
+    )
+    return (existing, True) if existing else (f"{prefix}{_bucket(start)}", False)
+
+
 async def _brute_force(
     session: AsyncSession, since: datetime | None, covered: set[str], stats: CorrelationStats
 ) -> None:
-    groups: dict[tuple[uuid.UUID, uuid.UUID, str], list[Evidence]] = defaultdict(list)
+    attempts: dict[tuple[uuid.UUID, uuid.UUID], list[Evidence]] = defaultdict(list)
     roles = {}
     for attempt in await with_techniques(session, rules.BRUTE_FORCE, start=since):
         hosts = attempt.with_role("affected", "host")
         actors = attempt.with_role("actor", "ip")
         if not hosts or not actors:
             continue
-        group = (hosts[0].id, actors[0].id, _bucket(attempt.finding_time))
-        groups[group].append(attempt)
-        roles[group] = (hosts[0], actors[0])
-    for group, tries in groups.items():
-        host_id, actor_id, bucket = group
-        if f"{host_id}:{actor_id}:{bucket}" in covered:
-            continue  # access followed: the access incident tells this story
-        host, actor = roles[group]
-        match = await rules.brute_force_on_exposed_service(session, host, actor, tries)
-        if match is not None:
-            await _store(session, f"brute-force:{host_id}:{actor_id}:{bucket}", match, [], stats)
+        pair = (hosts[0].id, actors[0].id)
+        attempts[pair].append(attempt)
+        roles[pair] = (hosts[0], actors[0])
+    for pair, found in attempts.items():
+        host_id, actor_id = pair
+        host, actor = roles[pair]
+        for tries in _bursts(found):
+            start, end = tries[0].finding_time, tries[-1].finding_time
+            # An access within the window after it tells this story, with these tries.
+            if any(
+                f"{host_id}:{actor_id}:{b}" in covered for b in _hours(start, end + rules.WINDOW)
+            ):
+                continue
+            key, continuing = await _burst_key(session, host_id, actor_id, start)
+            match = await rules.brute_force_on_exposed_service(
+                session, host, actor, tries, continuing=continuing
+            )
+            if match is not None:
+                await _store(session, key, match, [], stats)
 
 
 async def _threat_logins(
