@@ -27,7 +27,7 @@ services:
 
   # Applies database migrations, then exits. The API starts after it succeeds.
   migrate:
-    image: lykoi-api:dev
+    image: ${LYKOI_IMAGE_REGISTRY:-}lykoi-api:${LYKOI_VERSION:-dev}
     build:
       context: ..
       dockerfile: api/Dockerfile
@@ -48,7 +48,7 @@ services:
     build:
       context: ..
       dockerfile: api/Dockerfile
-    image: lykoi-api:dev
+    image: ${LYKOI_IMAGE_REGISTRY:-}lykoi-api:${LYKOI_VERSION:-dev}
     environment:
       LYKOI_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       LYKOI_SECRET_KEY: ${LYKOI_SECRET_KEY:?set LYKOI_SECRET_KEY in deploy/.env}
@@ -71,7 +71,7 @@ services:
 
   # Runs scheduled and on-demand collections, and parses imported files.
   worker:
-    image: lykoi-api:dev
+    image: ${LYKOI_IMAGE_REGISTRY:-}lykoi-api:${LYKOI_VERSION:-dev}
     build:
       context: ..
       dockerfile: api/Dockerfile
@@ -99,7 +99,7 @@ services:
   # The MCP server over HTTP (ADR 0018), only with --profile mcp or --profile full.
   # Agents send a read-only Lykoi token with every request; it calls the API with it.
   mcp:
-    image: lykoi-api:dev
+    image: ${LYKOI_IMAGE_REGISTRY:-}lykoi-api:${LYKOI_VERSION:-dev}
     build:
       context: ..
       dockerfile: api/Dockerfile
@@ -128,7 +128,7 @@ services:
   # Managed runners (ADR 0013), only with --profile runners or --profile full.
   # The init step keeps a valid runner token in a volume that only that runner mounts.
   runner-token-trivy:
-    image: lykoi-api:dev
+    image: ${LYKOI_IMAGE_REGISTRY:-}lykoi-api:${LYKOI_VERSION:-dev}
     build:
       context: ..
       dockerfile: api/Dockerfile
@@ -153,7 +153,7 @@ services:
   # Scans the images of managed Trivy sources, straight from their registries: no Docker
   # socket. It needs outbound access to those registries and to ghcr.io (Trivy's database).
   runner-trivy:
-    image: lykoi-runner-trivy:dev
+    image: ${LYKOI_IMAGE_REGISTRY:-}lykoi-runner-trivy:${LYKOI_VERSION:-dev}
     build:
       context: ..
       dockerfile: runners/trivy/Dockerfile
@@ -179,7 +179,7 @@ services:
     restart: unless-stopped
 
   runner-token-nuclei:
-    image: lykoi-api:dev
+    image: ${LYKOI_IMAGE_REGISTRY:-}lykoi-api:${LYKOI_VERSION:-dev}
     build:
       context: ..
       dockerfile: api/Dockerfile
@@ -204,7 +204,7 @@ services:
   # Scans the targets of managed Nuclei sources (ADR 0016). It needs network access to
   # those targets and nothing else: templates are in the image and interactsh is off.
   runner-nuclei:
-    image: lykoi-runner-nuclei:dev
+    image: ${LYKOI_IMAGE_REGISTRY:-}lykoi-runner-nuclei:${LYKOI_VERSION:-dev}
     build:
       context: ..
       dockerfile: runners/nuclei/Dockerfile
@@ -230,7 +230,7 @@ services:
     restart: unless-stopped
 
   runner-token-prowler:
-    image: lykoi-api:dev
+    image: ${LYKOI_IMAGE_REGISTRY:-}lykoi-api:${LYKOI_VERSION:-dev}
     build:
       context: ..
       dockerfile: api/Dockerfile
@@ -256,7 +256,7 @@ services:
   # on AWS the runner uses the instance or task role; elsewhere, add
   # runner-prowler-profile.yml to mount a read-only profile (runners/README.md).
   runner-prowler:
-    image: lykoi-runner-prowler:dev
+    image: ${LYKOI_IMAGE_REGISTRY:-}lykoi-runner-prowler:${LYKOI_VERSION:-dev}
     build:
       context: ..
       dockerfile: runners/prowler/Dockerfile
@@ -284,7 +284,7 @@ services:
   # Demo data, only with --profile demo: loads an invented environment into an empty
   # install, then exits. Its log shows a demo admin token: docker compose logs demo
   demo:
-    image: lykoi-api:dev
+    image: ${LYKOI_IMAGE_REGISTRY:-}lykoi-api:${LYKOI_VERSION:-dev}
     build:
       context: ..
       dockerfile: api/Dockerfile
