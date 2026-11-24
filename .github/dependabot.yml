@@ -37,6 +37,9 @@ updates:
   - package-ecosystem: docker
     directories:
       - /api
+      - /runners/trivy
+      - /runners/prowler
+      - /runners/nuclei
     schedule:
       interval: weekly
     commit-message:
