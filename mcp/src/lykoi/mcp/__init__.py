@@ -1,7 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Lykoi MCP server.
+"""Lykoi MCP server (ADR 0018): a read-only client of the Lykoi API for AI agents, over
+stdio or streamable HTTP. Text from monitored systems goes out wrapped as untrusted."""
 
-Not implemented yet. It will be a client of the Lykoi API, built with the
-official MCP Python SDK and read-only by default. Everything it returns is
-marked as untrusted data.
-"""
+__version__ = "0.1.0"

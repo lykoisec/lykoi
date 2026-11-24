@@ -91,6 +91,8 @@ select = ["E", "F", "I", "UP", "B", "S", "SIM", "RUF"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["lykoi"]
+# The official MCP SDK, not the mcp/ folder of this repository.
+known-third-party = ["mcp"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -130,6 +132,7 @@ files = [
     "connectors/trivy/tests",
     "connectors/intel/tests",
     "connectors/nuclei/tests",
+    "mcp/tests",
     "connectors/wazuh/tests",
     "runners/client/tests",
 ]
@@ -156,6 +159,7 @@ testpaths = [
     "connectors/trivy/tests",
     "connectors/intel/tests",
     "connectors/nuclei/tests",
+    "mcp/tests",
     "connectors/wazuh/tests",
     "runners/client/tests",
 ]

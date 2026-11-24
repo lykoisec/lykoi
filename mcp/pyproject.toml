@@ -1,10 +1,16 @@
 [project]
 name = "lykoi-mcp"
-version = "0.0.0"
+version = "0.1.0"
 description = "Lykoi MCP server, a read-only client of the Lykoi API."
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "httpx>=0.28.1",
+    "mcp>=2.3.0",
+]
+
+[project.scripts]
+lykoi-mcp = "lykoi.mcp.__main__:main"
 
 [build-system]
 requires = ["hatchling>=1.27"]
