@@ -2,6 +2,7 @@
 """Server-side token administration (ADR 0005).
 
     python -m lykoi.api.admin create-token NAME [SCOPE ...]   # default: every user scope
+    python -m lykoi.api.admin create-token NAME --mcp         # read-only, for the MCP server
     python -m lykoi.api.admin revoke-token TOKEN_ID
     python -m lykoi.api.admin create-runner-token CONNECTOR --output FILE
     python -m lykoi.api.admin rotate-runner-token CONNECTOR --output FILE
@@ -32,6 +33,14 @@ from lykoi.api.settings import get_settings
 from lykoi.core.db.models import ApiToken
 
 USER_SCOPES = [s.value for s in Scope if s is not Scope.RUNNER]
+# What an AI agent needs through the MCP server, which refuses anything more (ADR 0018).
+MCP_SCOPES = [
+    Scope.ENTITIES_READ.value,
+    Scope.FINDINGS_READ.value,
+    Scope.INCIDENTS_READ.value,
+    Scope.POSTURE_READ.value,
+    Scope.SOURCES_READ.value,
+]
 
 
 def create_token(url: str, name: str, scopes: list[str]) -> tuple[uuid.UUID, str]:
@@ -139,6 +148,13 @@ def revoke_token(url: str, token_id: uuid.UUID) -> bool:
 def main(argv: list[str]) -> int:
     url = get_settings().database_url
     match argv:
+        case ["create-token", name, "--mcp"]:
+            token_id, plain = create_token(url, name, MCP_SCOPES)
+            print(
+                f"Read-only token {token_id} for the MCP server created. Copy it now: "
+                "it is not stored and will not be shown again."
+            )
+            print(plain)
         case ["create-token", name, *scopes]:
             token_id, plain = create_token(url, name, scopes or USER_SCOPES)
             print(
