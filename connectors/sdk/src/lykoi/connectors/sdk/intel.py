@@ -150,7 +150,7 @@ class IntelSource(ApiSource):
         url = data.get("url")
         title = f"Known malicious {word}: {identifier.value} ({feed}: {threat})"
         if url:
-            title = f"Domain hosts a known malicious URL ({feed}: {threat})"
+            title = f"{word.capitalize()} hosts a known malicious URL ({feed}: {threat})"
         return [
             DetectionFinding(
                 metadata=Metadata(
