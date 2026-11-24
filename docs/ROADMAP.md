@@ -19,7 +19,7 @@ Four phases. Each ends with a gate that must be met before moving on. Dates are 
   - each connector adds a golden file of problem keys from recorded data.
 - Nuclei connector, import and managed runner ([ADR 0016](adr/0016-nuclei-scans.md)): the web layer of the graph (done)
 - The context graph for every source ([ADR 0015](adr/0015-context-graph.md)): Prowler, Wazuh and Trivy draw it (done); Nuclei adds domains, web apps and services (done)
-- Threat intelligence enrichment: public feeds first (CISA KEV and EPSS for CVEs; abuse.ch for addresses, domains, URLs and hashes), with no service to run; MISP and OpenCTI as optional connectors for teams that already run them, last
+- Threat intelligence enrichment ([ADR 0017](adr/0017-threat-intelligence.md)): public feeds first (CISA KEV and EPSS for CVEs, done; abuse.ch ThreatFox and URLhaus for addresses, domains, URLs and hashes, done), with no service to run; MISP and OpenCTI as optional connectors for teams that already run them, last
 - Correlation and risk score
 - Portal with first-run assistant and source pages, and MCP server
 - `full` Compose profile with Wazuh
