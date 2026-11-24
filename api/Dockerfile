@@ -6,7 +6,8 @@
 FROM ghcr.io/astral-sh/uv:0.12.12@sha256:73d2665b478d8fa2de1cf105c6841f8e9cb6b09e568fc7700440c09f8fcd7ac4 AS uv
 
 # The portal: static files built with Node, served by the API (ADR 0007). No Node at run time.
-FROM node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0 AS portal
+# They are the same on every architecture, so they are built once, natively.
+FROM --platform=$BUILDPLATFORM node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0 AS portal
 WORKDIR /src/portal
 COPY portal/package.json portal/package-lock.json ./
 RUN npm ci --no-audit --no-fund
