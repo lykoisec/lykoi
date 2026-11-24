@@ -25,7 +25,14 @@ async function graphOf(id: string, depth: number) {
 export function useEntityGraph(root: string, depth: number, expanded: string[]) {
   return useQueries({
     queries: [
-      { queryKey: ["entity", root, "graph", depth], queryFn: () => graphOf(root, depth) },
+      {
+        queryKey: ["entity", root, "graph", depth],
+        queryFn: () => graphOf(root, depth),
+        // Changing the hops keeps the graph on screen until the new one arrives,
+        // instead of a skeleton in its place. Another entity's graph is never kept.
+        placeholderData: <T>(previous: T | undefined, query?: { queryKey: readonly unknown[] }) =>
+          query?.queryKey[1] === root ? previous : undefined,
+      },
       ...expanded.map((id) => ({
         queryKey: ["entity", id, "graph", 1],
         queryFn: () => graphOf(id, 1),

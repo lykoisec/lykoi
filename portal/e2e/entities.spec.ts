@@ -98,6 +98,7 @@ test("the graph grows by expanding a node or by hops, and moves and zooms", asyn
 
   // Drag moves the picture; the buttons zoom it.
   const viewport = page.locator(".react-flow__viewport");
+  await expect(page.locator(".react-flow__pane")).toBeVisible();
   const before = await viewport.getAttribute("style");
   const pane = await page.locator(".react-flow__pane").boundingBox();
   if (!pane) throw new Error("no pane");
