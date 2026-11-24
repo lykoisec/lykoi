@@ -96,6 +96,35 @@ services:
       - ALL
     restart: unless-stopped
 
+  # The MCP server over HTTP (ADR 0018), only with --profile mcp or --profile full.
+  # Agents send a read-only Lykoi token with every request; it calls the API with it.
+  mcp:
+    image: lykoi-api:dev
+    build:
+      context: ..
+      dockerfile: api/Dockerfile
+    profiles: ["mcp", "full"]
+    command: ["lykoi-mcp", "http", "--host", "0.0.0.0", "--port", "8001"]
+    # The image's health check calls the API's /health; this serves only /mcp.
+    healthcheck:
+      disable: true
+    environment:
+      LYKOI_URL: http://api:8000
+      # The Host header agents use: add your reverse proxy's name to reach it from elsewhere.
+      LYKOI_MCP_ALLOWED_HOSTS: ${LYKOI_MCP_ALLOWED_HOSTS:-127.0.0.1:*,localhost:*}
+      LYKOI_MCP_ALLOWED_ORIGINS: ${LYKOI_MCP_ALLOWED_ORIGINS:-}
+    ports:
+      - "127.0.0.1:${LYKOI_MCP_PORT:-8001}:8001"
+    depends_on:
+      api:
+        condition: service_healthy
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+
   # Managed runners (ADR 0013), only with --profile runners or --profile full.
   # The init step keeps a valid runner token in a volume that only that runner mounts.
   runner-token-trivy:

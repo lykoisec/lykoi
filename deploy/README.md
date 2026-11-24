@@ -126,6 +126,10 @@ Then, in the portal, add Prowler and answer "No, let Lykoi run it". Leave the re
 - Prowler only reads. AWS does not charge for these read calls.
 - Kubernetes clusters are scanned by importing Prowler's reports (`prowler kubernetes`), not by the runner.
 
+## Let AI agents ask Lykoi (MCP)
+
+The MCP server lets an agent (Claude Code, Claude Desktop, Cursor…) read posture, incidents and assets with a read-only token. Make the token with `docker compose ... exec api python -m lykoi.api.admin create-token my-agent --mcp`. For an agent on another machine, start the HTTP server with `--profile mcp`; it listens on `127.0.0.1:8001`. `mcp/README.md` shows how to connect each kind of agent.
+
 ## What will go here
 
 - Trivy and Kubernetes data in the demo scenario, and known-malicious addresses once an indicator feed is connected.

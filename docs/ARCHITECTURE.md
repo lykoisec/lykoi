@@ -88,7 +88,7 @@ FastAPI under `/v1`, following [ADR 0005](adr/0005-api-conventions.md):
 
 ### MCP server (`mcp/`)
 
-Built with the official MCP Python SDK as a client of the API. Read-only tools in the MVP: search entities, asset context, incidents, posture. Everything returned is marked as untrusted data, because it can contain text written by an attacker.
+Built with the official MCP Python SDK as a client of the API ([ADR 0018](adr/0018-mcp-server.md)), over stdio for local agents and streamable HTTP for remote ones (Compose profile `mcp`). Read-only tools: posture, incidents, problems, entity search, an entity's context and graph, findings. It refuses a token with any scope that is not `…:read`; over HTTP every request brings its own token, so each agent is audited as itself. Fields the API marks `x-lykoi-untrusted`, read from its own OpenAPI schema, reach the model as `{"untrusted": …}`. See `mcp/README.md`.
 
 ### CLI (`cli/`) and portal (`portal/`)
 
