@@ -23,7 +23,7 @@ Four phases. Each ends with a gate that must be met before moving on. Dates are 
 - Correlation and risk score
 - Portal with first-run assistant and source pages, and MCP server
 - `full` Compose profile with Wazuh ([ADR 0020](adr/0020-bundled-wazuh.md)): a single-node Wazuh wired to Lykoi with read-only users, and the agent enrolment commands in the portal (done)
-- Demo running in 10 minutes
+- Demo running in 10 minutes: `./deploy/demo.sh`, about two minutes from a fresh checkout with a cold build (done)
 
 **Gate:** 10 beta users running the demo.
 
