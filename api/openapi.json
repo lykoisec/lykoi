@@ -332,6 +332,12 @@
       "DomainPosture": {
         "additionalProperties": false,
         "properties": {
+          "covered": {
+            "default": false,
+            "description": "Whether a source covers this domain: it has findings or entities with risk here, or, for threat intelligence, a feed with indicators to match.",
+            "title": "Covered",
+            "type": "boolean"
+          },
           "domain": {
             "enum": [
               "endpoint",

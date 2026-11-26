@@ -39,7 +39,7 @@ You need Docker with Compose, and openssl. From the root of a checkout:
 
 It writes `deploy/.env` with random secrets the first time, builds and starts Lykoi, loads the demo, and prints the address of the portal and a token. Open the address and paste the token. From a fresh checkout it took about two minutes on a laptop with a fast connection, most of it downloading and building the images (about 1.5 GB); a slower connection adds a few minutes.
 
-Start with the incident at the top of the overview, the attack on `web-prod-03`: it shows why Lykoi grouped the signals, the entities and what to do next. The demo's sources are tagged Demo data: Lykoi never tries to read them.
+On the overview, open "Persistence after access on `web-prod-03`": it shows why Lykoi grouped the signals from Wazuh, the vulnerabilities on the host, the entities and what to do next. Then the host itself, `web-prod-03`, and its graph, where Wazuh, AWS and the shop's scan meet. The demo's sources are tagged Demo data: Lykoi never tries to read them.
 
 The demo loads only into an empty install, so it never mixes with real data. To start again, run the `down -v` the script prints, which deletes the demo data, and `./deploy/demo.sh` again. Never load it into an install you use.
 

@@ -392,6 +392,11 @@ class DomainPosture(Model):
     open_findings: dict[Severity, int] = Field(
         description="Open findings in this domain, by severity."
     )
+    covered: bool = Field(
+        default=False,
+        description="Whether a source covers this domain: it has findings or entities with "
+        "risk here, or, for threat intelligence, a feed with indicators to match.",
+    )
 
 
 class PostureOut(Model):

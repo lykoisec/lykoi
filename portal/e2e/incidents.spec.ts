@@ -36,6 +36,9 @@ test("the overview puts the incident first and reads posture on the risk scale",
   const domains = page.getByRole("region", { name: "Open findings by domain" });
   await expect(domains).toContainText("Risk 27");
   await expect(domains).toContainText("No source covers this yet");
+  await expect(
+    domains.getByRole("listitem").filter({ hasText: "Threat intelligence" }),
+  ).toContainText("Nothing open");
   await expect(page.getByText("1 of 2")).toBeVisible();
   await axe(page);
 });

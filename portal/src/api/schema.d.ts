@@ -930,6 +930,12 @@ export interface components {
         /** DomainPosture */
         DomainPosture: {
             /**
+             * Covered
+             * @description Whether a source covers this domain: it has findings or entities with risk here, or, for threat intelligence, a feed with indicators to match.
+             * @default false
+             */
+            covered: boolean;
+            /**
              * Domain
              * @enum {string}
              */

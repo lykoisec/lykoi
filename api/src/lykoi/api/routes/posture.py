@@ -17,7 +17,9 @@ from lykoi.core.db.models import (
     Finding,
     FindingEntity,
     Incident,
+    IntelIndicator,
     RiskContribution,
+    Source,
 )
 from lykoi.core.risk import DOMAIN_CAP, domain_of
 
@@ -82,6 +84,14 @@ async def get_posture(principal: PostureRead, session: Session) -> PostureOut:
     ):
         incidents[SEVERITY_BY_ID.get(int(severity), Severity.OTHER)] += int(n)
 
+    # A feed with indicators covers threat intelligence even when nothing matches.
+    feeds = await session.scalar(
+        select(func.count())
+        .select_from(IntelIndicator)
+        .join(Source, Source.id == IntelIndicator.source_id)
+        .where(Source.enabled.is_(True))
+        .limit(1)
+    )
     domains = []
     for domain in RISK_DOMAINS:
         worst = sorted(per_domain.get(domain, []), reverse=True)[:TOP]
@@ -93,6 +103,11 @@ async def get_posture(principal: PostureRead, session: Session) -> PostureOut:
                     "score": round(min(100.0, 100.0 * mean / DOMAIN_CAP[domain]), 1),
                     "entities": len(per_domain.get(domain, [])),
                     "open_findings": dict(open_findings.get(domain, {})),
+                    "covered": bool(
+                        open_findings.get(domain)
+                        or per_domain.get(domain)
+                        or (domain == "threat_intel" and feeds)
+                    ),
                 }
             )
         )

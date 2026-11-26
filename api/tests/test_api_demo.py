@@ -8,13 +8,16 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.orm import Session
 
 from lykoi.api.app import create_app
 from lykoi.api.demo import DemoError, load, wazuh
 from lykoi.api.settings import Settings
 from lykoi.core import jobs
 from lykoi.core.db import normalise_url
+from lykoi.core.db.models import IntelIndicator, Source
 
 NOW = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
 FINDING_KINDS = {"sca_check", "vulnerability", "alert"}
@@ -213,6 +216,36 @@ def test_posture_uses_the_risk_scale(demo: Demo) -> None:
     assert 0 < domains["vulnerability"]["score"] <= 100
     assert domains["vulnerability"]["open_findings"]["high"] > 0
     assert domains["cloud"]["score"] > 0  # the demo's AWS account, through Prowler
+    assert domains["vulnerability"]["covered"]
+
+
+def test_a_feed_covers_threat_intelligence_even_when_nothing_matches(
+    demo: Demo, fresh_database_url: str
+) -> None:
+    def covered() -> bool:
+        domains = {d["domain"]: d for d in demo.get("/v1/posture")["domains"]}
+        return bool(domains["threat_intel"]["covered"])
+
+    before = covered()  # KEV and EPSS weigh CVEs; they list no addresses
+    engine = create_engine(fresh_database_url)
+    with Session(engine) as session:
+        feed = session.scalars(select(Source).where(Source.connector == "intel")).first()
+        assert feed is not None
+        session.add(
+            IntelIndicator(
+                source_id=feed.id,
+                scheme="ip",
+                value="198.51.100.250",  # documentation range: nothing in the demo has it
+                feed="ThreatFox",
+                threat="test",
+                confidence=100,
+                collected_at=NOW,
+            )
+        )
+        session.commit()
+    engine.dispose()
+
+    assert (before, covered()) == (False, True)
 
 
 def test_the_demo_world_meets_across_sources(demo: Demo) -> None:

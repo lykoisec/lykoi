@@ -199,8 +199,10 @@ function Domains() {
         return (
           <li key={domain.domain}>
             <span className={styles.domainName}>{DOMAIN_WORD[domain.domain]}</span>
-            {total === 0 && domain.entities === 0 ? (
+            {!domain.covered ? (
               <span className={styles.muted}>No source covers this yet</span>
+            ) : total === 0 && domain.entities === 0 ? (
+              <span className={styles.muted}>Nothing open</span>
             ) : (
               <>
                 <span className="tabular">

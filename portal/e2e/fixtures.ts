@@ -617,17 +617,25 @@ export const POSTURE = {
   entities_above_70: 1,
   open_incidents: { critical: 1 },
   domains: [
-    { domain: "endpoint", score: 100, entities: 46, open_findings: { high: 2400, medium: 7800 } },
+    {
+      domain: "endpoint",
+      score: 100,
+      entities: 46,
+      open_findings: { high: 2400, medium: 7800 },
+      covered: true,
+    },
     { domain: "cloud", score: 0, entities: 0, open_findings: {} },
     {
       domain: "vulnerability",
       score: 27,
       entities: 30,
       open_findings: { critical: 1, high: 30, low: 20 },
+      covered: true,
     },
     { domain: "identity", score: 0, entities: 0, open_findings: {} },
     { domain: "network", score: 0, entities: 0, open_findings: {} },
-    { domain: "threat_intel", score: 0, entities: 0, open_findings: {} },
+    // A feed with indicators, and nothing on the estate it lists.
+    { domain: "threat_intel", score: 0, entities: 0, open_findings: {}, covered: true },
   ],
 };
 
