@@ -65,7 +65,7 @@ def test_a_run_is_safe_by_default() -> None:
     argv = connector().build_argv(job, "/work/run-1/results")
 
     assert argv[0] == "nuclei" and argv[-2:] == ["-u", "https://shop.example.com"]
-    for flag in ("-no-interactsh", "-disable-update-check", "-omit-raw"):
+    for flag in ("-no-interactsh", "-disable-update-check", "-omit-raw", "-system-resolvers"):
         assert flag in argv
     assert argv[argv.index("-exclude-tags") + 1] == "dos,fuzz,intrusive"
     assert argv[argv.index("-t") + 1] == "/opt/nuclei-templates"

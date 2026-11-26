@@ -149,6 +149,9 @@ class NucleiConnector(ManagedSource):
             "-no-color",
             "-no-interactsh",  # nothing about the target leaves the network (ADR 0016)
             "-disable-update-check",
+            # The resolver the runner's machine uses: names only internal DNS, Docker
+            # or /etc/hosts know resolve, as for any other program there.
+            "-system-resolvers",
             "-exclude-tags",
             "dos,fuzz,intrusive",
             "-rate-limit",
