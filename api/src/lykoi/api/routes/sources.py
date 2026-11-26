@@ -22,6 +22,8 @@ from lykoi.api.routes.common import Count, Cursor, Limit, SourcesRead, SourcesWr
 from lykoi.api.schemas import (
     ConnectionTest,
     ConnectorOut,
+    EnrolmentCommandOut,
+    EnrolmentOut,
     ImportOut,
     JobOut,
     Page,
@@ -34,6 +36,7 @@ from lykoi.connectors.sdk import (
     ApiSource,
     CheckCode,
     CheckFailed,
+    Connector,
     FileSource,
     IngestMode,
     ManagedSource,
@@ -197,6 +200,7 @@ async def list_connectors(principal: SourcesRead, request: Request) -> list[Conn
             secrets_schema=cls.secrets_model.model_json_schema(),
             import_command=(cls.file_command or None) if issubclass(cls, FileSource) else None,
             max_upload_bytes=limit if IngestMode.IMPORT in cls.modes() else None,
+            enrolment=cls.enrolment is not Connector.enrolment,
         )
         for name, cls in connectors.available().items()
     ]
@@ -306,6 +310,29 @@ async def update_source(
         raise HTTPException(409, "A source with that name already exists.") from error
     await session.refresh(source)
     return _out(source)
+
+
+@router.get("/v1/sources/{source_id}/enrolment")
+async def get_enrolment(
+    source_id: uuid.UUID, principal: SourcesWrite, session: Session
+) -> EnrolmentOut:
+    """Commands that install the tool's agent on a machine and enrol it, for tools with
+    agents (Wazuh). They hold the enrolment password, so they need ``sources:write``."""
+    source = await _get(session, source_id)
+    try:
+        connector = build(source)
+    except SourceError as error:
+        raise HTTPException(409, str(error)) from error
+    enrolment = connector.enrolment()
+    if enrolment is None:
+        raise HTTPException(404, f"The {source.connector} connector has no agents to enrol.")
+    return EnrolmentOut(
+        commands=[
+            EnrolmentCommandOut(platform=c.platform, language=c.language, command=c.command)
+            for c in enrolment.commands
+        ],
+        notes=list(enrolment.notes),
+    )
 
 
 @router.delete("/v1/sources/{source_id}", status_code=204, response_class=Response)

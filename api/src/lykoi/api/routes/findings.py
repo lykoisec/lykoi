@@ -10,6 +10,7 @@ from pydantic import AwareDatetime
 from sqlalchemy import and_, exists, func, or_, select, true
 
 from lykoi.api.db import Session
+from lykoi.api.external import finding_external_links
 from lykoi.api.groups import (
     ORDER,
     RANK_SEVERITY,
@@ -227,4 +228,8 @@ async def get_finding(
     if finding is None:
         raise HTTPException(404, "There is no finding with that ID.")
     links = await finding_links(session, [finding])
-    return finding_detail(finding, links[finding.id])
+    detail = finding_detail(finding, links[finding.id])
+    detail.external_links = await finding_external_links(
+        session, finding.source_id, detail.entity_ids
+    )
+    return detail

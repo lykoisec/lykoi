@@ -789,3 +789,121 @@ def test_the_audit_log_lists_calls_newest_first(api: Api) -> None:
     assert {e["token_name"] for e in entries} == {"tests"}
     denied = api.get("/v1/audit", outcome="allowed", limit=50)["items"]
     assert denied and {e["outcome"] for e in denied} == {"allowed"}
+
+
+# The bundled Wazuh (ADR 0020): ensure-source, enrolment commands, links to the dashboard
+
+
+def _ensure(api: Api, monkeypatch: pytest.MonkeyPatch, settings: dict[str, Any]) -> int:
+    import io
+    import json
+
+    from lykoi.api.admin import main
+    from lykoi.api.settings import get_settings
+
+    monkeypatch.setenv("LYKOI_DATABASE_URL", api.url)
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(settings)))
+    get_settings.cache_clear()
+    try:
+        return main(["ensure-source", "Wazuh", "wazuh"])
+    finally:
+        get_settings.cache_clear()
+
+
+def test_ensure_source_creates_then_updates_keeping_what_a_person_changed(
+    api: Api, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    given = {"config": WAZUH["config"], "secrets": {**WAZUH["secrets"], "enrolment_password": "e"}}
+    assert _ensure(api, monkeypatch, given) == 0
+    (source,) = api.get("/v1/sources")["items"]
+    changed = {**source["config"], "min_alert_level": 10}
+    patched = api.call("PATCH", f"/v1/sources/{source['id']}", json={"config": changed})
+    assert patched.status_code == 200, patched.text
+    rotated = {
+        "config": {"agent_address": "wazuh.example.com"},
+        "secrets": {"manager_password": "n"},
+    }
+    assert _ensure(api, monkeypatch, rotated) == 0
+
+    (after,) = api.get("/v1/sources")["items"]
+    with _db(api) as session:
+        stored = session.get(Source, uuid.UUID(after["id"]))
+        assert stored is not None and stored.secrets_encrypted is not None
+        secrets = decrypt(stored.secrets_encrypted)
+    assert after["id"] == source["id"] and after["mode"] == "connect"
+    assert after["config"]["min_alert_level"] == 10  # the person's change stays
+    assert after["config"]["agent_address"] == "wazuh.example.com"
+    assert secrets == {"manager_password": "n", "indexer_password": "indexer-secret",
+                       "enrolment_password": "e"}  # fmt: skip
+    assert "created" in capsys.readouterr().out
+
+
+def test_ensure_source_never_prints_what_it_was_given(
+    api: Api, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bad = {"config": {**WAZUH["config"], "manager_url": "not a url"},
+           "secrets": {"manager_password": "s3cr3t-value"}}  # fmt: skip
+
+    assert _ensure(api, monkeypatch, bad) == 1
+    printed = capsys.readouterr()
+    assert "manager_url" in printed.err
+    assert "s3cr3t-value" not in printed.err + printed.out and "not a url" not in printed.err
+    assert api.get("/v1/sources")["items"] == []
+
+
+def test_enrolment_commands_need_the_right_to_change_sources(api: Api) -> None:
+    source = api.call(
+        "POST",
+        "/v1/sources",
+        json={
+            **WAZUH,
+            "config": {**WAZUH["config"], "agent_version": "4.14.11", "agent_address": "w.example"},
+            "secrets": {**WAZUH["secrets"], "enrolment_password": "enrol-secret"},
+        },
+    ).json()
+    path = f"/v1/sources/{source['id']}/enrolment"
+    reader = _token(api.url, ["sources:read"])
+
+    enrolment = api.get(path)
+    refused = api.client.get(path, headers={"Authorization": f"Bearer {reader}"})
+
+    assert enrolment["commands"][0]["platform"] == "Debian or Ubuntu"
+    assert "enrol-secret" in enrolment["commands"][0]["command"]
+    assert refused.status_code == 403
+    (wazuh,) = [c for c in api.get("/v1/connectors") if c["name"] == "wazuh"]
+    assert wazuh["enrolment"] is True
+    assert not any(c["enrolment"] for c in api.get("/v1/connectors") if c["name"] != "wazuh")
+
+
+def test_a_source_without_agents_has_no_enrolment(api: Api) -> None:
+    intel = api.call(
+        "POST", "/v1/sources", json={"connector": "intel", "name": "Feeds", "mode": "connect"}
+    ).json()
+
+    assert api.call("GET", f"/v1/sources/{intel['id']}/enrolment").status_code == 404
+
+
+def test_an_agent_and_its_findings_link_to_the_wazuh_dashboard(api: Api) -> None:
+    config = {**WAZUH["config"], "dashboard_url": "https://wazuh-dashboard.example"}
+    source = api.call("POST", "/v1/sources", json={**WAZUH, "config": config}).json()
+    api.ingest_lab(source["id"])
+    host = next(
+        e for e in api.get("/v1/entities", kind="host", limit=50)["items"] if e["display_name"]
+    )
+    detail = api.get(f"/v1/entities/{host['id']}")
+    (agent,) = [i["value"] for i in detail["identifiers"] if i["scheme"] == "wazuh_agent"]
+    finding = api.get(f"/v1/entities/{host['id']}/findings", limit=1)["items"][0]
+
+    (link,) = detail["external_links"]
+    expected = (
+        "https://wazuh-dashboard.example/app/endpoints-summary#/agents?tab=welcome"
+        f"&agent={agent.split(':')[-1]}"
+    )
+    assert link == {"label": "See in Wazuh", "url": expected, "source_name": "Lab Wazuh"}
+    assert api.get(f"/v1/findings/{finding['id']}")["external_links"] == [link]
+
+
+def test_without_a_dashboard_there_is_no_link(lab: Api) -> None:
+    host = lab.get("/v1/entities", kind="host", limit=1)["items"][0]
+
+    assert lab.get(f"/v1/entities/{host['id']}")["external_links"] == []

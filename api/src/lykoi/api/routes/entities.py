@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from lykoi.api.db import Session
+from lykoi.api.external import entity_links
 from lykoi.api.groups import SEVERITY_RANK
 from lykoi.api.pagination import count_of, decode, encode
 from lykoi.api.queries import entity_summaries, finding_links, finding_out, risk_score
@@ -308,6 +309,7 @@ async def get_entity(
 
     return EntityDetail(
         **summary.model_dump(),
+        external_links=await entity_links(session, entity_id),
         identifiers=[
             IdentifierOut.model_validate(
                 {"scheme": i.scheme, "value": i.value, "strength": i.strength}

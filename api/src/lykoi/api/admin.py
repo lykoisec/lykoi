@@ -7,6 +7,7 @@
     python -m lykoi.api.admin create-runner-token CONNECTOR --output FILE
     python -m lykoi.api.admin rotate-runner-token CONNECTOR --output FILE
     python -m lykoi.api.admin ensure-runner-token CONNECTOR --output FILE
+    python -m lykoi.api.admin ensure-source NAME CONNECTOR < settings.json
 
 Run it on the server, with LYKOI_DATABASE_URL set. This is how the first
 admin token is created: there is no unauthenticated endpoint for it.
@@ -16,21 +17,31 @@ and never printed. The deployment mounts that file into the runner's
 container. Rotating writes a new token, then revokes the old ones. Ensuring
 keeps the token in FILE if it is still valid, and rotates otherwise: the
 deployment runs it on every start (ADR 0013).
+
+Ensuring a source reads ``{"config": {...}, "secrets": {...}}`` on standard input,
+so credentials never appear in a command line, and creates the Connect source NAME
+or updates it: the settings given replace those stored, the rest are kept. The
+bundled Wazuh is wired this way (ADR 0020).
 """
 
+import json
 import os
 import re
 import sys
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy import create_engine, or_, select, update
 from sqlalchemy.orm import Session
 
 from lykoi.api.security import Scope, generate_token, hash_token
 from lykoi.api.settings import get_settings
-from lykoi.core.db.models import ApiToken
+from lykoi.core import connectors
+from lykoi.core.db.models import ApiToken, Source
+from lykoi.core.secrets import decrypt, encrypt
 
 USER_SCOPES = [s.value for s in Scope if s is not Scope.RUNNER]
 # What an AI agent needs through the MCP server, which refuses anything more (ADR 0018).
@@ -132,6 +143,49 @@ def write_secret(path: Path, value: str) -> None:
     os.replace(temporary, path)
 
 
+def ensure_source(url: str, name: str, connector: str, settings: dict[str, Any]) -> str:
+    """Create the Connect source ``name`` or update it with ``settings``; says which."""
+    cls = connectors.get(connector)
+    if cls is None:
+        raise ValueError(f"there is no installed connector called {connector}")
+    given_config = settings.get("config") or {}
+    given_secrets = settings.get("secrets") or {}
+    engine = create_engine(url)
+    try:
+        with Session(engine) as session:
+            source = session.scalar(select(Source).where(Source.name == name))
+            if source is not None and source.connector != connector:
+                raise ValueError(f"the source {name} uses the {source.connector} connector")
+            stored = (
+                decrypt(source.secrets_encrypted) if source and source.secrets_encrypted else {}
+            )
+            config = cls.config_model.model_validate(
+                {**(source.config if source else {}), **given_config}
+            ).model_dump(mode="json", exclude_unset=True)
+            secrets = {**stored, **{k: v for k, v in given_secrets.items() if v is not None}}
+            cls.secrets_model.model_validate(secrets)
+            if source is None:
+                session.add(
+                    Source(
+                        connector=connector,
+                        name=name,
+                        mode="connect",
+                        config=config,
+                        secrets_encrypted=encrypt(secrets),
+                    )
+                )
+                outcome = "created"
+            else:
+                source.config = config
+                source.secrets_encrypted = encrypt(secrets)
+                source.updated_at = datetime.now(UTC)
+                outcome = "updated"
+            session.commit()
+    finally:
+        engine.dispose()
+    return outcome
+
+
 def revoke_token(url: str, token_id: uuid.UUID) -> bool:
     engine = create_engine(url)
     with Session(engine) as session:
@@ -187,6 +241,18 @@ def main(argv: list[str]) -> int:
                 f"Runner token {token_id} for {connector} written to {output}; "
                 f"{revoked} older token(s) revoked."
             )
+        case ["ensure-source", name, connector]:
+            try:
+                outcome = ensure_source(url, name, connector, json.load(sys.stdin))
+            except ValidationError as error:
+                # Say where the settings are wrong, never what they hold: they are secrets.
+                fields = ", ".join(".".join(str(p) for p in e["loc"]) for e in error.errors())
+                print(f"Could not ensure the source {name}: invalid {fields}.", file=sys.stderr)
+                return 1
+            except (ValueError, json.JSONDecodeError) as error:
+                print(f"Could not ensure the source {name}: {error}.", file=sys.stderr)
+                return 1
+            print(f"Source {name} ({connector}) {outcome}.")
         case ["revoke-token", token_id]:
             revoked = revoke_token(url, uuid.UUID(token_id))
             print("Token revoked." if revoked else "No active token with that ID.")

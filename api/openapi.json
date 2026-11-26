@@ -203,6 +203,12 @@
             "title": "Display Name",
             "type": "string"
           },
+          "enrolment": {
+            "default": false,
+            "description": "Whether the tool has agents to enrol: GET /v1/sources/{id}/enrolment.",
+            "title": "Enrolment",
+            "type": "boolean"
+          },
           "import_command": {
             "anyOf": [
               {
@@ -315,6 +321,61 @@
         "title": "DomainPosture",
         "type": "object"
       },
+      "EnrolmentCommandOut": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "description": "May hold the enrolment password: a secret.",
+            "title": "Command",
+            "type": "string"
+          },
+          "language": {
+            "enum": [
+              "sh",
+              "powershell"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          }
+        },
+        "required": [
+          "platform",
+          "language",
+          "command"
+        ],
+        "title": "EnrolmentCommandOut",
+        "type": "object"
+      },
+      "EnrolmentOut": {
+        "additionalProperties": false,
+        "description": "How to add a machine to a source's tool, so its data reaches Lykoi (ADR 0020).",
+        "properties": {
+          "commands": {
+            "items": {
+              "$ref": "#/components/schemas/EnrolmentCommandOut"
+            },
+            "title": "Commands",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "commands",
+          "notes"
+        ],
+        "title": "EnrolmentOut",
+        "type": "object"
+      },
       "EntityDetail": {
         "additionalProperties": false,
         "properties": {
@@ -335,6 +396,14 @@
               }
             ],
             "title": "Display Name"
+          },
+          "external_links": {
+            "description": "The entity in the tools that reported it.",
+            "items": {
+              "$ref": "#/components/schemas/ExternalLinkOut"
+            },
+            "title": "External Links",
+            "type": "array"
           },
           "first_seen": {
             "format": "date-time",
@@ -733,6 +802,33 @@
         "title": "Exploitation",
         "type": "object"
       },
+      "ExternalLinkOut": {
+        "additionalProperties": false,
+        "description": "A page of a source's own tool, which the portal opens in a new tab (ADR 0020).",
+        "properties": {
+          "label": {
+            "description": "For example 'See in Wazuh'. Written by the connector.",
+            "title": "Label",
+            "type": "string"
+          },
+          "source_name": {
+            "title": "Source Name",
+            "type": "string"
+          },
+          "url": {
+            "description": "Built from the source's settings and a validated identifier.",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "url",
+          "source_name"
+        ],
+        "title": "ExternalLinkOut",
+        "type": "object"
+      },
       "FindingDetail": {
         "additionalProperties": false,
         "properties": {
@@ -760,6 +856,14 @@
               "type": "string"
             },
             "title": "Entity Ids",
+            "type": "array"
+          },
+          "external_links": {
+            "description": "The finding's entities in the tool that reported it.",
+            "items": {
+              "$ref": "#/components/schemas/ExternalLinkOut"
+            },
+            "title": "External Links",
             "type": "array"
           },
           "id": {
@@ -7317,6 +7421,92 @@
           }
         ],
         "summary": "Update Source",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/v1/sources/{source_id}/enrolment": {
+      "get": {
+        "description": "Commands that install the tool's agent on a machine and enrol it, for tools with\nagents (Wazuh). They hold the enrolment password, so they need ``sources:write``.",
+        "operationId": "get_enrolment_v1_sources__source_id__enrolment_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrolmentOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unprocessable Content"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not Implemented"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "LykoiSession": []
+          }
+        ],
+        "summary": "Get Enrolment",
         "tags": [
           "sources"
         ]

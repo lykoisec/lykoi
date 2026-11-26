@@ -134,8 +134,19 @@ class RiskContributionOut(Model):
     incident_id: uuid.UUID | None = None
 
 
+class ExternalLinkOut(Model):
+    """A page of a source's own tool, which the portal opens in a new tab (ADR 0020)."""
+
+    label: str = Field(description="For example 'See in Wazuh'. Written by the connector.")
+    url: str = Field(description="Built from the source's settings and a validated identifier.")
+    source_name: str
+
+
 class EntityDetail(EntitySummary):
     identifiers: list[IdentifierOut]
+    external_links: list[ExternalLinkOut] = Field(
+        default_factory=list, description="The entity in the tools that reported it."
+    )
     attributes: UntrustedObject
     relationships: list[RelationshipOut]
     risk: list[RiskContributionOut] = Field(description="Why the risk score is what it is.")
@@ -209,6 +220,9 @@ class FindingOut(Model):
 
 class FindingDetail(FindingOut):
     ocsf: UntrustedObject = Field(description="The full OCSF record, as normalised.")
+    external_links: list[ExternalLinkOut] = Field(
+        default_factory=list, description="The finding's entities in the tool that reported it."
+    )
 
 
 class Exploitation(Model):
@@ -392,6 +406,10 @@ class ConnectorOut(Model):
     import_command: str | None = Field(
         default=None, description="For Import: the command that writes a file it reads."
     )
+    enrolment: bool = Field(
+        default=False,
+        description="Whether the tool has agents to enrol: GET /v1/sources/{id}/enrolment.",
+    )
     max_upload_bytes: int | None = Field(
         default=None,
         description="For Import: the largest file the API accepts, as uploaded (gzip allowed).",
@@ -411,6 +429,19 @@ class SourceProgress(Model):
         description="About how long until the last one finishes, from how long the same "
         "jobs took last time. None when Lykoi has never seen them finish.",
     )
+
+
+class EnrolmentCommandOut(Model):
+    platform: str
+    language: Literal["sh", "powershell"]
+    command: str = Field(description="May hold the enrolment password: a secret.")
+
+
+class EnrolmentOut(Model):
+    """How to add a machine to a source's tool, so its data reaches Lykoi (ADR 0020)."""
+
+    commands: list[EnrolmentCommandOut]
+    notes: list[str]
 
 
 class SourceOut(Model):

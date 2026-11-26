@@ -55,6 +55,7 @@ ROUTES: list[tuple[str, str, Scope, dict[str, Any]]] = [
     ("PATCH", f"/v1/sources/{ID}", Scope.SOURCES_WRITE, {"json": {"enabled": False}}),
     ("DELETE", f"/v1/sources/{ID}", Scope.SOURCES_WRITE, {}),
     ("POST", f"/v1/sources/{ID}/test", Scope.SOURCES_WRITE, {}),
+    ("GET", f"/v1/sources/{ID}/enrolment", Scope.SOURCES_WRITE, {}),
     ("GET", f"/v1/sources/{ID}/runs", Scope.SOURCES_READ, {}),
     ("POST", f"/v1/sources/{ID}/runs", Scope.SOURCES_WRITE, {}),
     (
