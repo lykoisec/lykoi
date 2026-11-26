@@ -29,6 +29,7 @@ from lykoi.core.correlation import correlate
 from lykoi.core.db import normalise_url
 from lykoi.core.db.models import Job, Source
 from lykoi.core.ingest import IngestStats, ingest
+from lykoi.core.schedule import Every
 from lykoi.core.secrets import encrypt
 
 # .invalid never resolves (RFC 2606): the demo sources cannot reach anything.
@@ -46,7 +47,7 @@ DEMO_SECRETS = {
     "indexer_password": "demo-not-a-password",
 }
 # Long enough that the worker does not try to collect from the demo sources during a session.
-SCHEDULE_MINUTES = 1440
+SCHEDULE = Every(minutes=1440).model_dump()
 
 
 class DemoError(RuntimeError):
@@ -74,7 +75,7 @@ async def _source(
         mode="connect",
         config=config,
         secrets_encrypted=encrypt(DEMO_SECRETS),
-        schedule_minutes=SCHEDULE_MINUTES,
+        schedule=SCHEDULE,
         status="ok" if ok else "error",
         status_detail=detail,
         last_run_at=now if ok else now - timedelta(minutes=15),
@@ -98,7 +99,7 @@ async def _other(
         name=name,
         mode=mode,
         config=config,
-        schedule_minutes=SCHEDULE_MINUTES,
+        schedule=SCHEDULE,
         status="ok",
         last_run_at=now,
         last_success_at=now,

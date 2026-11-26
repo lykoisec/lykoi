@@ -769,6 +769,42 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * At
+         * @description At a time of day, on the chosen days, in a time zone. A run started by hand does
+         *     not move it.
+         */
+        At: {
+            /**
+             * Days
+             * @default [
+             *       "mon",
+             *       "tue",
+             *       "wed",
+             *       "thu",
+             *       "fri",
+             *       "sat",
+             *       "sun"
+             *     ]
+             */
+            days: ("mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun")[];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "at";
+            /**
+             * Time
+             * @description HH:MM, 24-hour clock.
+             */
+            time: string;
+            /**
+             * Timezone
+             * @description An IANA time zone.
+             * @default UTC
+             */
+            timezone: string;
+        };
         /** AuditOut */
         AuditOut: {
             /**
@@ -1076,6 +1112,22 @@ export interface components {
             sources: string[];
             /** @description The worst severity among those open findings. */
             worst_severity?: components["schemas"]["Severity"] | null;
+        };
+        /**
+         * Every
+         * @description Every N minutes, counted from the last run, manual or not.
+         */
+        Every: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "every";
+            /**
+             * Minutes
+             * @description Between 5 minutes and a week.
+             */
+            minutes: number;
         };
         /** ExplanationCondition */
         ExplanationCondition: {
@@ -2260,10 +2312,10 @@ export interface components {
             /** Name */
             name: string;
             /**
-             * Schedule Minutes
-             * @description How often to collect or scan, in minutes. Default: 15 for a connected tool, daily (1440) for a managed scan.
+             * Schedule
+             * @description When to collect or scan (ADR 0021). Default: every 15 minutes for a connected tool, every 6 hours for a threat intelligence feed, every night at 03:00 UTC for a managed scan.
              */
-            schedule_minutes?: number | null;
+            schedule?: (components["schemas"]["Every"] | components["schemas"]["At"]) | null;
             /**
              * Secrets
              * @description Credentials, as the connector names them. Stored encrypted, never returned.
@@ -2319,8 +2371,8 @@ export interface components {
             name: string;
             /** @description Set while scans or collections of this source are under way. */
             progress?: components["schemas"]["SourceProgress"] | null;
-            /** Schedule Minutes */
-            schedule_minutes: number;
+            /** Schedule */
+            schedule: components["schemas"]["Every"] | components["schemas"]["At"];
             /**
              * Secrets Stored
              * @description Whether credentials are stored. They are never returned: send new ones to replace them.
@@ -2369,8 +2421,11 @@ export interface components {
             enabled?: boolean | null;
             /** Name */
             name?: string | null;
-            /** Schedule Minutes */
-            schedule_minutes?: number | null;
+            /**
+             * Schedule
+             * @description A new schedule. A time of day starts at its next time, not at once.
+             */
+            schedule?: (components["schemas"]["Every"] | components["schemas"]["At"]) | null;
             /**
              * Secrets
              * @description Credentials to replace, by name. Those not sent keep their stored value.

@@ -254,7 +254,16 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
         connector: body.connector,
         mode: body.mode,
         name: body.name,
-        schedule_minutes: body.schedule_minutes,
+        schedule:
+          body.schedule ??
+          (body.mode === "managed"
+            ? {
+                kind: "at",
+                time: "03:00",
+                days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+                timezone: "UTC",
+              }
+            : { kind: "every", minutes: 15 }),
         config: body.config,
         status: "unknown",
         status_detail: null,

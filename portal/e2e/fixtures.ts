@@ -17,7 +17,7 @@ export function source(overrides: Record<string, unknown> = {}): Record<string, 
     enabled: true,
     status: "ok",
     status_detail: "10526 records, 447 entities, 10385 new and 0 updated findings",
-    schedule_minutes: 15,
+    schedule: { kind: "every", minutes: 15 },
     last_run_at: "2026-11-21T11:58:00Z",
     last_success_at: "2026-11-21T11:58:00Z",
     config: {

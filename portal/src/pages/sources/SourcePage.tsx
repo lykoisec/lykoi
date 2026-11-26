@@ -23,6 +23,7 @@ import {
 import { display, fieldsOf } from "./schemaForm";
 import { RunnerState } from "./ManagedForm";
 import { AddMachines } from "./AddMachines";
+import { describeSchedule } from "./schedule";
 import { UploadResults } from "./UploadResults";
 import styles from "./Sources.module.css";
 
@@ -191,7 +192,7 @@ export function SourcePage() {
             {data.mode === "import"
               ? "Uploaded files"
               : data.enabled
-                ? `Every ${plural(data.schedule_minutes, "minute")}`
+                ? describeSchedule(data.schedule)
                 : "Paused"}
           </span>
           {data.live && data.enabled && <LiveLine live={data.live} />}

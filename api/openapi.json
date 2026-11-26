@@ -1,6 +1,63 @@
 {
   "components": {
     "schemas": {
+      "At": {
+        "additionalProperties": false,
+        "description": "At a time of day, on the chosen days, in a time zone. A run started by hand does\nnot move it.",
+        "properties": {
+          "days": {
+            "default": [
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri",
+              "sat",
+              "sun"
+            ],
+            "items": {
+              "enum": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri",
+                "sat",
+                "sun"
+              ],
+              "type": "string"
+            },
+            "maxItems": 7,
+            "minItems": 1,
+            "title": "Days",
+            "type": "array"
+          },
+          "kind": {
+            "const": "at",
+            "default": "at",
+            "title": "Kind",
+            "type": "string"
+          },
+          "time": {
+            "description": "HH:MM, 24-hour clock.",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "Time",
+            "type": "string"
+          },
+          "timezone": {
+            "default": "UTC",
+            "description": "An IANA time zone.",
+            "maxLength": 64,
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "time"
+        ],
+        "title": "At",
+        "type": "object"
+      },
       "AuditOut": {
         "additionalProperties": false,
         "properties": {
@@ -663,6 +720,30 @@
           "sources"
         ],
         "title": "EntitySummary",
+        "type": "object"
+      },
+      "Every": {
+        "additionalProperties": false,
+        "description": "Every N minutes, counted from the last run, manual or not.",
+        "properties": {
+          "kind": {
+            "const": "every",
+            "default": "every",
+            "title": "Kind",
+            "type": "string"
+          },
+          "minutes": {
+            "description": "Between 5 minutes and a week.",
+            "maximum": 10080.0,
+            "minimum": 5.0,
+            "title": "Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "minutes"
+        ],
+        "title": "Every",
         "type": "object"
       },
       "ExplanationCondition": {
@@ -3257,19 +3338,31 @@
             "title": "Name",
             "type": "string"
           },
-          "schedule_minutes": {
+          "schedule": {
             "anyOf": [
               {
-                "maximum": 1440.0,
-                "minimum": 5.0,
-                "type": "integer"
+                "discriminator": {
+                  "mapping": {
+                    "at": "#/components/schemas/At",
+                    "every": "#/components/schemas/Every"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Every"
+                  },
+                  {
+                    "$ref": "#/components/schemas/At"
+                  }
+                ]
               },
               {
                 "type": "null"
               }
             ],
-            "description": "How often to collect or scan, in minutes. Default: 15 for a connected tool, daily (1440) for a managed scan.",
-            "title": "Schedule Minutes"
+            "description": "When to collect or scan (ADR 0021). Default: every 15 minutes for a connected tool, every 6 hours for a threat intelligence feed, every night at 03:00 UTC for a managed scan.",
+            "title": "Schedule"
           },
           "secrets": {
             "anyOf": [
@@ -3412,9 +3505,23 @@
             ],
             "description": "Set while scans or collections of this source are under way."
           },
-          "schedule_minutes": {
-            "title": "Schedule Minutes",
-            "type": "integer"
+          "schedule": {
+            "discriminator": {
+              "mapping": {
+                "at": "#/components/schemas/At",
+                "every": "#/components/schemas/Every"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Every"
+              },
+              {
+                "$ref": "#/components/schemas/At"
+              }
+            ],
+            "title": "Schedule"
           },
           "secrets_stored": {
             "description": "Whether credentials are stored. They are never returned: send new ones to replace them.",
@@ -3450,7 +3557,7 @@
           "mode",
           "enabled",
           "status",
-          "schedule_minutes",
+          "schedule",
           "config",
           "secrets_stored"
         ],
@@ -3545,18 +3652,31 @@
             ],
             "title": "Name"
           },
-          "schedule_minutes": {
+          "schedule": {
             "anyOf": [
               {
-                "maximum": 1440.0,
-                "minimum": 5.0,
-                "type": "integer"
+                "discriminator": {
+                  "mapping": {
+                    "at": "#/components/schemas/At",
+                    "every": "#/components/schemas/Every"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Every"
+                  },
+                  {
+                    "$ref": "#/components/schemas/At"
+                  }
+                ]
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Schedule Minutes"
+            "description": "A new schedule. A time of day starts at its next time, not at once.",
+            "title": "Schedule"
           },
           "secrets": {
             "anyOf": [

@@ -79,7 +79,6 @@ export function UploadResults({
               name: connector.display_name,
               mode: "import",
               config: {},
-              schedule_minutes: 15,
             },
           }),
         );

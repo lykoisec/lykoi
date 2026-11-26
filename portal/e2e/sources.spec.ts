@@ -104,6 +104,34 @@ test("the commands to add a machine show only when asked, per platform", async (
   await expect(section.getByRole("button", { name: "Show the commands" })).toBeVisible();
 });
 
+test("a source runs at a time of day on chosen days, in its time zone", async ({ page }) => {
+  await open(page, `/sources/${SOURCE}/settings`);
+  const how = page.getByRole("radiogroup", { name: "Collect how often" });
+  await expect(page.getByLabel("Every", { exact: true })).toHaveValue("15");
+  await expect(page.getByText("Every 15 minutes. Counted from the last run")).toBeVisible();
+
+  await page.getByLabel("Every", { exact: true }).fill("2");
+  await expect(page.getByText("Between 5 minutes and a week.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save schedule" })).toBeDisabled();
+
+  await how.getByRole("radio", { name: "On some days at" }).click();
+  const days = page.getByRole("group", { name: "Days" });
+  for (const day of ["Tue", "Wed", "Thu", "Sat", "Sun"]) {
+    await days.getByText(day, { exact: true }).click();
+    await expect(days.getByRole("checkbox", { name: day })).not.toBeChecked();
+  }
+  await page.getByLabel("Time zone").fill("Europe/Madrid");
+  await expect(
+    page.getByText("Mon, Fri at 03:00 Europe/Madrid. A run started by hand does not move it."),
+  ).toBeVisible();
+  await axe(page);
+  await page.getByRole("button", { name: "Save schedule" }).click();
+  await expect(page.getByText("Collection settings saved")).toBeVisible();
+
+  await page.getByRole("link", { name: "Back to Wazuh (demo)" }).click();
+  await expect(page.getByText("Mon, Fri at 03:00 Europe/Madrid")).toBeVisible();
+});
+
 test("settings delete a source only after a confirmation", async ({ page }) => {
   await open(page, `/sources/${SOURCE}/settings`);
   await expect(page.getByLabel("API user")).toHaveValue("lykoi-reader");

@@ -9,9 +9,11 @@ import { hasScope, useMe } from "../../app/session";
 import { LoadError, Loading, NoPermission } from "../../components/BlockState";
 import { Button } from "../../components/Button";
 import { ConfirmDialog, useToast } from "../../components/Feedback";
-import { Checkbox, TextField } from "../../components/Fields";
+import { Checkbox } from "../../components/Fields";
 import { ConnectForm } from "./ConnectForm";
 import { ManagedForm } from "./ManagedForm";
+import { SchedulePicker } from "./SchedulePicker";
+import type { Schedule } from "./schedule";
 import { useConnectors } from "./data";
 import styles from "./Sources.module.css";
 
@@ -28,10 +30,9 @@ export function SourceSettings() {
       unwrap(await api.GET("/v1/sources/{source_id}", { params: { path: { source_id: id } } })),
   });
   const [confirming, setConfirming] = useState(false);
-  const [schedule, setSchedule] = useState<string | null>(null);
 
   const update = useMutation({
-    mutationFn: async (body: { enabled?: boolean; schedule_minutes?: number }) =>
+    mutationFn: async (body: { enabled?: boolean; schedule?: Schedule }) =>
       unwrap(
         await api.PATCH("/v1/sources/{source_id}", { params: { path: { source_id: id } }, body }),
       ),
@@ -77,7 +78,6 @@ export function SourceSettings() {
   const data = source.data;
   const connector = connectors.data?.find((c) => c.name === data.connector);
   const tool = connector?.display_name ?? data.connector;
-  const minutes = schedule ?? String(data.schedule_minutes);
 
   return (
     <div className={`${styles.page} ${styles.narrow}`}>
@@ -108,24 +108,13 @@ export function SourceSettings() {
             {data.mode === "managed" ? `Scan with ${tool}` : `Collect from ${tool}`}
           </Checkbox>
           <p className={styles.muted}>Turn off to pause without losing the configuration.</p>
-          <form
-            className={styles.inline}
-            onSubmit={(event) => {
-              event.preventDefault();
-              update.mutate({ schedule_minutes: Number(minutes) });
-            }}
-          >
-            <TextField
-              label={data.mode === "managed" ? "Scan every (minutes)" : "Collect every (minutes)"}
-              type="number"
-              value={minutes}
-              onChange={setSchedule}
-              help="Between 5 and 1,440 minutes."
-            />
-            <Button type="submit" isWorking={update.isPending} workingLabel="Saving">
-              Save schedule
-            </Button>
-          </form>
+          <SchedulePicker
+            key={JSON.stringify(data.schedule)}
+            schedule={data.schedule}
+            verb={data.mode === "managed" ? "Scan" : "Collect"}
+            isSaving={update.isPending}
+            onSave={(schedule) => update.mutate({ schedule })}
+          />
         </section>
       )}
 

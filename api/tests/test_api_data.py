@@ -127,7 +127,7 @@ def test_creating_a_source_encrypts_its_credentials(api: Api) -> None:
     body = response.json()
 
     assert response.status_code == 201
-    assert body["status"] == "unknown" and body["schedule_minutes"] == 15
+    assert body["status"] == "unknown" and body["schedule"] == {"kind": "every", "minutes": 15}
     assert body["secrets_stored"] is True
     assert "secrets" not in body and "manager-secret" not in response.text
     with _db(api) as session:
@@ -173,11 +173,13 @@ def test_source_settings_are_validated_by_the_connector(api: Api) -> None:
 def test_updating_listing_and_deleting_sources(api: Api) -> None:
     source = api.call("POST", "/v1/sources", json=WAZUH).json()
     updated = api.call(
-        "PATCH", f"/v1/sources/{source['id']}", json={"enabled": False, "schedule_minutes": 60}
+        "PATCH",
+        f"/v1/sources/{source['id']}",
+        json={"enabled": False, "schedule": {"kind": "every", "minutes": 60}},
     )
 
     assert updated.status_code == 200
-    assert updated.json()["enabled"] is False and updated.json()["schedule_minutes"] == 60
+    assert updated.json()["enabled"] is False and updated.json()["schedule"]["minutes"] == 60
     assert [s["name"] for s in api.get("/v1/sources")["items"]] == ["Lab Wazuh"]
     assert api.call("DELETE", f"/v1/sources/{source['id']}").status_code == 204
     assert api.call("GET", f"/v1/sources/{source['id']}").status_code == 404

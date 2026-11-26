@@ -15,6 +15,7 @@ from typing import Annotated, Any, Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr
 
 from lykoi.connectors.sdk import EntityKind, IngestMode, RelationshipKind, Strength
+from lykoi.core.schedule import Schedule
 
 UNTRUSTED = {"x-lykoi-untrusted": True}
 
@@ -470,7 +471,7 @@ class SourceOut(Model):
     enabled: bool
     status: Literal["unknown", "ok", "error"]
     status_detail: Untrusted | None = None
-    schedule_minutes: int
+    schedule: Schedule
     last_run_at: AwareDatetime | None = None
     last_success_at: AwareDatetime | None = None
     config: dict[str, Any] = Field(description="Connector settings. Never contains credentials.")
@@ -499,12 +500,11 @@ class SourceCreate(Model):
         description="Credentials, as the connector names them. Stored encrypted, never returned.",
         json_schema_extra={"writeOnly": True},
     )
-    schedule_minutes: int | None = Field(
+    schedule: Schedule | None = Field(
         default=None,
-        ge=5,
-        le=1440,
-        description="How often to collect or scan, in minutes. Default: 15 for a connected "
-        "tool, daily (1440) for a managed scan.",
+        description="When to collect or scan (ADR 0021). Default: every 15 minutes for a "
+        "connected tool, every 6 hours for a threat intelligence feed, every night at 03:00 "
+        "UTC for a managed scan.",
     )
 
 
@@ -517,7 +517,10 @@ class SourceUpdate(Model):
         description="Credentials to replace, by name. Those not sent keep their stored value.",
         json_schema_extra={"writeOnly": True},
     )
-    schedule_minutes: int | None = Field(default=None, ge=5, le=1440)
+    schedule: Schedule | None = Field(
+        default=None,
+        description="A new schedule. A time of day starts at its next time, not at once.",
+    )
 
 
 class ConnectionTest(Model):

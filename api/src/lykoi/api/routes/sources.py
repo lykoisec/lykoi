@@ -42,7 +42,7 @@ from lykoi.connectors.sdk import (
     IngestMode,
     ManagedSource,
 )
-from lykoi.core import connectors, jobs
+from lykoi.core import connectors, jobs, schedule
 from lykoi.core.db.models import Import, Job, Source
 from lykoi.core.imports import CHUNK_BYTES, DEFAULT_MAX_BYTES, PostgresStore
 from lykoi.core.secrets import SecretKeyError, decrypt, encrypt
@@ -128,7 +128,7 @@ def _out(source: Source, progress: SourceProgress | None = None) -> SourceOut:
             "enabled": source.enabled,
             "status": source.status,
             "status_detail": source.status_detail,
-            "schedule_minutes": source.schedule_minutes,
+            "schedule": source.schedule,
             "last_run_at": source.last_run_at,
             "last_success_at": source.last_success_at,
             "config": source.config,
@@ -147,12 +147,6 @@ def _live(source: Source) -> SourceLive | None:
     return SourceLive(
         every_seconds=every, last_success_at=source.live_success_at, error=source.live_error
     )
-
-
-# A connected tool is cheap to read often; a managed scan (a whole cloud account, every
-# image) is not, and its findings change slowly.
-EVERY_15_MINUTES = 15
-DAILY = 1440
 
 
 def _check_targets(cls: type, config: dict[str, Any]) -> None:
@@ -270,8 +264,7 @@ async def create_source(body: SourceCreate, principal: SourcesWrite, session: Se
         mode=body.mode.value,
         config=config,
         secrets_encrypted=_encrypt(body.secrets) if body.secrets else None,
-        schedule_minutes=body.schedule_minutes
-        or (DAILY if body.mode == IngestMode.MANAGED else EVERY_15_MINUTES),
+        schedule=(body.schedule or schedule.default_for(cls, body.mode.value)).model_dump(),
     )
     session.add(source)
     try:
@@ -316,8 +309,9 @@ async def update_source(
         source.name = body.name
     if body.enabled is not None:
         source.enabled = body.enabled
-    if body.schedule_minutes is not None:
-        source.schedule_minutes = body.schedule_minutes
+    if body.schedule is not None:
+        source.schedule = body.schedule.model_dump()
+        source.last_scheduled_at = datetime.now(UTC)  # from its next time, not at once
     source.updated_at = func.now()
     try:
         await session.commit()

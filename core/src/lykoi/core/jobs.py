@@ -10,11 +10,11 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, case, func, or_, select, text, update
+from sqlalchemy import ColumnElement, and_, case, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lykoi.connectors.sdk import ManagedSource
-from lykoi.core import connectors
+from lykoi.core import connectors, schedule
 from lykoi.core.db.models import Job, Source
 
 LOCK = timedelta(minutes=30)
@@ -147,24 +147,28 @@ async def recover_stale(session: AsyncSession) -> None:
 
 
 async def schedule_due(session: AsyncSession) -> int:
-    """Queue the work of every enabled source that is due: a collection for a Connect
-    source, one run per target for a managed one. Returns how many jobs."""
+    """Queue the work of every enabled source that is due (ADR 0021): a collection for
+    a Connect source, one run per target for a managed one, plus live passes. Returns
+    how many jobs."""
     now = datetime.now(UTC)
-    due = await session.scalars(
-        select(Source).where(
-            Source.enabled.is_(True),
-            Source.mode.in_(("connect", "managed")),
-            or_(
-                Source.last_run_at.is_(None),
-                Source.last_run_at + Source.schedule_minutes * text("interval '1 minute'") <= now,
-            ),
-        )
+    sources = await session.scalars(
+        select(Source).where(Source.enabled.is_(True), Source.mode.in_(("connect", "managed")))
     )
     queued = await _schedule_live(session, now)
-    for source in due.all():
+    for source in sources.all():
+        when = schedule.due(
+            schedule.parse(source.schedule),
+            now=now,
+            last_run_at=source.last_run_at,
+            last_scheduled_at=source.last_scheduled_at,
+            created_at=source.created_at,
+        )
+        if when is None:
+            continue
         kind = "collect" if source.mode == "connect" else "run"
         if await has_pending(session, source.id, kind):
             continue
+        source.last_scheduled_at = when
         if kind == "collect":
             await enqueue(session, source.id, "collect")
             queued += 1

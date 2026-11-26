@@ -99,7 +99,6 @@ export function ManagedForm({
                 name,
                 mode: "managed",
                 config,
-                schedule_minutes: 1440,
               },
             }),
           );

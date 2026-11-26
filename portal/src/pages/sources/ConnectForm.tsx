@@ -91,7 +91,6 @@ export function ConnectForm({
               mode: "connect",
               config,
               secrets: typed,
-              schedule_minutes: 15,
             },
           }),
         );

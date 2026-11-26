@@ -260,3 +260,31 @@
   gap: var(--space-3);
   margin: 0;
 }
+
+/* The schedule picker (ADR 0021). */
+.schedule {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.days {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Fields with help text below them line up by their labels, not their bottoms. */
+.inline.top {
+  align-items: flex-start;
+}
+
+.days legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+}

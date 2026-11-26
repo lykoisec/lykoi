@@ -92,7 +92,12 @@ class Source(Base):
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """Start of the last successful collection: the next one reads from here."""
-    schedule_minutes: Mapped[int] = mapped_column(Integer, server_default="15")
+    schedule: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, server_default=text("""'{"kind": "every", "minutes": 15}'::jsonb""")
+    )
+    """When it runs (ADR 0021): ``lykoi.core.schedule.Every`` or ``At``."""
+    last_scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """The last scheduled time a run was queued for, for schedules at a time of day."""
     live_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """Start of the last live pass (ADR 0021): events only, between collections."""
     live_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
