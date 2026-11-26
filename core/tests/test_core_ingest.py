@@ -42,7 +42,7 @@ from lykoi.core.db.models import (
 from lykoi.core.ingest import ingest
 from lykoi.core.resolution import resolve_missing
 from lykoi.core.resolve import canonical, resolve, undo
-from lykoi.core.sources import SourceError
+from lykoi.core.sources import SourceError, record_run
 
 FIXTURE = (
     Path(__file__).resolve().parents[2]
@@ -606,6 +606,7 @@ def test_a_live_pass_reads_events_between_collections_and_leaves_no_run(
         session.expire_all()
         failed = await session.get(Source, source)
         assert failed is not None
+        error = failed.live_error
         kept = (await session.scalars(select(Job.kind).where(Job.source_id == source))).all()
         # Failing: the next pass waits five minutes, not 30 s.
         failed.live_at = datetime.now(UTC) - timedelta(minutes=1)
@@ -614,6 +615,12 @@ def test_a_live_pass_reads_events_between_collections_and_leaves_no_run(
         failed.live_at = datetime.now(UTC) - timedelta(minutes=6)
         await session.commit()
         later = await jobs.schedule_due(session)
+        # A collection that works shows the tool answers: the pace comes back.
+        await record_run(session, source, started=datetime.now(UTC), ok=True, detail="ok")
+        session.expire_all()
+        failed = await session.get(Source, source)
+        assert failed is not None
+        recovered = failed.live_error
         # A source whose collection fails gets no live pass at all.
         await session.execute(delete(Job))
         failed.status, failed.live_at = "error", None
@@ -624,6 +631,8 @@ def test_a_live_pass_reads_events_between_collections_and_leaves_no_run(
             "soon": soon,
             "later": later,
             "broken": broken,
+            "recovered": recovered,
+            "error": error,
             "queued": queued,
             "kinds": kinds,
             "never": never,
@@ -647,9 +656,10 @@ def test_a_live_pass_reads_events_between_collections_and_leaves_no_run(
     assert result["again"] == 0
     # The next pass reads from the last one that worked; a failure says why, on the source.
     assert LiveConnector.seen_since[1] == after["live_success_at"] - worker.OVERLAP
-    assert result["failed"].live_error == "The indexer refused the search."
+    assert result["error"] == "The indexer refused the search."
     assert result["kept"] == []  # a failed pass leaves no job either
     assert (result["soon"], result["later"], result["broken"]) == (0, 1, 0)
+    assert result["recovered"] is None
 
 
 def test_a_failing_collection_is_reported_on_the_source(

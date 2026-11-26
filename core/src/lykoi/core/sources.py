@@ -44,5 +44,7 @@ async def record_run(
     }
     if ok:
         values["last_success_at"] = started
+        # The tool answers again: live passes go back to their pace (ADR 0021).
+        values["live_error"] = None
     await session.execute(update(Source).where(Source.id == source_id).values(values))
     await session.commit()
