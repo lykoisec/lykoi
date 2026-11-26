@@ -14,7 +14,7 @@ import { SeverityPill } from "../../components/SeverityPill";
 import { Time } from "../../components/Time";
 import { SourceText } from "../../components/SourceText";
 import { plural } from "../../lib/format";
-import { useAffected, useProblem } from "./data";
+import { STANDING_WORD, standingSummary, useAffected, useProblem } from "./data";
 import { problemId } from "./problem";
 import { References } from "./ProblemPanel";
 import styles from "./ProblemPage.module.css";
@@ -130,7 +130,12 @@ export function ProblemPage() {
 
       <section aria-labelledby="affected" className={styles.section}>
         <h2 id="affected">Affected entities</h2>
-        <p className={styles.muted}>{kindCounts(group.entities_by_kind)}.</p>
+        <p className={styles.muted}>
+          {affected.data
+            ? standingSummary(affected.data.entities)
+            : kindCounts(group.entities_by_kind)}
+          .
+        </p>
         {affected.isPending && <Loading label="Loading affected entities" rows={3} />}
         {affected.data && (
           <table className={styles.table}>
@@ -138,6 +143,7 @@ export function ProblemPage() {
               <tr>
                 <th scope="col">Entity</th>
                 <th scope="col">Kind</th>
+                <th scope="col">Here</th>
                 <th scope="col">First seen here</th>
               </tr>
             </thead>
@@ -153,6 +159,7 @@ export function ProblemPage() {
                     </span>
                   </td>
                   <td>{KIND[entity.kind].one}</td>
+                  <td>{STANDING_WORD[entity.status]}</td>
                   <td>
                     <Time value={entity.first} />
                   </td>
