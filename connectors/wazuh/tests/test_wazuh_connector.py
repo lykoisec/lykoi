@@ -142,6 +142,15 @@ def test_listening_ports_become_services_exposed_by_the_host() -> None:
     assert list(connector().normalize(port)) == []
 
 
+@pytest.mark.parametrize(("process", "name"), [("sshd", "22/tcp (sshd)"), (" ", "22/tcp")])
+def test_a_service_is_named_after_its_process_when_wazuh_knows_it(process: str, name: str) -> None:
+    port = _of("port")[0]
+    data = {**port.data, "local": {"port": 22}, "protocol": "tcp", "process": process}
+    service = connector().entities(port.model_copy(update={"data": data}))[1]
+
+    assert isinstance(service, EntityRef) and service.display_name == name
+
+
 def test_failed_sca_checks_are_compliance_findings() -> None:
     check = _of("sca_check")[0]
     (finding,) = connector().normalize(check)

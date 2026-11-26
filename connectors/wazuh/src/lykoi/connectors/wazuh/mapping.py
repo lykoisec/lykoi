@@ -151,7 +151,7 @@ def _port_entities(instance: str, data: dict[str, Any]) -> list[Ref]:
     port = (data.get("local") or {}).get("port")
     protocol = _str(data.get("protocol")) or "tcp"
     host = host_ref(instance, agent_id, data.get("agent_name"))
-    process = data.get("process")
+    process = _str(data.get("process")).strip() or None  # " " when Wazuh does not know
     service = EntityRef(
         kind=EntityKind.SERVICE,
         identifiers=(
