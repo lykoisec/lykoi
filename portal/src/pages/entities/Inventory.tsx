@@ -73,11 +73,6 @@ export function Inventory() {
         </p>
       </header>
 
-      <p className={styles.note}>
-        Coverage gaps (cloud instances with no agent, images running with a critical CVE) arrive
-        with the Prowler and Trivy connectors.
-      </p>
-
       <nav aria-label="Entity kinds" className={styles.tabs}>
         <KindTab
           label="All"
