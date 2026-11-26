@@ -273,6 +273,30 @@ def test_own_addresses_skips_what_does_not_resolve() -> None:
     assert own_addresses([]) == []
 
 
+def test_a_scan_that_dropped_its_target_fails_instead_of_looking_clean(
+    api: tuple[FakeApi, RunnerApi], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    script = bin_dir / "nuclei"
+    script.write_text(
+        f"#!{sys.executable}\n"
+        "import sys\n"
+        "sys.stderr.write('[INF] Skipped shop.example.com:443 from target list as found "
+        'unresponsive permanently: cause="no address found for host"\\n\')\n'
+    )
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    fake, client = api
+    fake.jobs.append({"id": "job-d", "params": {"target": "https://shop.example.com"}})
+
+    runner(client, tmp_path, cls=NucleiConnector).run_once()
+
+    kind, body = fake.calls[-1]
+    assert kind == "status" and body["status"] == "failed"
+    assert "Nuclei stopped scanning shop.example.com:443" in body["error"]
+
+
 def test_no_output_is_still_a_failure_for_tools_that_always_write(
     api: tuple[FakeApi, RunnerApi], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

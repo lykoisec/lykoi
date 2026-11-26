@@ -220,3 +220,24 @@ def test_a_real_scan_names_the_app_and_finds_its_exposure() -> None:
 def test_a_job_says_which_host_and_port_it_probes(target: str, reached: tuple[str, int]) -> None:
     """The runner finds its own address towards it (ADR 0022)."""
     assert connector().reaches(NucleiJob(target=target)) == [reached]
+
+
+SKIPPED_TARGET = (
+    "\x1b[34mINF\x1b[0m] Skipped sweep-victim:80 from target list as found unresponsive "
+    'permanently: cause="no address found for host"'
+)
+SKIPPED_OTHER_PORT = (
+    "[INF] Skipped sweep-victim:4040 from target list as found unresponsive permanently: "
+    'cause="port closed or filtered" address=sweep-victim:4040'
+)
+
+
+def test_a_dropped_target_makes_the_scan_incomplete_other_ports_do_not() -> None:
+    job = NucleiJob(target="http://sweep-victim")
+
+    reason = connector().incomplete(job, f"{SKIPPED_OTHER_PORT}\n{SKIPPED_TARGET}\n")
+
+    assert reason is not None
+    assert reason.startswith("Nuclei stopped scanning sweep-victim:80: no address found for host.")
+    assert connector().incomplete(job, SKIPPED_OTHER_PORT) is None
+    assert connector().incomplete(job, "[INF] Scan completed in 4m. 21 matches found.") is None

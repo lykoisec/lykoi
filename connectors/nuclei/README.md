@@ -14,6 +14,8 @@ nuclei -u https://shop.example.com -jsonl -o results.jsonl -omit-raw -no-interac
 
 Managed runs exclude the `dos`, `fuzz` and `intrusive` template tags, cap the rate at 50 requests a second, and never use interactsh (`-no-interactsh`), so nothing about the target is sent to ProjectDiscovery's public servers. The runner image carries nuclei-templates 10.5.2, checked against its SHA-256 at build time; updates are off, and bumping them is a reviewed change.
 
+Targets resolve with the runner's own DNS (`-system-resolvers`), so names only internal DNS or Docker know work. Nuclei drops a target for good once a name lookup or connection to it fails, and still exits 0: the runner then fails the run and says why, rather than report a clean scan that would resolve findings it never checked. Docker's embedded DNS can drop lookups under a full scan's load; in a Docker lab, target the address instead.
+
 ## What it brings
 
 | In the results | In Lykoi |

@@ -163,6 +163,10 @@ class Runner:
                 code = self._execute(job_id, argv, workdir, err)
             if code is None:
                 return f"The scan took longer than {int(self.settings.timeout_seconds)} s."
+            if code == 0:
+                gap = self.connector.incomplete(params, _tail(stderr, 20000))
+                if gap:
+                    return gap
             empty = not output.is_file() or output.stat().st_size == 0
             if code == 0 and empty and self.cls.runner.silent_when_clean:
                 output.touch()  # found nothing: an empty file says so

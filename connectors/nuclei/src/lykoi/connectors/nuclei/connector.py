@@ -100,6 +100,14 @@ def _keep(result: dict[str, Any]) -> dict[str, JsonValue]:
     }
 
 
+# "[INF] Skipped shop.example.com:443 from target list as found unresponsive permanently:
+# cause=\"no address found for host\" ..."
+_UNRESPONSIVE = re.compile(
+    r"Skipped (?P<target>\S+) from target list as found unresponsive"
+    r"(?:[^\n]*?cause=\"(?P<cause>[^\"]{1,200})\")?"
+)
+
+
 class NucleiConnector(ManagedSource):
     info: ClassVar[ConnectorInfo] = ConnectorInfo(
         name="nuclei",
@@ -137,6 +145,22 @@ class NucleiConnector(ManagedSource):
             return fatal.removeprefix("[FTL]").strip()[:1000]
         return super().failure_reason(stderr)
 
+    def incomplete(self, params: BaseModel, stderr: str) -> str | None:
+        """Nuclei drops a target it finds unresponsive, one failed name lookup is enough,
+        and still exits 0 with what it found before: not a clean scan. Templates that
+        probe other ports of the host are dropped too when those are closed: that is
+        normal, so only the target's own host and port count."""
+        wanted = {f"{host}:{port}" for host, port in self.reaches(params)}
+        for line in stderr.splitlines():
+            found = _UNRESPONSIVE.search(re.sub(r"\x1b\[[0-9;]*m", "", line))
+            if found and found.group("target") in wanted:
+                cause = found.group("cause") or "it stopped answering"
+                return (
+                    f"Nuclei stopped scanning {found.group('target')}: {cause}. The scan is "
+                    "incomplete. Check that the runner resolves and reaches the target."
+                )[:1000]
+        return None
+
     def build_argv(self, params: BaseModel, output: str) -> list[str]:
         job = NucleiJob.model_validate(params.model_dump())
         return [
@@ -145,7 +169,6 @@ class NucleiConnector(ManagedSource):
             "-o",
             output,
             "-omit-raw",
-            "-silent",
             "-no-color",
             "-no-interactsh",  # nothing about the target leaves the network (ADR 0016)
             "-disable-update-check",

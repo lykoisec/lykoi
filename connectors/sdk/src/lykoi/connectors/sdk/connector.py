@@ -300,6 +300,12 @@ class ManagedSource(FileSource):
         """
         return stderr.strip()[-1000:]
 
+    def incomplete(self, params: BaseModel, stderr: str) -> str | None:
+        """Why a run that exited 0 still did not cover its job, from the tool's stderr, or
+        None. Such a run fails: reported as clean, it would also resolve what it never
+        looked at. None by default."""
+        return None
+
     @abstractmethod
     def build_argv(self, params: BaseModel, output: str) -> list[str]:
         """Build the tool's argument list from validated parameters.
