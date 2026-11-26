@@ -844,6 +844,76 @@ def test_lykois_own_scan_is_suppressed_and_opens_no_incident(fresh_database_url:
     assert result["stats"].opened == 0  # the same evidence opens one without the window
 
 
+def _lab_alert(rule_id: str, **changes: Any) -> RawRecord:
+    """A copy of a lab alert, changed: another moment of the same attack."""
+    found = next(
+        r
+        for r in load_recorded(FIXTURE)
+        if r.kind == "alert" and r.data["rule"]["id"] == rule_id  # type: ignore[index]
+    )
+    data: dict[str, Any] = {**found.data, **changes}
+    observed = datetime.fromisoformat(str(data["timestamp"]).replace("+0000", "+00:00"))
+    return RawRecord(source="wazuh", kind="alert", observed_at=observed, data=data)
+
+
+def _lab_vulnerability(package_version: str) -> RawRecord:
+    """A High vulnerability on the brute-forced host, as after a package upgrade."""
+    found = next(
+        r
+        for r in load_recorded(FIXTURE)
+        if r.kind == "vulnerability"
+        and r.data["agent"]["id"] == "002"  # type: ignore[index]
+        and r.data["vulnerability"]["severity"] in ("High", "Critical")  # type: ignore[index]
+    )
+    data: dict[str, Any] = {**found.data}
+    data["package"] = {**data["package"], "version": package_version}
+    return found.model_copy(update={"data": data})
+
+
+def test_logins_in_different_hours_of_one_break_in_are_one_incident(
+    fresh_database_url: str,
+) -> None:
+    """The lab's login is at 11:22; the same attacker logs in again at 12:05."""
+    again = _lab_alert("40112", id="1763640300.9", timestamp="2026-11-20T12:05:00.000+0000")
+
+    async def scenario(session: AsyncSession) -> list[Incident]:
+        source = await _source(session)
+        await ingest(session, source, _wazuh(), [*load_recorded(FIXTURE), again])
+        await correlate(session, now=NOW + timedelta(minutes=30))
+        return list((await session.scalars(select(Incident))).all())
+
+    (incident,) = run(fresh_database_url, scenario)
+    assert incident.last_seen >= datetime(2026, 11, 20, 12, 5, tzinfo=UTC)
+
+
+def test_a_resolved_incident_reopens_on_new_activity_not_on_patching(
+    fresh_database_url: str,
+) -> None:
+    async def scenario(session: AsyncSession) -> list[str]:
+        source = await _source(session)
+        await ingest(session, source, _wazuh(), load_recorded(FIXTURE))
+        await correlate(session, now=NOW)
+        incident = (await session.scalars(select(Incident))).one()
+        incident.status, incident.resolved_by = "resolved", {"kind": "token", "token_id": "x"}
+        incident.resolved_at = NOW
+        await session.commit()
+        states = [incident.status]
+        # Patched: the package is newer, still vulnerable. A new finding, not new activity.
+        await ingest(session, source, _wazuh(), [_lab_vulnerability("99.0-patched")])
+        await correlate(session, now=NOW)
+        await session.refresh(incident)
+        states.append(incident.status)
+        # The attacker logs in again: that reopens it.
+        login = _lab_alert("40112", id="1763638900.7", timestamp="2026-11-20T11:40:00.000+0000")
+        await ingest(session, source, _wazuh(), [login])
+        await correlate(session, now=NOW)
+        await session.refresh(incident)
+        states.append(incident.status)
+        return states
+
+    assert run(fresh_database_url, scenario) == ["resolved", "resolved", "open"]
+
+
 def test_a_name_that_is_only_an_id_never_replaces_a_real_one(fresh_database_url: str) -> None:
     async def scenario(session: AsyncSession) -> list[str | None]:
         named = await resolve(

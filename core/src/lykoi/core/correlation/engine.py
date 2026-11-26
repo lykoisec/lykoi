@@ -109,13 +109,17 @@ async def _store(
         new = {c.evidence.finding_id for c in match.conditions} - known
         if not new and incident.rule_id == match.rule.id:
             return
+        # What reopens a resolved incident is new activity: tries, a login, a change on
+        # the host. A host's list of open CVEs changes as it is patched; that updates the
+        # explanation, it does not undo a person's decision.
+        activity = {c.evidence.finding_id for c in match.conditions if not c.evidence.state}
         incident.title = title
         incident.rule_id = match.rule.id
         incident.severity_id = max(incident.severity_id, match.rule.severity_id)
         incident.explanation = _explanation(match, extra)
         incident.last_seen = max(incident.last_seen, max(times))
         incident.updated_at = datetime.now(UTC)
-        if incident.status == "resolved" and new:
+        if incident.status == "resolved" and activity - known:
             incident.status, incident.resolved_at, incident.resolved_by = "open", None, None
         stats.updated += 1
     for condition in match.conditions:
@@ -169,11 +173,31 @@ async def _access(
                 rules.KNOWN_THREAT: await rules.access_from_known_threat(session, base),
             },
         )
-        anchor = f"{match.host.id}:{actor.id}:{_bucket(login.finding_time)}"
-        keys.add(anchor)
-        key = f"access:{anchor}"
+        key = await _access_key(session, match.host.id, actor.id, login.finding_time)
+        keys.add(key.removeprefix("access:"))
+        keys.add(f"{match.host.id}:{actor.id}:{_bucket(login.finding_time)}")
         await _store(session, key, match, extra, stats)
     return keys
+
+
+async def _access_key(
+    session: AsyncSession, host_id: uuid.UUID, actor_id: uuid.UUID, login: datetime
+) -> str:
+    """The incident a login continues: the same actor on the same host within the window,
+    whatever its status, so logins at 14:43 and 15:01 are one break-in, not one per hour.
+    Otherwise a new key, from the hour of the login."""
+    prefix = f"access:{host_id}:{actor_id}:"
+    existing = await session.scalar(
+        select(Incident.dedup_key)
+        .where(
+            Incident.dedup_key.startswith(prefix, autoescape=True),
+            Incident.last_seen >= login - rules.WINDOW,
+            Incident.first_seen <= login + rules.WINDOW,
+        )
+        .order_by(Incident.last_seen.desc())
+        .limit(1)
+    )
+    return existing or f"{prefix}{_bucket(login)}"
 
 
 def _hours(start: datetime, end: datetime) -> list[str]:
