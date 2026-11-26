@@ -146,7 +146,7 @@ def test_listening_ports_become_services_exposed_by_the_host() -> None:
 def test_a_service_is_named_after_its_process_when_wazuh_knows_it(process: str, name: str) -> None:
     port = _of("port")[0]
     data = {**port.data, "local": {"port": 22}, "protocol": "tcp", "process": process}
-    service = connector().entities(port.model_copy(update={"data": data}))[1]
+    service = list(connector().entities(port.model_copy(update={"data": data})))[1]
 
     assert isinstance(service, EntityRef) and service.display_name == name
 
