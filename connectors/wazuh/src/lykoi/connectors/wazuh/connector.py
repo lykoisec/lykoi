@@ -163,11 +163,28 @@ class WazuhConnector(ApiSource):
                 source = hit["_source"]
                 detected = (source.get("vulnerability") or {}).get("detected_at")
                 yield self._record("vulnerability", source, _parse_time(detected, now))
-            async for hit in client.indexer_search(
-                ALERTS_INDEX, self.alert_query(alerts_since), [{"timestamp": "asc"}, {"id": "asc"}]
-            ):
-                source = hit["_source"]
-                yield self._record("alert", source, _parse_time(source.get("timestamp"), now))
+            async for record in self._alerts(client, alerts_since, now):
+                yield record
+
+    # Alerts every 30 s between full collections: a break-in reaches correlation within
+    # a minute, while inventory and vulnerabilities stay on the source's schedule.
+    live_seconds: ClassVar[int | None] = 30
+
+    async def collect_live(self, *, since: datetime | None = None) -> AsyncIterator[RawRecord]:
+        now = datetime.now(UTC)
+        alerts_since = since or now - timedelta(hours=self.settings.initial_lookback_hours)
+        async with self._client() as client:
+            async for record in self._alerts(client, alerts_since, now):
+                yield record
+
+    async def _alerts(
+        self, client: WazuhClient, since: datetime, now: datetime
+    ) -> AsyncIterator[RawRecord]:
+        async for hit in client.indexer_search(
+            ALERTS_INDEX, self.alert_query(since), [{"timestamp": "asc"}, {"id": "asc"}]
+        ):
+            source = hit["_source"]
+            yield self._record("alert", source, _parse_time(source.get("timestamp"), now))
 
     def alert_query(self, since: datetime) -> dict[str, Any]:
         """Alerts since ``since`` at or above the minimum level, without ignored rules.

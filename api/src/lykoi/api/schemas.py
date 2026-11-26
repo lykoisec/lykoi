@@ -450,6 +450,18 @@ class EnrolmentOut(Model):
     notes: list[str]
 
 
+class SourceLive(Model):
+    """A Connect source's live pass (ADR 0021): its events, read between collections."""
+
+    every_seconds: int
+    last_success_at: AwareDatetime | None = Field(
+        default=None, description="Start of the last pass that worked."
+    )
+    error: Untrusted | None = Field(
+        default=None, description="Why the last pass failed, until one works again."
+    )
+
+
 class SourceOut(Model):
     id: uuid.UUID
     connector: str
@@ -465,6 +477,9 @@ class SourceOut(Model):
     secrets_stored: bool = Field(
         description="Whether credentials are stored. They are never returned: send new ones "
         "to replace them."
+    )
+    live: SourceLive | None = Field(
+        default=None, description="Set when the connector reads its events between collections."
     )
     progress: SourceProgress | None = Field(
         default=None, description="Set while scans or collections of this source are under way."

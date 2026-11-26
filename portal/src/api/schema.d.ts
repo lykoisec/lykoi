@@ -2272,6 +2272,24 @@ export interface components {
                 [key: string]: string;
             } | null;
         };
+        /**
+         * SourceLive
+         * @description A Connect source's live pass (ADR 0021): its events, read between collections.
+         */
+        SourceLive: {
+            /**
+             * Error
+             * @description Why the last pass failed, until one works again.
+             */
+            error?: string | null;
+            /** Every Seconds */
+            every_seconds: number;
+            /**
+             * Last Success At
+             * @description Start of the last pass that worked.
+             */
+            last_success_at?: string | null;
+        };
         /** SourceOut */
         SourceOut: {
             /**
@@ -2294,6 +2312,8 @@ export interface components {
             last_run_at?: string | null;
             /** Last Success At */
             last_success_at?: string | null;
+            /** @description Set when the connector reads its events between collections. */
+            live?: components["schemas"]["SourceLive"] | null;
             mode: components["schemas"]["IngestMode"];
             /** Name */
             name: string;

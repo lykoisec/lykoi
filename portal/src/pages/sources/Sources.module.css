@@ -49,6 +49,12 @@
   font: var(--text-h3);
 }
 
+.liveError {
+  color: var(--danger);
+  font: var(--text-caption);
+  overflow-wrap: anywhere;
+}
+
 /* Links styled as buttons: the amber one is the screen's single primary action. */
 .primaryLink,
 .secondaryLink {

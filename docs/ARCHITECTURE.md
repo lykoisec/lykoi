@@ -47,7 +47,7 @@ Connectors are read-only. Response actions live behind a separate, explicitly pe
 ### Ingest and the worker (`core/`)
 
 - Connectors are discovered through the `lykoi.connectors` Python entry point, so the core never imports one.
-- The **worker** (`python -m lykoi.core.worker`) queues a collection for each enabled Connect source when it is due, claims jobs from the PostgreSQL queue with `SKIP LOCKED`, and records each run's outcome and summary on the source. A collection reads from the start of the last successful one, minus a five-minute overlap.
+- The **worker** (`python -m lykoi.core.worker`) queues a collection for each enabled Connect source when it is due, claims jobs from the PostgreSQL queue with `SKIP LOCKED`, and records each run's outcome and summary on the source. A collection reads from the start of the last successful one, minus a five-minute overlap. Between collections, a connector with a live pass (Wazuh: new alerts every 30 seconds) gets a short `live` job that reads only new events and correlates them at once ([ADR 0021](adr/0021-collection-cadence.md)).
 - **Ingest** resolves each record's entities (ADR 0004), stores relationships, and stores findings deduplicated per source by their OCSF `finding_info.uid`, linked to the entities with their role. A record that fails to map is skipped and counted; it never stops a sync.
 - Source credentials are encrypted at rest with `LYKOI_SECRET_KEY` and never returned by the API.
 

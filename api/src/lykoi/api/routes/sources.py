@@ -28,6 +28,7 @@ from lykoi.api.schemas import (
     JobOut,
     Page,
     SourceCreate,
+    SourceLive,
     SourceOut,
     SourceProgress,
     SourceUpdate,
@@ -55,6 +56,8 @@ CHECK_TIMEOUT = 20.0
 
 
 ACTIVE = ("queued", "running")
+# A live pass every 30 s (ADR 0021) is not a run: it never shows as one.
+RUNS = Job.kind != "live"
 
 
 async def _progress(
@@ -68,7 +71,7 @@ async def _progress(
         (
             await session.execute(
                 select(Job.source_id, func.min(Job.created_at))
-                .where(Job.source_id.in_(source_ids), Job.status.in_(ACTIVE))
+                .where(Job.source_id.in_(source_ids), Job.status.in_(ACTIVE), RUNS)
                 .group_by(Job.source_id)
             )
         ).all()
@@ -78,7 +81,7 @@ async def _progress(
     for source_id, since in starts.items():
         jobs = (
             await session.scalars(
-                select(Job).where(Job.source_id == source_id, Job.created_at >= since)
+                select(Job).where(Job.source_id == source_id, Job.created_at >= since, RUNS)
             )
         ).all()
         left: list[float] = []
@@ -91,6 +94,7 @@ async def _progress(
                     .where(
                         Job.source_id == source_id,
                         Job.status == "succeeded",
+                        RUNS,
                         Job.params == job.params,
                         Job.created_at < since,
                     )
@@ -129,8 +133,19 @@ def _out(source: Source, progress: SourceProgress | None = None) -> SourceOut:
             "last_success_at": source.last_success_at,
             "config": source.config,
             "secrets_stored": source.secrets_encrypted is not None,
+            "live": _live(source),
             "progress": progress,
         }
+    )
+
+
+def _live(source: Source) -> SourceLive | None:
+    cls = connectors.get(source.connector)
+    every = getattr(cls, "live_seconds", None) if source.mode == "connect" else None
+    if not every:
+        return None
+    return SourceLive(
+        every_seconds=every, last_success_at=source.live_success_at, error=source.live_error
     )
 
 
@@ -416,7 +431,7 @@ async def list_runs(
 ) -> Page[JobOut]:
     """Runs of a source (collections, scans and imports), newest first, with what each did."""
     await _get(session, source_id)
-    query = select(Job).where(Job.source_id == source_id)
+    query = select(Job).where(Job.source_id == source_id, RUNS)
     total = await count_of(session, query) if count else None
     after = decode(cursor, 2)
     if after:

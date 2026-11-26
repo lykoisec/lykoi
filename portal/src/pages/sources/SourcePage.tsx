@@ -194,6 +194,7 @@ export function SourcePage() {
                 ? `Every ${plural(data.schedule_minutes, "minute")}`
                 : "Paused"}
           </span>
+          {data.live && data.enabled && <LiveLine live={data.live} />}
         </div>
         <div>
           <span className={styles.label}>Last good run</span>
@@ -297,5 +298,28 @@ export function SourcePage() {
         </section>
       )}
     </div>
+  );
+}
+
+/** Events read between collections (ADR 0021): how often, and whether the last pass worked. */
+function LiveLine({ live }: { live: Schemas["SourceLive"] }) {
+  if (live.error) {
+    return (
+      <span className={styles.liveError}>
+        Alerts every {live.every_seconds} s are failing: {live.error}
+      </span>
+    );
+  }
+  return (
+    <span className={styles.label}>
+      Alerts every {live.every_seconds} s
+      {live.last_success_at ? (
+        <>
+          , last read <Time value={live.last_success_at} lower />
+        </>
+      ) : (
+        ", after the first collection"
+      )}
+    </span>
   );
 }

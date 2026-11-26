@@ -202,6 +202,17 @@ class ApiSource(Connector):
                 ``None`` reads everything the source makes available.
         """
 
+    live_seconds: ClassVar[int | None] = None
+    """For a source of events that should reach correlation within a minute (Wazuh
+    alerts): how often ``collect_live`` runs, between full collections (ADR 0021).
+    ``None``: the source has no live pass."""
+
+    def collect_live(self, *, since: datetime | None = None) -> AsyncIterator[RawRecord]:
+        """Read only the events new since ``since``: a short, cheap read run every
+        ``live_seconds``. Never state (inventory, vulnerabilities, checks): a live pass
+        does not resolve anything, the full ``collect`` does."""
+        raise NotImplementedError(f"{self.info.name} has no live pass")
+
 
 class FileSource(Connector):
     """Import mode: parse a results file pushed to the Lykoi API."""

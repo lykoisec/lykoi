@@ -41,6 +41,7 @@ from lykoi.core.db.models import (
 from lykoi.core.ingest import ingest
 from lykoi.core.resolution import resolve_missing
 from lykoi.core.resolve import canonical, resolve, undo
+from lykoi.core.sources import SourceError
 
 FIXTURE = (
     Path(__file__).resolve().parents[2]
@@ -541,6 +542,94 @@ def test_the_worker_collects_and_records_the_run(
         "relationships": 0,
         "resolved": 0,
     }
+
+
+class LiveConnector(FlakyConnector):
+    """Events every 30 s between collections (ADR 0021)."""
+
+    info = ConnectorInfo(name="live", version="0", supported_source_versions="*")
+    live_seconds: ClassVar[int | None] = 30
+    seen_since: ClassVar[list[datetime | None]] = []
+    fail: ClassVar[bool] = False
+
+    async def collect_live(self, *, since: datetime | None = None) -> AsyncIterator[RawRecord]:
+        self.seen_since.append(since)
+        if self.fail:
+            raise SourceError("The indexer refused the search.")
+        for record in self.records:
+            yield record
+
+
+def test_a_live_pass_reads_events_between_collections_and_leaves_no_run(
+    fresh_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LYKOI_SECRET_KEY", KEY)
+    LiveConnector.records = [RawRecord(source="live", kind="ok", observed_at=NOW, data={"n": 9})]
+    LiveConnector.seen_since, LiveConnector.fail = [], False
+    monkeypatch.setattr(
+        connectors, "available", lambda: {"live": LiveConnector, "flaky": FlakyConnector}
+    )
+    collected = datetime.now(UTC) - timedelta(minutes=1)
+
+    async def scenario(session: AsyncSession) -> dict[str, Any]:
+        never = await _source(session, "flaky", secrets_encrypted=secrets.encrypt({}, KEY))
+        source = await _source(
+            session,
+            "live",
+            secrets_encrypted=secrets.encrypt({}, KEY),
+            last_run_at=collected,
+            last_success_at=collected,
+        )
+        factory = async_sessionmaker(session.bind, expire_on_commit=False)
+        queued = await jobs.schedule_due(session)  # the new source collects; the other goes live
+        kinds = {
+            (sid, kind) for sid, kind in await session.execute(select(Job.source_id, Job.kind))
+        }
+        while await worker.run_once(factory, "test-worker"):
+            pass
+        session.expire_all()
+        row = await session.get(Source, source)
+        assert row is not None
+        after = {
+            "live_success_at": row.live_success_at,
+            "live_error": row.live_error,
+            "last_run_at": row.last_run_at,
+        }
+        left = (await session.scalars(select(Job.kind).where(Job.source_id == source))).all()
+        again = await jobs.schedule_due(session)  # passed just now: not due yet
+        LiveConnector.fail = True
+        row.live_at = datetime.now(UTC) - timedelta(minutes=1)
+        await session.commit()
+        await jobs.schedule_due(session)
+        await worker.run_once(factory, "test-worker")
+        session.expire_all()
+        failed = await session.get(Source, source)
+        return {
+            "queued": queued,
+            "kinds": kinds,
+            "never": never,
+            "source": source,
+            "after": after,
+            "left": left,
+            "again": again,
+            "failed": failed,
+        }
+
+    result = run(fresh_database_url, scenario)
+    source = result["source"]
+
+    assert result["queued"] == 2
+    assert result["kinds"] == {(result["never"], "collect"), (source, "live")}
+    assert LiveConnector.seen_since[0] == collected - worker.OVERLAP
+    after = result["after"]
+    assert after["live_success_at"] is not None and after["live_error"] is None
+    assert after["last_run_at"] == collected  # a live pass is not a run
+    assert result["left"] == []  # nor is it kept as one
+    assert result["again"] == 0
+    # The next pass reads from the last one that worked; a failure says why, on the source.
+    assert LiveConnector.seen_since[1] == after["live_success_at"] - worker.OVERLAP
+    assert result["failed"].live_error == "The indexer refused the search."
+    assert result["failed"].status == "unknown"  # left to full collections to say
 
 
 def test_a_failing_collection_is_reported_on_the_source(

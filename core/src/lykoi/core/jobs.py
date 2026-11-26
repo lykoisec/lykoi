@@ -24,7 +24,7 @@ MAX_ATTEMPTS = 3
 
 # A managed run whose runner pushed its file: the worker parses it under the same job.
 RUN_WITH_FILE = and_(Job.kind == "run", Job.params.has_key("import_id"))
-FOR_WORKER = or_(Job.kind.in_(("collect", "import")), RUN_WITH_FILE)
+FOR_WORKER = or_(Job.kind.in_(("collect", "live", "import")), RUN_WITH_FILE)
 
 
 async def enqueue(
@@ -160,7 +160,7 @@ async def schedule_due(session: AsyncSession) -> int:
             ),
         )
     )
-    queued = 0
+    queued = await _schedule_live(session, now)
     for source in due.all():
         kind = "collect" if source.mode == "connect" else "run"
         if await has_pending(session, source.id, kind):
@@ -171,4 +171,30 @@ async def schedule_due(session: AsyncSession) -> int:
         else:
             queued += len(await queue_runs(session, source))
     await session.commit()
+    return queued
+
+
+async def _schedule_live(session: AsyncSession, now: datetime) -> int:
+    """Queue a live pass (ADR 0021) for every enabled Connect source whose connector has
+    one and is due, unless a collection or a live pass of it is already waiting or
+    running: a collection reads the same events, and two at once would race."""
+    queued = 0
+    sources = await session.scalars(
+        select(Source).where(Source.enabled.is_(True), Source.mode == "connect")
+    )
+    for source in sources.all():
+        cls = connectors.get(source.connector)
+        every = getattr(cls, "live_seconds", None) if cls is not None else None
+        if not every:
+            continue
+        if source.live_at is not None and source.live_at + timedelta(seconds=every) > now:
+            continue
+        if source.last_success_at is None:
+            continue  # the first collection reads the lookback; live passes follow it
+        if await has_pending(session, source.id, "live") or await has_pending(
+            session, source.id, "collect"
+        ):
+            continue
+        await enqueue(session, source.id, "live")
+        queued += 1
     return queued

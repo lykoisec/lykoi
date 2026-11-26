@@ -79,6 +79,7 @@ test("a source shows its runs and configuration, never its credentials", async (
   await expect(page.getByRole("table")).toContainText("10,385 new findings");
   await expect(page.getByText("Stored, never shown")).toBeVisible();
   await expect(page.getByText("https://wazuh.demo.invalid:55000/")).toBeVisible();
+  await expect(page.getByText(/^Alerts every 30 s, last read/)).toBeVisible();
   await page.getByRole("button", { name: "Collect now" }).click();
   await expect(page.getByText("Collection queued")).toBeVisible();
   await axe(page);

@@ -14,6 +14,8 @@ Reads from Wazuh 4.8 or newer (tested with 4.14.9). Read-only, in Connect mode.
 | Vulnerabilities | Indexer, `wazuh-states-vulnerabilities-*` | OCSF Detection Findings with the CVE and package |
 | Alerts at or above `min_alert_level`, and those with a technique correlation reads (T1110, T1078, T1098, T1136) at any level | Indexer, `wazuh-alerts-4.x-*` | OCSF Detection Findings, linked to the host (affected), the source IP (actor) and the target user. A successful login (group `authentication_success`, or MITRE T1078 as on rule 40112) means the user `logged_into` the host; the source IP is `connected_to` the agent's address |
 
+Alerts also have a live pass: every 30 seconds, between collections, Lykoi reads only the alerts new since the last pass, in one indexer query, and correlates them at once. Agents, inventory and vulnerabilities follow the source's schedule ([ADR 0021](../../docs/adr/0021-collection-cadence.md)).
+
 The graph these build is described in [ADR 0015](../../docs/adr/0015-context-graph.md).
 
 ## Settings

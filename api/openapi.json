@@ -3296,6 +3296,47 @@
         "title": "SourceCreate",
         "type": "object"
       },
+      "SourceLive": {
+        "additionalProperties": false,
+        "description": "A Connect source's live pass (ADR 0021): its events, read between collections.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string",
+                "x-lykoi-untrusted": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the last pass failed, until one works again.",
+            "title": "Error"
+          },
+          "every_seconds": {
+            "title": "Every Seconds",
+            "type": "integer"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Start of the last pass that worked.",
+            "title": "Last Success At"
+          }
+        },
+        "required": [
+          "every_seconds"
+        ],
+        "title": "SourceLive",
+        "type": "object"
+      },
       "SourceOut": {
         "additionalProperties": false,
         "properties": {
@@ -3341,6 +3382,17 @@
               }
             ],
             "title": "Last Success At"
+          },
+          "live": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceLive"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the connector reads its events between collections."
           },
           "mode": {
             "$ref": "#/components/schemas/IngestMode"

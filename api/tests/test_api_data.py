@@ -136,6 +136,26 @@ def test_creating_a_source_encrypts_its_credentials(api: Api) -> None:
     assert api.call("POST", "/v1/sources", json=WAZUH).status_code == 409
 
 
+def test_a_live_pass_shows_on_its_source_and_never_as_a_run(api: Api) -> None:
+    """Wazuh alerts are read every 30 s between collections (ADR 0021)."""
+    created = api.call("POST", "/v1/sources", json=WAZUH).json()
+    with _db(api) as session:
+        session.add(Job(source_id=uuid.UUID(created["id"]), kind="live", status="queued"))
+        session.execute(update(Source).values(live_error="The indexer refused the search."))
+        session.commit()
+
+    source = api.call("GET", f"/v1/sources/{created['id']}").json()
+    runs = api.call("GET", f"/v1/sources/{created['id']}/runs", params={"count": "true"}).json()
+
+    assert source["live"] == {
+        "every_seconds": 30,
+        "last_success_at": None,
+        "error": "The indexer refused the search.",
+    }
+    assert source["progress"] is None  # a live pass is not a collection under way
+    assert runs["total"] == 0
+
+
 def test_source_settings_are_validated_by_the_connector(api: Api) -> None:
     bad_url = api.call(
         "POST", "/v1/sources", json={**WAZUH, "config": {**WAZUH["config"], "manager_url": "nope"}}

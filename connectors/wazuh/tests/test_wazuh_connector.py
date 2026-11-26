@@ -590,3 +590,25 @@ def test_the_inventory_keeps_only_what_names_something(serial: str, instance: bo
     stored = json.dumps([r.data for r in records])
     for dropped in ("password", "netmask", "cpu", "daemon", "VMware"):
         assert dropped not in stored
+
+
+# The live pass (ADR 0021)
+
+
+def test_the_live_pass_reads_only_new_alerts() -> None:
+    fake = FakeWazuh()
+    wazuh = WazuhConnector.build(CONFIG, SECRETS)
+    wazuh.transport = httpx.MockTransport(fake)
+    since = datetime(2026, 11, 26, 13, 0, tzinfo=UTC)
+
+    async def run() -> list[RawRecord]:
+        return [r async for r in wazuh.collect_live(since=since)]
+
+    records = asyncio.run(run())
+
+    assert WazuhConnector.live_seconds == 30
+    assert {r.kind for r in records} == {"alert"}
+    # One search, on the alerts index, from the cursor: no agents, inventory or CVEs.
+    (search,) = fake.searches
+    assert {"range": {"timestamp": {"gte": since.isoformat()}}} in search["query"]["bool"]["filter"]
+    assert fake.tokens_issued == 0  # the manager API is not called at all

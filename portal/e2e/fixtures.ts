@@ -29,6 +29,7 @@ export function source(overrides: Record<string, unknown> = {}): Record<string, 
       verify_tls: true,
     },
     secrets_stored: true,
+    live: { every_seconds: 30, last_success_at: "2026-11-21T11:59:30Z", error: null },
     ...overrides,
   };
 }

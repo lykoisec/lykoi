@@ -93,6 +93,12 @@ class Source(Base):
     last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """Start of the last successful collection: the next one reads from here."""
     schedule_minutes: Mapped[int] = mapped_column(Integer, server_default="15")
+    live_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Start of the last live pass (ADR 0021): events only, between collections."""
+    live_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    """Start of the last live pass that worked: the next one reads from here."""
+    live_error: Mapped[str | None] = mapped_column(Text)
+    """Why the last live pass failed, until one works again."""
     created_at: Mapped[datetime] = _now()
     updated_at: Mapped[datetime] = _now()
 
@@ -382,7 +388,7 @@ class Job(Base):
 
     __tablename__ = "jobs"
     __table_args__ = (
-        CheckConstraint(_one_of("kind", ("collect", "import", "run")), name="kind"),
+        CheckConstraint(_one_of("kind", ("collect", "live", "import", "run")), name="kind"),
         CheckConstraint(
             _one_of("status", ("queued", "running", "succeeded", "failed", "cancelled")),
             name="status",

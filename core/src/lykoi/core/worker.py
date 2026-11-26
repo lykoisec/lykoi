@@ -17,6 +17,7 @@ import socket
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import delete, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from lykoi.connectors.sdk import ApiSource, FileSource, IntelSource
@@ -114,6 +115,53 @@ async def run_collect(factory: async_sessionmaker[AsyncSession], job: Job) -> No
         log.info("collected source %s: %s", source_id, stats.summary())
 
 
+async def run_live(factory: async_sessionmaker[AsyncSession], job: Job) -> None:
+    """A live pass (ADR 0021): the events new since the last one, correlated at once.
+    A pass that works leaves no run behind: one every 30 s would bury the real ones."""
+    started = job.started_at or datetime.now(UTC)
+    async with factory() as session:
+        source = await session.get(Source, job.source_id)
+        if source is None:
+            await jobs.finish(session, job.id, error="The source no longer exists.")
+            return
+        source_id = source.id
+        cursor = source.live_success_at or source.last_success_at
+        source.live_at = started
+        await session.commit()
+        try:
+            connector = build(source)
+            if not isinstance(connector, ApiSource) or not connector.live_seconds:
+                raise SourceError(f"The {source.connector} connector has no live pass.")
+            stats = await ingest(
+                session,
+                source_id,
+                connector,
+                connector.collect_live(since=cursor - OVERLAP if cursor else None),
+                collected_at=started,
+                job_id=job.id,
+            )
+        except Exception as error:
+            await session.rollback()
+            detail = str(error) if isinstance(error, SourceError) else f"Live pass failed: {error}"
+            log.warning("live pass for source %s failed: %s", source_id, detail)
+            await session.execute(
+                update(Source).where(Source.id == source_id).values(live_error=detail)
+            )
+            await jobs.finish(session, job.id, error=detail)
+            return
+        if stats.records:
+            await _correlate(session, source_id, started)
+        await session.execute(
+            update(Source)
+            .where(Source.id == source_id)
+            .values(live_success_at=started, live_error=None)
+        )
+        await session.execute(delete(Job).where(Job.id == job.id))
+        await session.commit()
+        if stats.records:
+            log.info("live pass for source %s: %s", source_id, stats.summary())
+
+
 def _max_expanded() -> int:
     return int(os.environ.get("LYKOI_IMPORT_MAX_EXPANDED_BYTES", DEFAULT_MAX_EXPANDED_BYTES))
 
@@ -184,7 +232,7 @@ async def run_import(factory: async_sessionmaker[AsyncSession], job: Job) -> Non
         log.info("imported %s into source %s: %s", import_id, source_id, stats.summary())
 
 
-RUNNERS = {"collect": run_collect, "import": run_import, "run": run_import}
+RUNNERS = {"collect": run_collect, "live": run_live, "import": run_import, "run": run_import}
 
 
 async def run_once(factory: async_sessionmaker[AsyncSession], worker_id: str) -> bool:
