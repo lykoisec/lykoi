@@ -16,6 +16,7 @@ import httpx
 from pydantic import BaseModel
 
 from lykoi.connectors.sdk import (
+    CORRELATED_TECHNIQUES,
     ApiSource,
     CheckCode,
     CheckFailed,
@@ -169,12 +170,20 @@ class WazuhConnector(ApiSource):
                 yield self._record("alert", source, _parse_time(source.get("timestamp"), now))
 
     def alert_query(self, since: datetime) -> dict[str, Any]:
-        """Alerts since ``since`` at or above the minimum level, without ignored rules."""
+        """Alerts since ``since`` at or above the minimum level, without ignored rules.
+
+        Alerts with a technique correlation reads come whatever their level: a failed
+        login is level 5 and a successful one level 3, and together they are a break-in.
+        """
+        wanted: list[dict[str, Any]] = [
+            {"range": {"rule.level": {"gte": self.settings.min_alert_level}}},
+            *({"prefix": {"rule.mitre.id": t}} for t in CORRELATED_TECHNIQUES),
+        ]
         query: dict[str, Any] = {
             "bool": {
                 "filter": [
                     {"range": {"timestamp": {"gte": since.isoformat()}}},
-                    {"range": {"rule.level": {"gte": self.settings.min_alert_level}}},
+                    {"bool": {"should": wanted, "minimum_should_match": 1}},
                 ]
             }
         }

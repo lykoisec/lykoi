@@ -12,7 +12,7 @@ Reads from Wazuh 4.8 or newer (tested with 4.14.9). Read-only, in Connect mode.
 | Listening ports (syscollector) | Server API | `service` entities that the host `exposes` |
 | Failed SCA checks | Server API | OCSF Compliance Findings |
 | Vulnerabilities | Indexer, `wazuh-states-vulnerabilities-*` | OCSF Detection Findings with the CVE and package |
-| Alerts at or above `min_alert_level` | Indexer, `wazuh-alerts-4.x-*` | OCSF Detection Findings, linked to the host (affected), the source IP (actor) and the target user. A successful login (group `authentication_success`, or MITRE T1078 as on rule 40112) means the user `logged_into` the host; the source IP is `connected_to` the agent's address |
+| Alerts at or above `min_alert_level`, and those with a technique correlation reads (T1110, T1078, T1098, T1136) at any level | Indexer, `wazuh-alerts-4.x-*` | OCSF Detection Findings, linked to the host (affected), the source IP (actor) and the target user. A successful login (group `authentication_success`, or MITRE T1078 as on rule 40112) means the user `logged_into` the host; the source IP is `connected_to` the agent's address |
 
 The graph these build is described in [ADR 0015](../../docs/adr/0015-context-graph.md).
 
@@ -27,7 +27,7 @@ The graph these build is described in [ADR 0015](../../docs/adr/0015-context-gra
 | `network_scope` | this deployment | The network the agents' private addresses live in, if another source sees the same network, for example `aws:subnet-0abc` for an AWS subnet. Empty: they stay in this deployment's own network, so `10.0.1.5` here is never joined to a `10.0.1.5` elsewhere |
 | `ca_cert_pem` | | PEM of the CA that signed the certificates |
 | `verify_tls` | `true` | Turn off only for labs with self-signed certificates. The connection test says so |
-| `min_alert_level` | `7` | Alerts below this rule level are ignored |
+| `min_alert_level` | `7` | Alerts below this rule level are ignored, except logins, failed logins and account changes: a failed SSH login is level 5 and a successful one level 3, and correlation needs both |
 | `ignore_rule_ids` | `[]` | Alert rules to skip, for known and accepted noise |
 | `initial_lookback_hours` | `24` | How far back the first collection reads alerts |
 | `agent_address` | | The address agents reach the manager at, for the enrolment commands |

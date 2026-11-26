@@ -11,6 +11,7 @@ from sqlalchemy import and_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from lykoi.connectors.sdk.attack import BRUTE_FORCE, VALID_ACCOUNTS
 from lykoi.core.correlation import paths, rules
 from lykoi.core.correlation.evidence import Evidence, indicator_matches, with_techniques
 from lykoi.core.correlation.rules import Condition, Match
@@ -155,7 +156,7 @@ async def _access(
     session: AsyncSession, since: datetime | None, stats: CorrelationStats
 ) -> set[str]:
     keys: set[str] = set()
-    for login in await with_techniques(session, rules.VALID_ACCOUNTS, start=since):
+    for login in await with_techniques(session, VALID_ACCOUNTS, start=since):
         base = await rules.access_after_brute_force(session, login)
         if base is None or base.actor is None:
             continue
@@ -221,7 +222,7 @@ async def _brute_force(
 ) -> None:
     attempts: dict[tuple[uuid.UUID, uuid.UUID], list[Evidence]] = defaultdict(list)
     roles = {}
-    for attempt in await with_techniques(session, rules.BRUTE_FORCE, start=since):
+    for attempt in await with_techniques(session, BRUTE_FORCE, start=since):
         hosts = attempt.with_role("affected", "host")
         actors = attempt.with_role("actor", "ip")
         if not hosts or not actors:
@@ -251,7 +252,7 @@ async def _threat_logins(
     session: AsyncSession, since: datetime | None, covered: set[str], stats: CorrelationStats
 ) -> None:
     """A login from a listed address, with no brute force before it: its own incident."""
-    for login in await with_techniques(session, rules.VALID_ACCOUNTS, start=since):
+    for login in await with_techniques(session, VALID_ACCOUNTS, start=since):
         hosts, actors = login.with_role("affected", "host"), login.with_role("actor", "ip")
         if not hosts or not actors:
             continue

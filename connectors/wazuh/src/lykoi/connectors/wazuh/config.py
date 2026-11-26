@@ -61,7 +61,10 @@ class WazuhConfig(BaseModel):
         default=7,
         ge=0,
         le=16,
-        description="Ignore alerts below this rule level.",
+        description=(
+            "Ignore alerts below this rule level, except logins, failed logins and account "
+            "changes, which correlation needs whatever their level."
+        ),
     )
     ignore_rule_ids: list[str] = Field(
         title="Rules to ignore",

@@ -641,6 +641,49 @@ def test_the_lab_brute_force_becomes_an_incident_with_risk(fresh_database_url: s
     assert result["risky"] > 0
 
 
+def test_an_account_created_after_the_break_in_makes_it_persistence(
+    fresh_database_url: str,
+) -> None:
+    """Wazuh's "New user added to the system" is ATT&CK T1136 (Create Account), not
+    T1098: both are persistence, ten minutes after the lab's break-in."""
+    login = next(
+        r
+        for r in load_recorded(FIXTURE)
+        if r.kind == "alert" and r.data["rule"]["id"] == "40112"  # type: ignore[index, call-overload]
+    )
+    data: dict[str, Any] = dict(login.data)
+    data.update(
+        id="1763638000.1",
+        timestamp="2026-11-20T11:32:09.678+0000",
+        rule={
+            "id": "5902",
+            "level": 8,
+            "description": "New user added to the system.",
+            "groups": ["syslog", "adduser"],
+            "mitre": {"id": ["T1136"], "technique": ["Create Account"]},
+        },
+        data={"dstuser": "support2"},
+    )
+    added = RawRecord(
+        source="wazuh",
+        kind="alert",
+        observed_at=datetime(2026, 11, 20, 11, 32, 9, tzinfo=UTC),
+        data=data,
+    )
+
+    async def scenario(session: AsyncSession) -> Incident:
+        source = await _source(session)
+        await ingest(session, source, _wazuh(), [*load_recorded(FIXTURE), added])
+        await correlate(session, now=NOW)
+        return (await session.scalars(select(Incident))).one()
+
+    incident = run(fresh_database_url, scenario)
+
+    assert incident.rule_id == "lykoi.persistence-after-access"
+    persistence = [c for c in incident.explanation["conditions"] if c["name"] == "Persistence"]
+    assert [c["title"] for c in persistence] == ["New user added to the system."]
+
+
 def test_a_name_that_is_only_an_id_never_replaces_a_real_one(fresh_database_url: str) -> None:
     async def scenario(session: AsyncSession) -> list[str | None]:
         named = await resolve(

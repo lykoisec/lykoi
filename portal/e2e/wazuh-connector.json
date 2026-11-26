@@ -86,7 +86,7 @@
       },
       "min_alert_level": {
         "default": 7,
-        "description": "Ignore alerts below this rule level.",
+        "description": "Ignore alerts below this rule level, except logins, failed logins and account changes, which correlation needs whatever their level.",
         "maximum": 16,
         "minimum": 0,
         "title": "Lowest alert level",

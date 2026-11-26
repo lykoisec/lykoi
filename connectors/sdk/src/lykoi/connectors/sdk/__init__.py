@@ -6,6 +6,7 @@ supports (:class:`ApiSource`, :class:`FileSource`, :class:`ManagedSource`).
 See ``connector.py`` for the contract and ADR 0003 and 0004 for the reasons.
 """
 
+from lykoi.connectors.sdk.attack import CORRELATED_TECHNIQUES
 from lykoi.connectors.sdk.connector import (
     ApiSource,
     CheckCode,
@@ -52,6 +53,7 @@ from lykoi.connectors.sdk.models import (
 )
 
 __all__ = [
+    "CORRELATED_TECHNIQUES",
     "INDICATOR_TYPE",
     "MATCHED_KINDS",
     "REFERENCE_IDENTIFIERS",

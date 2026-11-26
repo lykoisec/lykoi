@@ -212,10 +212,21 @@ def test_alert_query_filters_level_time_and_ignored_rules() -> None:
     plain = connector().alert_query(since)
     quiet = WazuhConnector.build({**CONFIG, "ignore_rule_ids": ["510"]}, SECRETS).alert_query(since)
 
-    assert {"range": {"rule.level": {"gte": 7}}} in plain["bool"]["filter"]
     assert {"range": {"timestamp": {"gte": "2026-11-20T00:00:00+00:00"}}} in plain["bool"]["filter"]
+    wanted = plain["bool"]["filter"][1]["bool"]
+    assert wanted["minimum_should_match"] == 1
+    assert {"range": {"rule.level": {"gte": 7}}} in wanted["should"]
     assert "must_not" not in plain["bool"]
     assert quiet["bool"]["must_not"] == [{"terms": {"rule.id": ["510"]}}]
+
+
+def test_alerts_correlation_reads_come_whatever_their_level() -> None:
+    """A failed SSH login (level 5, T1110.001) and a successful one (level 3, T1078)
+    are what "Access after brute force" is made of: the level filter must not drop them."""
+    should = connector().alert_query(datetime(2026, 11, 20, tzinfo=UTC))["bool"]["filter"][1]
+    prefixes = {s["prefix"]["rule.mitre.id"] for s in should["bool"]["should"] if "prefix" in s}
+
+    assert prefixes == {"T1110", "T1078", "T1098", "T1136"}
 
 
 def test_alert_levels_map_to_ocsf_severity() -> None:

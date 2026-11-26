@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from lykoi.connectors.sdk.attack import ACCOUNT_MANIPULATION, BRUTE_FORCE
 from lykoi.core.correlation.evidence import (
     EntityRole,
     Evidence,
@@ -20,10 +21,6 @@ from lykoi.core.correlation.evidence import (
     open_vulnerabilities,
     with_techniques,
 )
-
-BRUTE_FORCE = ("T1110",)
-VALID_ACCOUNTS = ("T1078",)
-ACCOUNT_MANIPULATION = ("T1098",)
 
 HIGH = 4
 CRITICAL = 5
@@ -85,8 +82,9 @@ PERSISTENCE = Rule(
     id="lykoi.persistence-after-access",
     name="Persistence after access",
     description=(
-        "After access that followed a brute force, accounts or SSH keys changed on the same "
-        "host within the hour: the attacker may be making sure they can come back."
+        "After access that followed a brute force, accounts were created or changed, or SSH "
+        "keys added, on the same host within the hour: the attacker may be making sure they "
+        "can come back."
     ),
     severity_id=CRITICAL,
     next_steps=(
@@ -229,7 +227,8 @@ async def persistence_after_access(session: AsyncSession, base: Match) -> list[C
         affected=base.host.id,
     )
     return [
-        Condition("Persistence", f"Accounts or SSH keys changed: {c.title}", c) for c in changes
+        Condition("Persistence", f"Accounts or keys created or changed: {c.title}", c)
+        for c in changes
     ]
 
 
