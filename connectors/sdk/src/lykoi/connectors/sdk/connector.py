@@ -14,20 +14,50 @@ For example, a Prowler connector can be a ``FileSource`` and a
 """
 
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator, Iterable, Iterator, Mapping
+from collections.abc import AsyncIterator, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, BinaryIO, ClassVar, Literal, Self
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
 from lykoi.connectors.sdk.models import (
     ConnectorInfo,
     EntityRef,
+    Identifier,
     IngestMode,
     RawRecord,
     RelationshipRef,
 )
+
+
+class ExternalLink(BaseModel):
+    """A page of the tool itself about an entity, which Lykoi links to and never embeds."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    label: str = Field(min_length=1, max_length=80, description="For example 'See in Wazuh'.")
+    url: HttpUrl
+
+
+class EnrolmentCommand(BaseModel):
+    """How to install and enrol the tool's agent on one platform."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    platform: str = Field(min_length=1, max_length=80)
+    language: Literal["sh", "powershell"] = Field(description="Where to paste it.")
+    command: str = Field(min_length=1)
+
+
+class Enrolment(BaseModel):
+    """Commands that add a machine to the tool, so its data reaches Lykoi through it."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    commands: tuple[EnrolmentCommand, ...]
+    notes: tuple[str, ...] = ()
+    """What the reader should know, written by the connector: missing settings, rights."""
 
 
 class NoSettings(BaseModel):
@@ -85,6 +115,17 @@ class Connector(ABC):
         passing check. The core resolves those findings of this source if open
         (ADR 0012). Most connectors say nothing: the default is none."""
         return ()
+
+    @classmethod
+    def links(cls, config: BaseModel, identifiers: Sequence[Identifier]) -> list[ExternalLink]:
+        """Pages of the tool about the entity with these identifiers, from the source's
+        settings alone (never its secrets). Most connectors have none."""
+        return []
+
+    def enrolment(self) -> Enrolment | None:
+        """Commands that enrol a machine in the tool, if it has agents. They may carry a
+        secret: the API serves them only to those who may change sources."""
+        return None
 
     @classmethod
     def modes(cls) -> frozenset[IngestMode]:
