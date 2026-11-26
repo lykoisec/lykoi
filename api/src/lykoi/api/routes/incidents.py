@@ -17,6 +17,7 @@ from lykoi.api.routes.common import Count, Cursor, IncidentsRead, IncidentsWrite
 from lykoi.api.schemas import (
     SEVERITY_BY_ID,
     SEVERITY_ID,
+    FindingOut,
     IncidentDetail,
     IncidentOut,
     IncidentUpdate,
@@ -31,6 +32,7 @@ from lykoi.core.db.models import (
     IncidentFinding,
     Source,
 )
+from lykoi.core.intel import cve_facts
 from lykoi.core.resolve import canonical
 from lykoi.core.risk import recompute
 
@@ -143,8 +145,23 @@ async def list_incidents(
     return Page(total=total, items=await _summaries(session, rows), next_cursor=next_cursor)
 
 
-def _explanation(raw: dict[str, Any]) -> dict[str, Any]:
+def _explanation(
+    raw: dict[str, Any], findings: dict[str, FindingOut], facts: dict[str, dict[str, Any]]
+) -> dict[str, Any]:
+    """The stored explanation, with each condition's severity and, for a CVE, what
+    threat intelligence knows: what the portal ranks and summarises them by."""
     window = raw.get("window", {})
+    conditions = []
+    for condition in raw.get("conditions", []):
+        finding = findings.get(str(condition.get("finding_id")))
+        key = finding.problem_key if finding else ""
+        conditions.append(
+            {
+                **condition,
+                "severity": finding.severity if finding else None,
+                "exploitation": facts.get(key[4:]) if key.startswith("cve:") else None,
+            }
+        )
     return {
         "rule": raw.get("rule", {}),
         "also_matched": [
@@ -153,7 +170,7 @@ def _explanation(raw: dict[str, Any]) -> dict[str, Any]:
         ],
         "window_start": window.get("start"),
         "window_end": window.get("end"),
-        "conditions": raw.get("conditions", []),
+        "conditions": conditions,
         "path": raw.get("path", []),
     }
 
@@ -178,15 +195,20 @@ async def _detail(session: AsyncSession, incident: Incident) -> IncidentDetail:
         )
     ).all()
     links = await finding_links(session, findings)
+    listed = [finding_out(f, links[f.id]) for f in findings]
+    by_id = {str(f.id): f for f in listed}
+    facts = await cve_facts(
+        session, {f.problem_key[4:] for f in listed if f.problem_key.startswith("cve:")}
+    )
     raw = incident.explanation or {}
     return IncidentDetail.model_validate(
         {
             **summary.model_dump(),
-            "explanation": _explanation(raw),
+            "explanation": _explanation(raw, by_id, facts),
             "next_steps": raw.get("next_steps", []),
             "resolved_at": incident.resolved_at,
             "resolved_by": incident.resolved_by,
-            "finding_list": [finding_out(f, links[f.id]) for f in findings],
+            "finding_list": listed,
         }
     )
 

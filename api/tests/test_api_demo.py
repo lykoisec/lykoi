@@ -148,8 +148,14 @@ def test_incidents_explain_themselves_and_drive_risk(demo: Demo) -> None:
     assert (incident["severity"], incident["rule_name"]) == ("critical", "Persistence after access")
     assert incident["sources"] == ["Wazuh (demo)"]
     assert {e["role"] for e in incident["entities"]} >= {"affected", "actor"}
-    times = [c["time"] for c in detail["explanation"]["conditions"]]
+    conditions = detail["explanation"]["conditions"]
+    times = [c["time"] for c in conditions]
     assert times == sorted(times)
+    # Each condition says how severe it is; a vulnerability, whether it is exploited.
+    assert all(c["severity"] for c in conditions)
+    vulnerable = [c for c in conditions if c["name"] == "Vulnerable host"]
+    assert vulnerable and any(c["exploitation"] and c["exploitation"]["kev"] for c in vulnerable)
+    assert all(c["exploitation"] is None for c in conditions if c["name"] != "Vulnerable host")
     assert {r["name"] for r in detail["explanation"]["also_matched"]} >= {
         "Access after brute force"
     }

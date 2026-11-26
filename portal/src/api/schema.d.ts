@@ -1079,6 +1079,8 @@ export interface components {
         };
         /** ExplanationCondition */
         ExplanationCondition: {
+            /** @description For a vulnerability: whether it is exploited, and how likely. */
+            exploitation?: components["schemas"]["Exploitation"] | null;
             /**
              * Finding Id
              * Format: uuid
@@ -1094,6 +1096,8 @@ export interface components {
              * @description The rule condition this finding satisfies.
              */
             name: string;
+            /** @description The finding's severity, while the finding is kept. */
+            severity?: components["schemas"]["Severity"] | null;
             /** Source */
             source?: string | null;
             /**

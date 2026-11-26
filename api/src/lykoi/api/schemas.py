@@ -309,6 +309,12 @@ class ExplanationCondition(Model):
     time: AwareDatetime
     title: Untrusted
     source: str | None = None
+    severity: Severity | None = Field(
+        default=None, description="The finding's severity, while the finding is kept."
+    )
+    exploitation: Exploitation | None = Field(
+        default=None, description="For a vulnerability: whether it is exploited, and how likely."
+    )
 
 
 class ExplanationRule(Model):

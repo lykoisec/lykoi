@@ -668,6 +668,17 @@
       "ExplanationCondition": {
         "additionalProperties": false,
         "properties": {
+          "exploitation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Exploitation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a vulnerability: whether it is exploited, and how likely."
+          },
           "finding_id": {
             "format": "uuid",
             "title": "Finding Id",
@@ -683,6 +694,17 @@
             "description": "The rule condition this finding satisfies.",
             "title": "Name",
             "type": "string"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Severity"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The finding's severity, while the finding is kept."
           },
           "source": {
             "anyOf": [
