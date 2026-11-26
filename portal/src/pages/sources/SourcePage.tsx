@@ -121,12 +121,13 @@ export function SourcePage() {
         <div className={styles.titleBlock}>
           <p className={styles.muted}>
             {tool}, {MODE_WORD[data.mode]}
+            {data.demo && <span className={styles.demoTag}>Demo data</span>}
           </p>
           <h1>{data.name}</h1>
           <Status kind={status.kind} detail={status.detail} />
         </div>
         <div className={styles.formActions}>
-          {canWrite && data.mode !== "import" && (
+          {canWrite && data.mode !== "import" && !data.demo && (
             <Button
               variant="primary"
               onPress={() => collect.mutate()}
@@ -189,13 +190,15 @@ export function SourcePage() {
             {data.mode === "import" ? "Receives" : data.mode === "managed" ? "Scans" : "Collects"}
           </span>
           <span className={styles.big}>
-            {data.mode === "import"
-              ? "Uploaded files"
-              : data.enabled
-                ? describeSchedule(data.schedule)
-                : "Paused"}
+            {data.demo
+              ? "Demo data, not collected"
+              : data.mode === "import"
+                ? "Uploaded files"
+                : data.enabled
+                  ? describeSchedule(data.schedule)
+                  : "Paused"}
           </span>
-          {data.live && data.enabled && <LiveLine live={data.live} />}
+          {data.live && data.enabled && !data.demo && <LiveLine live={data.live} />}
         </div>
         <div>
           <span className={styles.label}>Last good run</span>
@@ -205,14 +208,14 @@ export function SourcePage() {
 
       {data.mode === "managed" && connector && <RunnerState connector={connector} />}
 
-      {data.mode === "import" && connector && canWrite && (
+      {data.mode === "import" && connector && canWrite && !data.demo && (
         <section aria-labelledby="upload-heading" className={styles.section} id="upload">
           <h2 id="upload-heading">Upload results</h2>
           <UploadResults connector={connector} sourceId={data.id} />
         </section>
       )}
 
-      {connector?.enrolment && canWrite && (
+      {connector?.enrolment && canWrite && !data.demo && (
         <section aria-labelledby="machines-heading" className={styles.section}>
           <h2 id="machines-heading">Add machines</h2>
           <AddMachines sourceId={data.id} tool={tool} />

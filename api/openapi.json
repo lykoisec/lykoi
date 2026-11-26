@@ -3479,6 +3479,12 @@
             "title": "Connector",
             "type": "string"
           },
+          "demo": {
+            "default": false,
+            "description": "Loaded by the demo: no tool behind it, never collected or scanned.",
+            "title": "Demo",
+            "type": "boolean"
+          },
           "enabled": {
             "title": "Enabled",
             "type": "boolean"

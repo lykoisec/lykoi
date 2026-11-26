@@ -2368,6 +2368,12 @@ export interface components {
             };
             /** Connector */
             connector: string;
+            /**
+             * Demo
+             * @description Loaded by the demo: no tool behind it, never collected or scanned.
+             * @default false
+             */
+            demo: boolean;
             /** Enabled */
             enabled: boolean;
             /**

@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The demo: loaded through the real pipeline, with the scenario and the hard cases."""
 
+import asyncio
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from lykoi.api.app import create_app
 from lykoi.api.demo import DemoError, load, wazuh
 from lykoi.api.settings import Settings
+from lykoi.core import jobs
+from lykoi.core.db import normalise_url
 
 NOW = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
 FINDING_KINDS = {"sca_check", "vulnerability", "alert"}
@@ -41,6 +45,27 @@ def test_the_full_demo_has_over_ten_thousand_findings_and_is_the_same_every_time
     assert first == second
     assert sum(r["kind"] in FINDING_KINDS for r in first) > 10_000
     assert all(r["observed_at"] <= NOW for r in first)
+
+
+def test_demo_sources_say_so_and_are_never_read(demo: Demo, fresh_database_url: str) -> None:
+    """They point at tools that do not exist: no collection, scan, live pass or test."""
+    sources = demo.get("/v1/sources")["items"]
+    wazuh_demo = next(s for s in sources if s["name"] == "Wazuh (demo)")
+
+    runs = demo.client.post(f"/v1/sources/{wazuh_demo['id']}/runs", headers=demo.headers)
+    test = demo.client.post(f"/v1/sources/{wazuh_demo['id']}/test", headers=demo.headers)
+
+    async def due() -> int:
+        engine = create_async_engine(normalise_url(fresh_database_url))
+        async with async_sessionmaker(engine)() as session:
+            queued = await jobs.schedule_due(session)
+        await engine.dispose()
+        return queued
+
+    assert sources and all(s["demo"] for s in sources)
+    assert runs.status_code == 409 and "demo source" in runs.json()["detail"]
+    assert test.status_code == 409
+    assert asyncio.run(due()) == 0  # whatever their schedule and their last run say
 
 
 def test_sources_and_runners_show_every_state(demo: Demo) -> None:

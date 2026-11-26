@@ -46,7 +46,7 @@ DEMO_SECRETS = {
     "manager_password": "demo-not-a-password",
     "indexer_password": "demo-not-a-password",
 }
-# Long enough that the worker does not try to collect from the demo sources during a session.
+# What the demo sources show. They are marked demo: the worker never collects them.
 SCHEDULE = Every(minutes=1440).model_dump()
 
 
@@ -76,6 +76,7 @@ async def _source(
         config=config,
         secrets_encrypted=encrypt(DEMO_SECRETS),
         schedule=SCHEDULE,
+        demo=True,
         status="ok" if ok else "error",
         status_detail=detail,
         last_run_at=now if ok else now - timedelta(minutes=15),
@@ -100,6 +101,7 @@ async def _other(
         mode=mode,
         config=config,
         schedule=SCHEDULE,
+        demo=True,
         status="ok",
         last_run_at=now,
         last_success_at=now,

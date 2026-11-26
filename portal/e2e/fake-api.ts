@@ -64,6 +64,8 @@ export interface FakeOptions {
   prowlerRunner?: "connected" | "not_running";
   /** Start with no sources at all, as a fresh install. */
   empty?: boolean;
+  /** A source the demo loaded: nothing behind it to read. */
+  demoSource?: boolean;
 }
 
 function json(route: Route, status: number, body: unknown) {
@@ -118,6 +120,15 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
               "The Wazuh server API refused the user 'lykoi-reader' (HTTP 401). Check the user name and password.",
           }),
         ),
+        ...(options.demoSource
+          ? [
+              source({
+                id: "00000000-0000-4000-8000-00000000d0e1",
+                name: "Wazuh EU (demo)",
+                demo: true,
+              }),
+            ]
+          : []),
         ...(options.disabledFailingSource
           ? [
               source({

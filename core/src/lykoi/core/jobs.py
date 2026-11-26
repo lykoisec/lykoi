@@ -155,7 +155,11 @@ async def schedule_due(session: AsyncSession) -> int:
     how many jobs."""
     now = datetime.now(UTC)
     sources = await session.scalars(
-        select(Source).where(Source.enabled.is_(True), Source.mode.in_(("connect", "managed")))
+        select(Source).where(
+            Source.enabled.is_(True),
+            Source.demo.is_(False),
+            Source.mode.in_(("connect", "managed")),
+        )
     )
     queued = await _schedule_live(session, now)
     for source in sources.all():
@@ -187,7 +191,9 @@ async def _schedule_live(session: AsyncSession, now: datetime) -> int:
     running: a collection reads the same events, and two at once would race."""
     queued = 0
     sources = await session.scalars(
-        select(Source).where(Source.enabled.is_(True), Source.mode == "connect")
+        select(Source).where(
+            Source.enabled.is_(True), Source.demo.is_(False), Source.mode == "connect"
+        )
     )
     for source in sources.all():
         cls = connectors.get(source.connector)

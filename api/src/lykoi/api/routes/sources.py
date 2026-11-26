@@ -126,6 +126,7 @@ def _out(source: Source, progress: SourceProgress | None = None) -> SourceOut:
             "name": source.name,
             "mode": source.mode,
             "enabled": source.enabled,
+            "demo": source.demo,
             "status": source.status,
             "status_detail": source.status_detail,
             "schedule": source.schedule,
@@ -183,6 +184,13 @@ def _encrypt(secrets: dict[str, str]) -> str:
         return encrypt(secrets)
     except SecretKeyError as error:
         raise HTTPException(503, str(error)) from error
+
+
+def _not_demo(source: Source) -> None:
+    if source.demo:
+        raise HTTPException(
+            409, "This is a demo source: there is no tool behind it to read or scan."
+        )
 
 
 async def _get(session: Session, source_id: uuid.UUID) -> Source:
@@ -360,6 +368,7 @@ async def test_source(
     Always answers 200: `ok` and `code` say what happened, `detail` how to fix it.
     """
     source = await _get(session, source_id)
+    _not_demo(source)
     supported = ""
     try:
         connector = build(source)
@@ -456,6 +465,7 @@ async def start_run(source_id: uuid.UUID, principal: SourcesWrite, session: Sess
     If work is already queued or running, returns that job instead of adding more.
     """
     source = await _get(session, source_id)
+    _not_demo(source)
     if source.mode == IngestMode.IMPORT.value:
         raise HTTPException(409, "This source receives imports. Upload a results file instead.")
     if source.mode == IngestMode.MANAGED.value:
@@ -548,6 +558,7 @@ async def create_import(
     with ``GET /v1/imports/{import_id}``.
     """
     source = await _get(session, source_id)
+    _not_demo(source)
     if source.mode != IngestMode.IMPORT.value:
         raise HTTPException(
             409, "This source does not receive imports. Only Import sources accept files."

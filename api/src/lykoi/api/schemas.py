@@ -474,6 +474,10 @@ class SourceOut(Model):
     name: str
     mode: IngestMode
     enabled: bool
+    demo: bool = Field(
+        default=False,
+        description="Loaded by the demo: no tool behind it, never collected or scanned.",
+    )
     status: Literal["unknown", "ok", "error"]
     status_detail: Untrusted | None = None
     schedule: Schedule

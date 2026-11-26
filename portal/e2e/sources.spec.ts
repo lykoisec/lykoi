@@ -132,6 +132,17 @@ test("a source runs at a time of day on chosen days, in its time zone", async ({
   await expect(page.getByText("Mon, Fri at 03:00 Europe/Madrid")).toBeVisible();
 });
 
+test("a demo source says so and offers nothing that would read a tool", async ({ page }) => {
+  await open(page, "/sources/00000000-0000-4000-8000-00000000d0e1", { demoSource: true });
+
+  await expect(page.getByText("Demo data", { exact: true })).toBeVisible();
+  await expect(page.getByText("Demo data, not collected")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Collect now" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Add machines" })).toHaveCount(0);
+  await expect(page.getByText(/^Alerts every/)).toHaveCount(0);
+  await axe(page);
+});
+
 test("settings delete a source only after a confirmation", async ({ page }) => {
   await open(page, `/sources/${SOURCE}/settings`);
   await expect(page.getByLabel("API user")).toHaveValue("lykoi-reader");

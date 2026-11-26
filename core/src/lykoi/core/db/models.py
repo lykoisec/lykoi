@@ -87,6 +87,8 @@ class Source(Base):
     secrets_encrypted: Mapped[str | None] = mapped_column(Text)
     """Connector credentials, encrypted with LYKOI_SECRET_KEY. Never returned by the API."""
     enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    demo: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    """Loaded by the demo: no tool behind it, so it is never collected, scanned or polled."""
     status: Mapped[str] = mapped_column(Text, server_default="unknown")
     status_detail: Mapped[str | None] = mapped_column(Text)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

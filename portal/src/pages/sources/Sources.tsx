@@ -161,7 +161,10 @@ function SourceRow({
         <Link to={`/sources/${source.id}`} className={styles.sourceName}>
           {source.name}
         </Link>
-        <span className={styles.muted}>{tool}</span>
+        <span className={styles.muted}>
+          {tool}
+          {source.demo && <span className={styles.demoTag}>Demo data</span>}
+        </span>
       </td>
       <td>{MODE_WORD[source.mode]}</td>
       <td className={styles.statusCell}>
@@ -177,6 +180,7 @@ function SourceRow({
       <td className="tabular">{canReadFindings ? formatNumber(open.data ?? 0) : "Not shown"}</td>
       <td className={styles.action}>
         {canWrite &&
+          !source.demo &&
           (source.status === "error" ? (
             <Link to={`/sources/${source.id}/settings`}>Fix</Link>
           ) : source.mode !== "import" ? (
