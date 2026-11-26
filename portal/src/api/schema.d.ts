@@ -627,6 +627,27 @@ export interface paths {
         patch: operations["update_source_v1_sources__source_id__patch"];
         trace?: never;
     };
+    "/v1/sources/{source_id}/enrolment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Enrolment
+         * @description Commands that install the tool's agent on a machine and enrol it, for tools with
+         *     agents (Wazuh). They hold the enrolment password, so they need ``sources:write``.
+         */
+        get: operations["get_enrolment_v1_sources__source_id__enrolment_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sources/{source_id}/imports": {
         parameters: {
             query?: never;
@@ -839,6 +860,12 @@ export interface components {
              */
             display_name: string;
             /**
+             * Enrolment
+             * @description Whether the tool has agents to enrol: GET /v1/sources/{id}/enrolment.
+             * @default false
+             */
+            enrolment: boolean;
+            /**
              * Import Command
              * @description For Import: the command that writes a file it reads.
              */
@@ -889,6 +916,31 @@ export interface components {
              */
             score: number;
         };
+        /** EnrolmentCommandOut */
+        EnrolmentCommandOut: {
+            /**
+             * Command
+             * @description May hold the enrolment password: a secret.
+             */
+            command: string;
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "sh" | "powershell";
+            /** Platform */
+            platform: string;
+        };
+        /**
+         * EnrolmentOut
+         * @description How to add a machine to a source's tool, so its data reaches Lykoi (ADR 0020).
+         */
+        EnrolmentOut: {
+            /** Commands */
+            commands: components["schemas"]["EnrolmentCommandOut"][];
+            /** Notes */
+            notes: string[];
+        };
         /** EntityDetail */
         EntityDetail: {
             /** Attributes */
@@ -897,6 +949,11 @@ export interface components {
             };
             /** Display Name */
             display_name?: string | null;
+            /**
+             * External Links
+             * @description The entity in the tools that reported it.
+             */
+            external_links?: components["schemas"]["ExternalLinkOut"][];
             /**
              * First Seen
              * Format: date-time
@@ -1084,6 +1141,24 @@ export interface components {
              */
             ransomware: boolean;
         };
+        /**
+         * ExternalLinkOut
+         * @description A page of a source's own tool, which the portal opens in a new tab (ADR 0020).
+         */
+        ExternalLinkOut: {
+            /**
+             * Label
+             * @description For example 'See in Wazuh'. Written by the connector.
+             */
+            label: string;
+            /** Source Name */
+            source_name: string;
+            /**
+             * Url
+             * @description Built from the source's settings and a validated identifier.
+             */
+            url: string;
+        };
         /** FindingDetail */
         FindingDetail: {
             /**
@@ -1103,6 +1178,11 @@ export interface components {
             entities: components["schemas"]["FindingEntityOut"][];
             /** Entity Ids */
             entity_ids: string[];
+            /**
+             * External Links
+             * @description The finding's entities in the tool that reported it.
+             */
+            external_links?: components["schemas"]["ExternalLinkOut"][];
             /**
              * Id
              * Format: uuid
@@ -4506,6 +4586,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SourceOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    get_enrolment_v1_sources__source_id__enrolment_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrolmentOut"];
                 };
             };
             /** @description Unauthorized */

@@ -301,3 +301,9 @@
     position: static;
   }
 }
+
+.titleActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}

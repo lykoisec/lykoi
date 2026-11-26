@@ -51,6 +51,20 @@
         "description": "Label for this Wazuh deployment, used in entity identifiers. Defaults to the manager URL's host and port. Set it if two deployments could share a URL.",
         "title": "Deployment label"
       },
+      "network_scope": {
+        "anyOf": [
+          {
+            "pattern": "^[a-z0-9][a-z0-9:._/-]{0,127}$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Where the agents' private addresses live, if they share one network with another source, for example aws:subnet-0abc for an AWS subnet. Leave empty and they stay in this deployment's own network, never joined to another's.",
+        "title": "Network of the agents"
+      },
       "ca_cert_pem": {
         "anyOf": [
           {
@@ -95,6 +109,51 @@
         "title": "First collection reads back (hours)",
         "type": "integer"
       },
+      "agent_address": {
+        "anyOf": [
+          {
+            "maxLength": 253,
+            "pattern": "^[A-Za-z0-9]([A-Za-z0-9.:-]*[A-Za-z0-9])?$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The host name or IP address agents reach the Wazuh manager at, on ports 1514 and 1515. Used in the enrolment commands.",
+        "title": "Address agents connect to"
+      },
+      "agent_version": {
+        "anyOf": [
+          {
+            "pattern": "^\\d+\\.\\d+\\.\\d+$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The Wazuh agent version to install, never newer than the manager.",
+        "title": "Agent version"
+      },
+      "dashboard_url": {
+        "anyOf": [
+          {
+            "format": "uri",
+            "maxLength": 2083,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Where people open the Wazuh dashboard, for links from Lykoi to it.",
+        "title": "Wazuh dashboard URL"
+      },
       "page_size": {
         "default": 500,
         "description": "Items per API request.",
@@ -122,10 +181,26 @@
         "title": "Indexer password",
         "type": "string",
         "writeOnly": true
+      },
+      "enrolment_password": {
+        "anyOf": [
+          {
+            "format": "password",
+            "type": "string",
+            "writeOnly": true
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The manager's authd password, for the enrolment commands. Optional.",
+        "title": "Agent enrolment password"
       }
     },
     "required": ["manager_password", "indexer_password"],
     "title": "WazuhSecrets",
     "type": "object"
-  }
+  },
+  "enrolment": true
 }

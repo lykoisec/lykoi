@@ -84,6 +84,25 @@ test("a source shows its runs and configuration, never its credentials", async (
   await axe(page);
 });
 
+test("the commands to add a machine show only when asked, per platform", async ({ page }) => {
+  await open(page, `/sources/${SOURCE}`);
+  const section = page.getByRole("region", { name: "Add machines" });
+  await expect(section).toContainText("The commands include the enrolment password");
+  await expect(section.getByRole("code")).toHaveCount(0);
+
+  await section.getByRole("button", { name: "Show the commands" }).click();
+  await expect(section.getByText(/apt-get install -y wazuh-agent=4\.14\.11-1/)).toBeVisible();
+  await expect(section).toContainText("TCP 1514 and 1515");
+  await axe(page);
+  await section.getByRole("radio", { name: "Windows (PowerShell as administrator)" }).click();
+  await expect(section.getByText(/msiexec/)).toBeVisible();
+  await expect(section).toContainText("PowerShell run as administrator");
+
+  await section.getByRole("button", { name: "Hide the commands" }).click();
+  await expect(section.getByText(/msiexec/)).toBeHidden();
+  await expect(section.getByRole("button", { name: "Show the commands" })).toBeVisible();
+});
+
 test("settings delete a source only after a confirmation", async ({ page }) => {
   await open(page, `/sources/${SOURCE}/settings`);
   await expect(page.getByLabel("API user")).toHaveValue("lykoi-reader");

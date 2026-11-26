@@ -17,6 +17,7 @@ import { Segmented } from "../../components/Filters";
 import { Graph, RELATIONSHIP_WORD } from "../../components/Graph";
 import { RiskBreakdown } from "../../components/RiskBreakdown";
 import { SeverityPill } from "../../components/SeverityPill";
+import { ExternalLinks } from "../../components/ExternalLinks";
 import { TechnicalValue } from "../../components/TechnicalValue";
 import { Time } from "../../components/Time";
 import { formatNumber, plural } from "../../lib/format";
@@ -102,7 +103,10 @@ function Dossier({ entity, requestedId }: { entity: Detail; requestedId: string 
           <h1 className={styles.title}>
             <TechnicalValue value={name} max={60} />
           </h1>
-          {canWrite && <Button onPress={() => setMerging(true)}>Merge with…</Button>}
+          <div className={styles.titleActions}>
+            <ExternalLinks links={entity.external_links ?? []} />
+            {canWrite && <Button onPress={() => setMerging(true)}>Merge with…</Button>}
+          </div>
         </div>
       </header>
 

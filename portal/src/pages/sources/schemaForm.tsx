@@ -82,6 +82,15 @@ export interface SchemaFieldsProps {
   beforeMore?: ReactNode;
   /** Show every field, none under "More settings". */
   allInView?: boolean;
+  /** More fields for the same "More settings", from another schema (optional credentials). */
+  moreExtra?: ReactNode;
+}
+
+/** Fields shown at once, and those that wait under "More settings". */
+export function splitFields(fields: FieldSpec[], allInView = false): [FieldSpec[], FieldSpec[]] {
+  // Required fields and switches stay in view.
+  const inView = (f: FieldSpec) => allInView || f.required || f.type === "boolean";
+  return [fields.filter(inView), fields.filter((f) => !inView(f))];
 }
 
 function Field({
@@ -123,17 +132,14 @@ function Field({
 }
 
 export function SchemaFields(props: SchemaFieldsProps) {
-  // Required fields and switches stay in view; the rest wait under "More settings".
-  const inView = (f: FieldSpec) => props.allInView || f.required || f.type === "boolean";
-  const main = props.fields.filter(inView);
-  const optional = props.fields.filter((f) => !inView(f));
+  const [main, optional] = splitFields(props.fields, props.allInView);
   return (
     <>
       {main.map((field) => (
         <Field key={field.name} {...props} field={field} />
       ))}
       {props.beforeMore}
-      {optional.length > 0 && (
+      {(optional.length > 0 || props.moreExtra) && (
         <Disclosure className={styles.more}>
           <Heading level={3} className={styles.moreHeading}>
             <AriaButton slot="trigger" className={styles.moreTrigger}>
@@ -145,6 +151,7 @@ export function SchemaFields(props: SchemaFieldsProps) {
             {optional.map((field) => (
               <Field key={field.name} {...props} field={field} />
             ))}
+            {props.moreExtra}
           </DisclosurePanel>
         </Disclosure>
       )}

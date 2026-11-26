@@ -9,6 +9,7 @@ import { api, unwrap } from "../../api/client";
 import { LoadError, Loading } from "../../components/BlockState";
 import { Button } from "../../components/Button";
 import { KIND, KindIcon } from "../../components/EntityKind";
+import { ExternalLinks } from "../../components/ExternalLinks";
 import { SeverityPill } from "../../components/SeverityPill";
 import { Time } from "../../components/Time";
 import { problemPath } from "./problem";
@@ -82,6 +83,11 @@ export function FindingPage() {
               </span>
             </p>
             <h1 className={styles.title}>{data.title}</h1>
+            {(data.external_links ?? []).length > 0 && (
+              <div className={styles.links}>
+                <ExternalLinks links={data.external_links ?? []} />
+              </div>
+            )}
           </header>
 
           <section aria-labelledby="reported" className={styles.section}>

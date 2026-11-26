@@ -261,8 +261,34 @@ export const ENTITY_LIST = [
 
 export const FACETS = { total: 447, kinds: { host: 47, ip: 302, user: 4, service: 94 } };
 
+export const WAZUH_LINK = {
+  label: "See in Wazuh",
+  url: "https://wazuh-dashboard.demo.invalid/app/endpoints-summary#/agents?tab=welcome&agent=003",
+  source_name: "Wazuh (demo)",
+};
+
+export const ENROLMENT = {
+  commands: [
+    {
+      platform: "Debian or Ubuntu",
+      language: "sh",
+      command:
+        "sudo apt-get update &&\nsudo env WAZUH_MANAGER=wazuh.demo.invalid WAZUH_REGISTRATION_PASSWORD=Demo-enrol-1 apt-get install -y wazuh-agent=4.14.11-1",
+    },
+    {
+      platform: "Windows (PowerShell as administrator)",
+      language: "powershell",
+      command: "& {\n  msiexec.exe /i $msi /q WAZUH_MANAGER='wazuh.demo.invalid'\n}",
+    },
+  ],
+  notes: [
+    "The machine needs to reach the manager on TCP 1514 and 1515. The commands hold the enrolment password: share them as you would the password.",
+  ],
+};
+
 export const HOST_DETAIL = {
   ...ENTITY_LIST[0],
+  external_links: [WAZUH_LINK],
   identifiers: [
     { scheme: "wazuh_agent", value: "wazuh-demo:003", strength: "strong" },
     { scheme: "hostname", value: "web-prod-03", strength: "weak" },

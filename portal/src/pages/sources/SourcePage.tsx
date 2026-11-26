@@ -22,6 +22,7 @@ import {
 } from "./data";
 import { display, fieldsOf } from "./schemaForm";
 import { RunnerState } from "./ManagedForm";
+import { AddMachines } from "./AddMachines";
 import { UploadResults } from "./UploadResults";
 import styles from "./Sources.module.css";
 
@@ -206,6 +207,13 @@ export function SourcePage() {
         <section aria-labelledby="upload-heading" className={styles.section} id="upload">
           <h2 id="upload-heading">Upload results</h2>
           <UploadResults connector={connector} sourceId={data.id} />
+        </section>
+      )}
+
+      {connector?.enrolment && canWrite && (
+        <section aria-labelledby="machines-heading" className={styles.section}>
+          <h2 id="machines-heading">Add machines</h2>
+          <AddMachines sourceId={data.id} tool={tool} />
         </section>
       )}
 

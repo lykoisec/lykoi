@@ -42,6 +42,10 @@ test("an entity shows its identifiers, findings, a merge suggestion and its grap
 
   await expect(page.getByRole("heading", { level: 1 })).toContainText("web-prod-03");
   await expect(page.getByText("wazuh-demo:003")).toBeVisible();
+  const wazuh = page.getByRole("link", { name: "See in Wazuh (opens in a new tab)" });
+  await expect(wazuh).toHaveAttribute("href", /endpoints-summary#\/agents\?tab=welcome&agent=003$/);
+  await expect(wazuh).toHaveAttribute("target", "_blank");
+  await expect(wazuh).toHaveAttribute("rel", "noopener noreferrer");
   await expect(page.getByText("254 open findings, the worst high.")).toBeVisible();
   await expect(page.getByText(/The worst 5 of 254/)).toBeVisible();
 

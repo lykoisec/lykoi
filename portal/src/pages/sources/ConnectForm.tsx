@@ -7,7 +7,7 @@ import { api, ApiError, unwrap, type Schemas } from "../../api/client";
 import { Button } from "../../components/Button";
 import { InlineAlert } from "../../components/Feedback";
 import { TextField } from "../../components/Fields";
-import { display, fieldsOf, parse, SchemaFields, type FieldSpec } from "./schemaForm";
+import { display, fieldsOf, parse, SchemaFields, splitFields, type FieldSpec } from "./schemaForm";
 import styles from "./Sources.module.css";
 
 export type Connector = Schemas["ConnectorOut"];
@@ -164,11 +164,22 @@ export function ConnectForm({
         onChange={(field, value) => setValues((current) => ({ ...current, [field]: value }))}
         beforeMore={
           <SchemaFields
-            fields={secretFields}
+            fields={splitFields(secretFields)[0]}
             values={secrets}
             secretsStored={saved?.secrets_stored ?? false}
             onChange={(field, value) => setSecrets((current) => ({ ...current, [field]: value }))}
           />
+        }
+        moreExtra={
+          splitFields(secretFields)[1].length > 0 && (
+            <SchemaFields
+              fields={splitFields(secretFields)[1]}
+              allInView
+              values={secrets}
+              secretsStored={saved?.secrets_stored ?? false}
+              onChange={(field, value) => setSecrets((current) => ({ ...current, [field]: value }))}
+            />
+          )
         }
       />
       <p className={styles.muted}>

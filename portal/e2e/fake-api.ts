@@ -8,6 +8,7 @@ import {
   ENTITY_LIST,
   FACETS,
   HOST_DETAIL,
+  ENROLMENT,
   HOST_ID,
   MERGE,
   MERGED_ID,
@@ -295,6 +296,7 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
         return route.fulfill({ status: 204 });
       }
       if (!rest) return json(route, 200, found);
+      if (rest === "/enrolment") return json(route, 200, ENROLMENT);
       if (rest === "/test") {
         if (lastPassword === "wrong") {
           return json(route, 200, {
