@@ -26,6 +26,13 @@ if (( ${#api} < 8 || ${#api} > 64 )) || [[ ! "$api" =~ [A-Z] || ! "$api" =~ [a-z
     "a digit and a symbol." >&2
   exit 1
 fi
+# Docker gives a new volume the owner of its mount point in whichever container it
+# creates first, which may be the component's own (the indexer's is 1000:1000, 0750).
+# Take the directories back; the files in them say who may read them.
+for dir in /certs/ca /certs/indexer /certs/manager /certs/dashboard; do
+  chown 0:0 "$dir"
+  chmod 0755 "$dir"
+done
 DN="/O=Lykoi/OU=Wazuh"
 DAYS=3650
 
