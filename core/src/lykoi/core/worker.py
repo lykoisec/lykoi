@@ -121,7 +121,8 @@ async def run_collect(factory: async_sessionmaker[AsyncSession], job: Job) -> No
 
 async def run_live(factory: async_sessionmaker[AsyncSession], job: Job) -> None:
     """A live pass (ADR 0021): the events new since the last one, correlated at once.
-    A pass that works leaves no run behind: one every 30 s would bury the real ones."""
+    It leaves no run behind, one every 30 s would bury the real ones: a failure is said
+    on the source, and the next pass waits longer."""
     started = job.started_at or datetime.now(UTC)
     async with factory() as session:
         source = await session.get(Source, job.source_id)
@@ -148,10 +149,13 @@ async def run_live(factory: async_sessionmaker[AsyncSession], job: Job) -> None:
             await session.rollback()
             detail = str(error) if isinstance(error, SourceError) else f"Live pass failed: {error}"
             log.warning("live pass for source %s failed: %s", source_id, detail)
+            # The source says why; the job is not kept, or a tool that is down would
+            # leave one every few minutes.
             await session.execute(
                 update(Source).where(Source.id == source_id).values(live_error=detail)
             )
-            await jobs.finish(session, job.id, error=detail)
+            await session.execute(delete(Job).where(Job.id == job.id))
+            await session.commit()
             return
         if stats.records:
             await _correlate(session, source_id, started)

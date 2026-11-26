@@ -20,6 +20,9 @@ from lykoi.core.db.models import Job, Source
 LOCK = timedelta(minutes=30)
 # A runner reports "running" every minute; a lease this long survives a few missed beats.
 RUNNER_LEASE = timedelta(minutes=15)
+# After a live pass failed, the next waits this long: a tool that is down is not asked
+# every 30 s (ADR 0021).
+LIVE_RETRY = timedelta(minutes=5)
 MAX_ATTEMPTS = 3
 
 # A managed run whose runner pushed its file: the worker parses it under the same job.
@@ -191,10 +194,12 @@ async def _schedule_live(session: AsyncSession, now: datetime) -> int:
         every = getattr(cls, "live_seconds", None) if cls is not None else None
         if not every:
             continue
+        if source.last_success_at is None or source.status == "error":
+            continue  # live passes follow a collection that works; it reads the lookback
+        if source.live_error:
+            every = max(every, int(LIVE_RETRY.total_seconds()))  # the tool is not answering
         if source.live_at is not None and source.live_at + timedelta(seconds=every) > now:
             continue
-        if source.last_success_at is None:
-            continue  # the first collection reads the lookback; live passes follow it
         if await has_pending(session, source.id, "live") or await has_pending(
             session, source.id, "collect"
         ):

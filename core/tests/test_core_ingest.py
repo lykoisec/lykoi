@@ -10,7 +10,7 @@ from typing import Any, ClassVar
 
 import pytest
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from lykoi.connectors.sdk import (
@@ -605,7 +605,25 @@ def test_a_live_pass_reads_events_between_collections_and_leaves_no_run(
         await worker.run_once(factory, "test-worker")
         session.expire_all()
         failed = await session.get(Source, source)
+        assert failed is not None
+        kept = (await session.scalars(select(Job.kind).where(Job.source_id == source))).all()
+        # Failing: the next pass waits five minutes, not 30 s.
+        failed.live_at = datetime.now(UTC) - timedelta(minutes=1)
+        await session.commit()
+        soon = await jobs.schedule_due(session)
+        failed.live_at = datetime.now(UTC) - timedelta(minutes=6)
+        await session.commit()
+        later = await jobs.schedule_due(session)
+        # A source whose collection fails gets no live pass at all.
+        await session.execute(delete(Job))
+        failed.status, failed.live_at = "error", None
+        await session.commit()
+        broken = await jobs.schedule_due(session)
         return {
+            "kept": kept,
+            "soon": soon,
+            "later": later,
+            "broken": broken,
             "queued": queued,
             "kinds": kinds,
             "never": never,
@@ -630,7 +648,8 @@ def test_a_live_pass_reads_events_between_collections_and_leaves_no_run(
     # The next pass reads from the last one that worked; a failure says why, on the source.
     assert LiveConnector.seen_since[1] == after["live_success_at"] - worker.OVERLAP
     assert result["failed"].live_error == "The indexer refused the search."
-    assert result["failed"].status == "unknown"  # left to full collections to say
+    assert result["kept"] == []  # a failed pass leaves no job either
+    assert (result["soon"], result["later"], result["broken"]) == (0, 1, 0)
 
 
 def test_a_failing_collection_is_reported_on_the_source(
