@@ -116,7 +116,11 @@ class NucleiConnector(ManagedSource):
     )
     config_model: ClassVar[type[BaseModel]] = NucleiSettings
     runner: ClassVar[RunnerSpec] = RunnerSpec(
-        tool="nuclei", version="3.11.1", params=NucleiJob, env_prefixes=()
+        tool="nuclei",
+        version="3.11.1",
+        params=NucleiJob,
+        env_prefixes=(),
+        silent_when_clean=True,  # -o writes nothing when no template matches
     )
 
     @classmethod

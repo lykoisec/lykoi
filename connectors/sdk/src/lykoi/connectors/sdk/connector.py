@@ -255,6 +255,10 @@ class RunnerSpec:
     """What the tool appends to the output path it is given, for tools that name
     their own files (Prowler writes ``<output>.ocsf.json``)."""
 
+    silent_when_clean: bool = False
+    """The tool leaves its file empty or unwritten when it finds nothing (Nuclei):
+    exiting 0 then is a scan with no results, not a failure."""
+
     wrapper: tuple[str, ...] = ()
     """A fixed command in the runner image that runs the tool (given after ``--``) and
     then adds to its output, such as the Prowler runner's ``aws_context.py``. Its

@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from lykoi.connectors.nuclei import NucleiConnector
 from lykoi.connectors.prowler import ProwlerConnector
 from lykoi.connectors.trivy import TrivyConnector
 from lykoi.runner import Runner, RunnerApi, Settings
@@ -223,6 +224,47 @@ def test_a_failing_tool_reports_why(
     kind, body = fake.calls[-1]
     assert kind == "status" and body["status"] == "failed"
     assert body["error"] == "FATAL unable to find the image (trivy exited with code 1)"
+
+
+def silent_tool(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, touch: bool = False
+) -> None:
+    """A tool that exits 0 and writes nothing, as Nuclei does when nothing matches: no
+    file, or with ``touch`` an empty one at the path after ``-o``."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    script = bin_dir / name
+    body = "import sys; open(sys.argv[sys.argv.index('-o') + 1], 'w')\n" if touch else ""
+    script.write_text(f"#!{sys.executable}\n{body}")
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+
+
+@pytest.mark.parametrize("touch", [False, True])
+def test_a_clean_nuclei_scan_pushes_an_empty_file(
+    api: tuple[FakeApi, RunnerApi], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, touch: bool
+) -> None:
+    silent_tool("nuclei", tmp_path, monkeypatch, touch=touch)
+    fake, client = api
+    fake.jobs.append({"id": "job-n", "params": {"target": "https://shop.example.com"}})
+
+    runner(client, tmp_path, cls=NucleiConnector).run_once()
+
+    assert fake.calls[-1] == ("results", "results.json.gz")
+    assert fake.pushed == b""
+
+
+def test_no_output_is_still_a_failure_for_tools_that_always_write(
+    api: tuple[FakeApi, RunnerApi], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    silent_tool("trivy", tmp_path, monkeypatch)
+    fake, client = api
+    fake.jobs.append({"id": "job-t", "params": {"image": "python:3.12-slim-trixie"}})
+
+    runner(client, tmp_path).run_once()
+
+    kind, body = fake.calls[-1]
+    assert kind == "status" and body["error"] == "no output (trivy exited with code 0)"
 
 
 def test_parameters_are_checked_before_anything_runs(
