@@ -66,10 +66,29 @@ test("the incident page explains itself in time order, attacker text stays text"
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "Persistence after access on web-prod-03",
   );
-  const why = page.getByRole("list").filter({ hasText: "Condition: Brute force" });
-  await expect(why.getByRole("listitem")).toHaveCount(3);
-  await expect(why.getByRole("listitem").first()).toContainText("Condition: Brute force");
-  await expect(why.getByRole("listitem").last()).toContainText("Condition: Persistence");
+  const why = page.getByRole("region", { name: "Why Lykoi grouped this" });
+  // One group per condition, in the order its evidence began.
+  await expect(why.getByRole("heading", { level: 3 })).toHaveText([
+    "Vulnerable host",
+    "Brute force",
+    "Access",
+    "Persistence",
+  ]);
+  // Six tries read as one line; the exploited vulnerability comes first.
+  await expect(why.getByText("6 times: Guessing credentials from 203.0.113.45")).toBeVisible();
+  await expect(why.getByText("8 findings, 1 exploited in the wild")).toBeVisible();
+  const vulnerabilities = why.getByRole("link", { name: /^Open on the host/ });
+  await expect(vulnerabilities).toHaveCount(5);
+  await expect(vulnerabilities.first()).toContainText("CVE-2023-4911");
+  await expect(why.getByRole("listitem").filter({ hasText: "CVE-2023-4911" }).last()).toContainText(
+    "ExploitedEPSS 73%",
+  );
+  await why.getByRole("button", { name: "Show all 8" }).click();
+  await expect(vulnerabilities).toHaveCount(8);
+  await why.getByRole("button", { name: "Show all 6" }).click();
+  await expect(
+    why.getByRole("link", { name: "Guessing credentials from 203.0.113.45" }),
+  ).toHaveCount(6);
   await expect(
     page.getByText("The same evidence also meets: Access after brute force."),
   ).toBeVisible();

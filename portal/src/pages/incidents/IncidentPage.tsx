@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** One incident (portal spec 4.5): why Lykoi grouped it, what forms it, what to do next. */
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { ApiError } from "../../api/client";
@@ -12,8 +13,11 @@ import { TechnicalValue } from "../../components/TechnicalValue";
 import { Time } from "../../components/Time";
 import { plural } from "../../lib/format";
 import { NotFound } from "../NotFound";
+import { Explanation, SEVERITY_RANK } from "./Explanation";
 import { STATUS_WORD, useIncident, useSetStatus, type IncidentDetail } from "./data";
 import styles from "./IncidentPage.module.css";
+
+const FINDINGS_SHOWN = 10;
 
 const PLANNED = [
   "Isolate host (v0.3)",
@@ -37,6 +41,7 @@ export function IncidentPage() {
   const incident = useIncident(id);
   const setStatus = useSetStatus();
   const canWrite = hasScope(me, "incidents:write");
+  const [allFindings, setAllFindings] = useState(false);
 
   if (incident.isPending) {
     return (
@@ -59,6 +64,11 @@ export function IncidentPage() {
   }
   const data = incident.data;
   const explanation = data.explanation;
+  // Worst first, so the few shown are the ones to read.
+  const ranked = [...data.finding_list].sort(
+    (a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity] || b.time.localeCompare(a.time),
+  );
+  const formed = allFindings ? ranked : ranked.slice(0, FINDINGS_SHOWN);
   return (
     <div className={styles.page}>
       <Link to="/incidents" className={styles.back}>
@@ -135,20 +145,7 @@ export function IncidentPage() {
                 </ol>
               </>
             )}
-            <ol className={styles.timeline}>
-              {explanation.conditions.map((condition, index) => (
-                <li key={`${condition.finding_id}-${index}`}>
-                  <span className={styles.when}>
-                    <Time value={condition.time} />
-                    <span className={styles.muted}>{condition.source ?? "Deleted source"}</span>
-                  </span>
-                  <span>
-                    <Link to={`/findings/${condition.finding_id}`}>{condition.matched}</Link>
-                    <span className={styles.condition}>Condition: {condition.name}</span>
-                  </span>
-                </li>
-              ))}
-            </ol>
+            <Explanation conditions={explanation.conditions} />
           </section>
 
           <section aria-labelledby="formed" className={styles.card}>
@@ -158,7 +155,7 @@ export function IncidentPage() {
               from logs is shown as plain text, never as HTML or active links.
             </p>
             <ul className={styles.findings}>
-              {data.finding_list.map((finding) => (
+              {formed.map((finding) => (
                 <li key={finding.id}>
                   <SeverityPill severity={finding.severity} />
                   <Link to={`/findings/${finding.id}`} className={styles.findingTitle}>
@@ -169,6 +166,11 @@ export function IncidentPage() {
                 </li>
               ))}
             </ul>
+            {data.finding_list.length > FINDINGS_SHOWN && (
+              <Button variant="quiet" onPress={() => setAllFindings(!allFindings)}>
+                {allFindings ? "Show fewer" : `Show all ${data.finding_list.length}`}
+              </Button>
+            )}
           </section>
 
           <section aria-labelledby="next" className={styles.card}>

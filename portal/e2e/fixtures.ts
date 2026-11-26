@@ -506,20 +506,50 @@ export const AUDIT = [
 
 export const INCIDENT_ID = "00000000-0000-4000-8000-0000000003a1";
 
+const VULNERABILITIES = [
+  ["CVE-2024-2961 in libc6 2.36-9", "high", null],
+  ["CVE-2023-4911 in libc6 2.36-9", "high", { kev: true, ransomware: false, epss: 0.726 }],
+  ["CVE-2026-12087 in perl-base 5.36.0-7", "critical", null],
+  ["CVE-2024-0553 in libgnutls30 3.7.9-2", "high", { kev: false, ransomware: false, epss: 0.02 }],
+  ["CVE-2025-6020 in libpam0g 1.5.2-6", "high", null],
+  ["CVE-2023-50387 in libsystemd0 252.6-1", "high", null],
+  ["CVE-2025-4802 in libc-bin 2.36-9", "high", null],
+  ["CVE-2026-85091 in zlib1g 1:1.2.13.dfsg-1", "high", null],
+] as const;
+
 const CONDITIONS = [
-  ["Brute force", `Guessing credentials from 203.0.113.45`, "2026-11-21T09:45:30Z"],
-  ["Access", "Successful login from 203.0.113.45", "2026-11-21T09:46:52Z"],
-  [
-    "Persistence",
-    "Accounts or SSH keys changed: Integrity checksum changed.",
-    "2026-11-21T09:49:52Z",
-  ],
-].map(([name, matched, time], n) => ({
-  name,
-  matched,
-  finding_id: `00000000-0000-4000-8000-00000000c${n}01`,
-  time,
-  title: matched,
+  ...VULNERABILITIES.map(([what, severity, exploitation]) => ({
+    name: "Vulnerable host",
+    matched: `Open on the host: ${what}`,
+    time: "2026-11-20T18:02:11Z",
+    severity,
+    exploitation,
+  })),
+  ...[30, 34, 39, 41, 44, 47].map((second) => ({
+    name: "Brute force",
+    matched: "Guessing credentials from 203.0.113.45",
+    time: `2026-11-21T09:45:${second}Z`,
+    severity: "low",
+    exploitation: null,
+  })),
+  {
+    name: "Access",
+    matched: "Successful login from 203.0.113.45",
+    time: "2026-11-21T09:46:52Z",
+    severity: "high",
+    exploitation: null,
+  },
+  {
+    name: "Persistence",
+    matched: "Accounts or keys created or changed: Integrity checksum changed.",
+    time: "2026-11-21T09:49:52Z",
+    severity: "medium",
+    exploitation: null,
+  },
+].map((condition, n) => ({
+  ...condition,
+  finding_id: `00000000-0000-4000-8000-00000000c${String(n).padStart(3, "0")}`,
+  title: condition.matched,
   source: "Wazuh (demo)",
 }));
 
