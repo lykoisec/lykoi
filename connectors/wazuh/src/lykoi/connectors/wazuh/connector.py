@@ -8,7 +8,7 @@ Wazuh 4.14; the vulnerability states index exists since 4.8.
 
 import re
 import ssl
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import AsyncIterator, Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar, cast
 
@@ -21,11 +21,14 @@ from lykoi.connectors.sdk import (
     CheckFailed,
     CheckResult,
     ConnectorInfo,
+    Enrolment,
     EntityRef,
+    ExternalLink,
+    Identifier,
     RawRecord,
     RelationshipRef,
 )
-from lykoi.connectors.wazuh import mapping
+from lykoi.connectors.wazuh import enrolment, mapping
 from lykoi.connectors.wazuh.client import WazuhClient, WazuhError
 from lykoi.connectors.wazuh.config import WazuhConfig, WazuhSecrets
 
@@ -96,6 +99,14 @@ class WazuhConnector(ApiSource):
     @property
     def settings(self) -> WazuhConfig:
         return cast(WazuhConfig, self.config)
+
+    @classmethod
+    def links(cls, config: BaseModel, identifiers: Sequence[Identifier]) -> list[ExternalLink]:
+        return enrolment.links(cast(WazuhConfig, config), identifiers)
+
+    def enrolment(self) -> Enrolment | None:
+        password = cast(WazuhSecrets, self.secrets).enrolment_password
+        return enrolment.enrolment(self.settings, password.get_secret_value() if password else None)
 
     # Every collection reads all agents' failing SCA checks and all vulnerabilities.
     full_state: ClassVar[bool] = True

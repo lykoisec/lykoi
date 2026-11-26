@@ -30,8 +30,19 @@ The graph these build is described in [ADR 0015](../../docs/adr/0015-context-gra
 | `min_alert_level` | `7` | Alerts below this rule level are ignored |
 | `ignore_rule_ids` | `[]` | Alert rules to skip, for known and accepted noise |
 | `initial_lookback_hours` | `24` | How far back the first collection reads alerts |
+| `agent_address` | | The address agents reach the manager at, for the enrolment commands |
+| `agent_version` | | The agent version the enrolment commands install: the manager's, or older |
+| `dashboard_url` | | The Wazuh dashboard, for **See in Wazuh** links from hosts and their findings |
 
-Credentials (`manager_password`, `indexer_password`) go in the source's `secrets`, which Lykoi stores encrypted.
+Credentials (`manager_password`, `indexer_password`, and optionally `enrolment_password`) go in the source's `secrets`, which Lykoi stores encrypted.
+
+## Adding machines
+
+With `agent_version` set, the source's page in the portal shows how to install and enrol the Wazuh agent on Debian or Ubuntu, Red Hat-family Linux, Windows and macOS, and the API serves the same at `GET /v1/sources/{id}/enrolment` to tokens with `sources:write`. Each command installs that exact version and checks the package is Wazuh's (the signed repository on Linux, the package signature on Windows and macOS), and stops at the first failure. With `enrolment_password` stored, the commands carry it: share them as you would the password.
+
+## The bundled Wazuh
+
+`lykoi.connectors.wazuh.bundled` wires the Wazuh of Lykoi's `full` Compose profile to Lykoi ([ADR 0020](../../docs/adr/0020-bundled-wazuh.md)). It makes the read-only users below with new random passwords on every start, and prints the source's settings for `python -m lykoi.api.admin ensure-source`.
 
 ### Least privilege
 

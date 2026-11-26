@@ -76,6 +76,27 @@ class WazuhConfig(BaseModel):
         le=720,
         description="How far back the first collection reads alerts.",
     )
+    agent_address: str | None = Field(
+        title="Address agents connect to",
+        default=None,
+        max_length=253,
+        pattern=r"^[A-Za-z0-9]([A-Za-z0-9.:-]*[A-Za-z0-9])?$",
+        description=(
+            "The host name or IP address agents reach the Wazuh manager at, on ports 1514 "
+            "and 1515. Used in the enrolment commands."
+        ),
+    )
+    agent_version: str | None = Field(
+        title="Agent version",
+        default=None,
+        pattern=r"^\d+\.\d+\.\d+$",
+        description="The Wazuh agent version to install, never newer than the manager.",
+    )
+    dashboard_url: HttpUrl | None = Field(
+        title="Wazuh dashboard URL",
+        default=None,
+        description="Where people open the Wazuh dashboard, for links from Lykoi to it.",
+    )
     page_size: int = Field(
         default=500, ge=10, le=5000, title="Page size", description="Items per API request."
     )
@@ -95,3 +116,8 @@ class WazuhSecrets(BaseModel):
 
     manager_password: SecretStr = Field(title="API password")
     indexer_password: SecretStr = Field(title="Indexer password")
+    enrolment_password: SecretStr | None = Field(
+        title="Agent enrolment password",
+        default=None,
+        description="The manager's authd password, for the enrolment commands. Optional.",
+    )
