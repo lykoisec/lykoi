@@ -5,7 +5,7 @@ import re
 from typing import Annotated
 from urllib.parse import urlsplit
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, IPvAnyAddress
 
 # A host name or address, optionally with a port: never starts with "-", so it can
 # never become an option, and holds no spaces or shell characters.
@@ -53,6 +53,14 @@ class NucleiSettings(BaseModel):
         description="Where the private addresses Nuclei reaches live, if another source "
         "sees the same network, for example aws:subnet-0abc. Leave empty and they stay "
         "in this source's own network.",
+    )
+    scanner_addresses: list[IPvAnyAddress] = Field(
+        default_factory=list,
+        max_length=16,
+        title="Addresses the scans come from",
+        description="Only behind NAT: the addresses the targets see the scans come from. "
+        "Lykoi finds the runner's own address by itself, and marks what other sources see "
+        "from these during a scan as its own scan, never an attack.",
     )
 
 

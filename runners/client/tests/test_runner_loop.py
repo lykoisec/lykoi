@@ -20,7 +20,7 @@ from lykoi.connectors.nuclei import NucleiConnector
 from lykoi.connectors.prowler import ProwlerConnector
 from lykoi.connectors.trivy import TrivyConnector
 from lykoi.runner import Runner, RunnerApi, Settings
-from lykoi.runner.loop import load_connector
+from lykoi.runner.loop import load_connector, own_addresses
 
 ROOT = Path(__file__).parents[3]
 REPORT = ROOT / "connectors/trivy/tests/fixtures/python-3.12-slim-trixie.json"
@@ -252,6 +252,25 @@ def test_a_clean_nuclei_scan_pushes_an_empty_file(
 
     assert fake.calls[-1] == ("results", "results.json.gz")
     assert fake.pushed == b""
+
+
+def test_a_probing_scan_says_where_it_scans_from_before_it_starts(
+    api: tuple[FakeApi, RunnerApi], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR 0022: Lykoi tells its own scan from an attack by the runner's address."""
+    silent_tool("nuclei", tmp_path, monkeypatch)
+    fake, client = api
+    fake.jobs.append({"id": "job-a", "params": {"target": "http://127.0.0.1:8080"}})
+
+    runner(client, tmp_path, cls=NucleiConnector).run_once()
+
+    statuses = [body for kind, body in fake.calls if kind == "status"]
+    assert statuses[0] == {"status": "running", "addresses": ["127.0.0.1"]}
+
+
+def test_own_addresses_skips_what_does_not_resolve() -> None:
+    assert own_addresses([("127.0.0.1", 443), ("no-such-host.invalid", 443)]) == ["127.0.0.1"]
+    assert own_addresses([]) == []
 
 
 def test_no_output_is_still_a_failure_for_tools_that_always_write(

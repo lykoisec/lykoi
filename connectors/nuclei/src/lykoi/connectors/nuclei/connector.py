@@ -162,6 +162,19 @@ class NucleiConnector(ManagedSource):
             job.target,
         ]
 
+    def reaches(self, params: BaseModel) -> list[tuple[str, int]]:
+        """The target's host and port: a URL's, or a bare host's (port 443 if none)."""
+        target = NucleiJob.model_validate(params.model_dump()).target
+        parts = urlsplit(target if "://" in target else f"//{target}")
+        if not parts.hostname:
+            return []
+        default = 80 if parts.scheme == "http" else 443
+        try:
+            port = parts.port or default
+        except ValueError:
+            port = default
+        return [(parts.hostname, port)]
+
     def parse(self, stream: BinaryIO) -> Iterator[RawRecord]:
         """One ``match`` record per line of ``-jsonl`` output.
 

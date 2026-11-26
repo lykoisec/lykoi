@@ -1257,6 +1257,11 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
+             * Own Scan Job Id
+             * @description Set when it came from Lykoi's own scan, this run (ADR 0022): suppressed, it opens no incident and adds no risk.
+             */
+            own_scan_job_id?: string | null;
+            /**
              * Problem Key
              * @description The problem this finding is an instance of.
              */
@@ -1483,6 +1488,11 @@ export interface components {
              * Format: date-time
              */
             last_seen: string;
+            /**
+             * Own Scan Job Id
+             * @description Set when it came from Lykoi's own scan, this run (ADR 0022): suppressed, it opens no incident and adds no risk.
+             */
+            own_scan_job_id?: string | null;
             /**
              * Problem Key
              * @description The problem this finding is an instance of.
@@ -1945,6 +1955,11 @@ export interface components {
         };
         /** JobStatusUpdate */
         JobStatusUpdate: {
+            /**
+             * Addresses
+             * @description With `running`, before the first probe: the addresses the runner scans from, so Lykoi tells its own scan from an attack (ADR 0022).
+             */
+            addresses?: string[];
             /** Error */
             error?: string | null;
             /**

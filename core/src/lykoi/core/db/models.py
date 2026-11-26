@@ -279,6 +279,9 @@ class Finding(Base):
     last_collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     resolved_job_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    own_scan_job_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    """Set when the actor is Lykoi's own scanner during a scan (ADR 0022): the finding
+    is suppressed, so it opens no incident and adds no risk."""
     ingested_at: Mapped[datetime] = _now()
 
 
@@ -418,6 +421,22 @@ class Job(Base):
     error: Mapped[str | None] = mapped_column(Text)
     # What the run did: counts from ingest (lykoi.core.ingest.IngestStats.as_dict).
     result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+
+
+class ScanWindow(Base):
+    """An address Lykoi's own scanner probes from, during one run (ADR 0022). Open while
+    the run's job is; what other sources see from it then is the scan, not an attack."""
+
+    __tablename__ = "scan_windows"
+
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("jobs.id", ondelete="CASCADE"), primary_key=True
+    )
+    address: Mapped[str] = mapped_column(Text, primary_key=True)
+    source_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sources.id", ondelete="CASCADE"), index=True
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class IntelIndicator(Base):

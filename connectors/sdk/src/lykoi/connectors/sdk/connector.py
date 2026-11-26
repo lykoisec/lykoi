@@ -314,3 +314,10 @@ class ManagedSource(FileSource):
         """Arguments for ``runner.wrapper``, from the same validated parameters and output
         path as ``build_argv``. None by default."""
         return []
+
+    def reaches(self, params: BaseModel) -> list[tuple[str, int]]:
+        """The hosts and ports a job sends traffic to, for a scanner that probes them
+        (Nuclei). The runner says which of its addresses it reaches them from, so Lykoi
+        knows its own scan when another source sees it (ADR 0022). None by default:
+        Prowler and Trivy only call APIs and registries."""
+        return []

@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import { fakeApi } from "./fake-api";
-import { HOSTILE, NOW } from "./fixtures";
+import { HOSTILE, NOW, OWN_SCAN_FINDING_ID } from "./fixtures";
 
 async function open(page: Page, path: string) {
   await page.clock.setFixedTime(NOW);
@@ -103,6 +103,15 @@ test("the finding page shows the raw line and the OCSF record as text", async ({
   await expect(page.getByRole("complementary", { name: "Context" })).toContainText("Actor, IP");
   expect(await page.locator("img[src='x']").count()).toBe(0);
   expect(dialogs).toEqual([]);
+  await axe(page);
+});
+
+test("a finding from Lykoi's own scan says so, and why it opens no incident", async ({ page }) => {
+  await open(page, `/findings/${OWN_SCAN_FINDING_ID}`);
+
+  await expect(page.getByText("Suppressed.", { exact: false }).first()).toBeVisible();
+  await expect(page.getByText("Lykoi's own scan")).toBeVisible();
+  await expect(page.getByText("it opens no incident and adds no risk")).toBeVisible();
   await axe(page);
 });
 

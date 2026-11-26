@@ -89,6 +89,8 @@ async def with_techniques(
         select(Finding, Source.name)
         .outerjoin(Source, Source.id == Finding.source_id)
         .where(or_(*(_technique(t) for t in techniques)))  # type: ignore[arg-type]
+        # Suppressed: by a person, or Lykoi's own scan (ADR 0022). Never evidence.
+        .where(Finding.status != "suppressed")
     )
     if start is not None:
         query = query.where(Finding.time >= start)

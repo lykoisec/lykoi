@@ -5,6 +5,7 @@ import gzip
 import logging
 import os
 import shutil
+import socket
 import subprocess
 import tempfile
 import threading
@@ -154,6 +155,9 @@ class Runner:
             if not argv or argv[0] != self.cls.runner.tool:
                 return f"The connector built a command for {argv[:1]}, not {self.cls.runner.tool}."
             argv = self._wrapped(argv, params, base)
+            addresses = own_addresses(self.connector.reaches(params))
+            if addresses:  # before the first probe: Lykoi tells its scan from an attack
+                self.api.running(job_id, addresses)
             stderr = workdir / "stderr"
             with stderr.open("wb") as err:
                 code = self._execute(job_id, argv, workdir, err)
@@ -209,3 +213,25 @@ class Runner:
                     self.api.running(job_id)
                 except (ApiError, OSError) as error:
                     log.warning("heartbeat for run %s failed: %s", job_id, error)
+
+
+def own_addresses(targets: list[tuple[str, int]]) -> list[str]:
+    """The local addresses this machine sends from to reach each target (ADR 0022).
+
+    A UDP socket that is only connected chooses its route and source address without
+    sending anything. Targets that do not resolve are left out: the scan says why.
+    """
+    found: dict[str, None] = {}
+    for host, port in targets:
+        try:
+            infos = socket.getaddrinfo(host, port, type=socket.SOCK_DGRAM)
+        except (OSError, UnicodeError):
+            continue
+        for family, kind, proto, _, address in infos:
+            try:
+                with socket.socket(family, kind, proto) as probe:
+                    probe.connect(address)
+                    found[str(probe.getsockname()[0])] = None
+            except OSError:
+                continue
+    return list(found)[:16]

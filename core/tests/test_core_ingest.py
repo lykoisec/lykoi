@@ -23,7 +23,7 @@ from lykoi.connectors.sdk import (
     RelationshipRef,
 )
 from lykoi.connectors.sdk.testing import load_recorded
-from lykoi.core import connectors, jobs, secrets, worker
+from lykoi.core import connectors, jobs, own_scans, secrets, worker
 from lykoi.core.correlation import correlate
 from lykoi.core.db.models import (
     Entity,
@@ -36,6 +36,7 @@ from lykoi.core.db.models import (
     Job,
     Relationship,
     RiskContribution,
+    ScanWindow,
     Source,
 )
 from lykoi.core.ingest import ingest
@@ -771,6 +772,47 @@ def test_an_account_created_after_the_break_in_makes_it_persistence(
     assert incident.rule_id == "lykoi.persistence-after-access"
     persistence = [c for c in incident.explanation["conditions"] if c["name"] == "Persistence"]
     assert [c["title"] for c in persistence] == ["New user added to the system."]
+
+
+def test_lykois_own_scan_is_suppressed_and_opens_no_incident(fresh_database_url: str) -> None:
+    """ADR 0022: the lab's brute force, had it come from a Nuclei run of Lykoi's own."""
+
+    async def scenario(session: AsyncSession) -> dict[str, Any]:
+        wazuh = await _source(session)
+        nuclei = await _source(session, "nuclei")
+        run_job = Job(
+            source_id=nuclei,
+            kind="run",
+            status="succeeded",
+            started_at=datetime(2026, 11, 20, 11, 0, tzinfo=UTC),
+            finished_at=datetime(2026, 11, 20, 11, 30, tzinfo=UTC),
+        )
+        session.add(run_job)
+        await session.flush()
+        session.add(
+            ScanWindow(
+                job_id=run_job.id,
+                address="203.0.113.45",
+                source_id=nuclei,
+                started_at=run_job.started_at,
+            )
+        )
+        await session.commit()
+        await ingest(session, wazuh, _wazuh(), load_recorded(FIXTURE))
+        suppressed = await own_scans.mark(session, since=NOW - timedelta(days=2))
+        stats = await correlate(session, now=NOW)
+        marked = (
+            await session.scalars(
+                select(Finding.own_scan_job_id).where(Finding.status == "suppressed")
+            )
+        ).all()
+        return {"suppressed": suppressed, "stats": stats, "marked": marked, "job": run_job.id}
+
+    result = run(fresh_database_url, scenario)
+
+    assert result["suppressed"] > 0
+    assert set(result["marked"]) == {result["job"]}
+    assert result["stats"].opened == 0  # the same evidence opens one without the window
 
 
 def test_a_name_that_is_only_an_id_never_replaces_a_real_one(fresh_database_url: str) -> None:

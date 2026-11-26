@@ -10,6 +10,7 @@ import { LoadError, Loading } from "../../components/BlockState";
 import { Button } from "../../components/Button";
 import { KIND, KindIcon } from "../../components/EntityKind";
 import { ExternalLinks } from "../../components/ExternalLinks";
+import { InlineAlert } from "../../components/Feedback";
 import { SeverityPill } from "../../components/SeverityPill";
 import { Time } from "../../components/Time";
 import { problemPath } from "./problem";
@@ -89,6 +90,13 @@ export function FindingPage() {
               </div>
             )}
           </header>
+
+          {data.own_scan_job_id && (
+            <InlineAlert tone="info" title="Lykoi's own scan">
+              This came from a scan Lykoi ran itself, from an address its scanner used during the
+              run. It is suppressed: it opens no incident and adds no risk.
+            </InlineAlert>
+          )}
 
           <section aria-labelledby="reported" className={styles.section}>
             <h2 id="reported">What the source reported</h2>

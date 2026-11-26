@@ -12,7 +12,7 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, IPvAnyAddress, SecretStr
 
 from lykoi.connectors.sdk import EntityKind, IngestMode, RelationshipKind, Strength
 from lykoi.core.schedule import Schedule
@@ -213,6 +213,11 @@ class FindingOut(Model):
     )
     resolved_at: AwareDatetime | None = Field(
         default=None, description="When a collection stopped seeing it."
+    )
+    own_scan_job_id: uuid.UUID | None = Field(
+        default=None,
+        description="Set when it came from Lykoi's own scan, this run (ADR 0022): suppressed, "
+        "it opens no incident and adds no risk.",
     )
     source_name: str | None = Field(default=None, description="None once the source is deleted.")
     entity_ids: list[uuid.UUID]
@@ -596,6 +601,12 @@ class JobOut(Model):
 class JobStatusUpdate(Model):
     status: Literal["running", "failed"]
     error: str | None = Field(default=None, max_length=4000)
+    addresses: list[IPvAnyAddress] = Field(
+        default_factory=list,
+        max_length=16,
+        description="With `running`, before the first probe: the addresses the runner scans "
+        "from, so Lykoi tells its own scan from an attack (ADR 0022).",
+    )
 
 
 class ImportOut(Model):

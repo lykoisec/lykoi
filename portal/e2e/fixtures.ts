@@ -197,11 +197,22 @@ export function findingsFor(key: string) {
   ];
 }
 
+export const OWN_SCAN_FINDING_ID = "00000000-0000-4000-8000-0000000005c1";
+
 export function findingDetail(id: string) {
-  if (id !== FINDING_ID) return null;
+  if (id !== FINDING_ID && id !== OWN_SCAN_FINDING_ID) return null;
   const [finding] = findingsFor("wazuh:rule:100200");
+  const own =
+    id === OWN_SCAN_FINDING_ID
+      ? {
+          id,
+          status: "suppressed",
+          own_scan_job_id: "00000000-0000-4000-8000-0000000005c2",
+        }
+      : {};
   return {
     ...finding,
+    ...own,
     ocsf: {
       class_uid: 2004,
       severity_id: 4,

@@ -10,7 +10,7 @@ import pytest
 from pydantic import ValidationError
 
 from lykoi.connectors.nuclei import NucleiConnector
-from lykoi.connectors.nuclei.managed import NucleiSettings
+from lykoi.connectors.nuclei.managed import NucleiJob, NucleiSettings
 from lykoi.connectors.sdk import EntityKind, EntityRef, IngestMode, RawRecord, RelationshipRef
 
 FIXTURE = Path(__file__).parent / "fixtures" / "juice-shop.jsonl"
@@ -206,3 +206,17 @@ def test_a_real_scan_names_the_app_and_finds_its_exposure() -> None:
         ("has_ip", "nuclei:nuclei|172.21.0.2:3000/tcp", "nuclei|172.21.0.2"),
         ("served_by", "http://shop.lykoi.test:3000", "nuclei:nuclei|172.21.0.2:3000/tcp"),
     }
+
+
+@pytest.mark.parametrize(
+    ("target", "reached"),
+    [
+        ("https://shop.example.com", ("shop.example.com", 443)),
+        ("http://172.23.0.11", ("172.23.0.11", 80)),
+        ("api.example.com:8443", ("api.example.com", 8443)),
+        ("203.0.113.7", ("203.0.113.7", 443)),
+    ],
+)
+def test_a_job_says_which_host_and_port_it_probes(target: str, reached: tuple[str, int]) -> None:
+    """The runner finds its own address towards it (ADR 0022)."""
+    assert connector().reaches(NucleiJob(target=target)) == [reached]

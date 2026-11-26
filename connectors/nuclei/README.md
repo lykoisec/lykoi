@@ -37,6 +37,7 @@ Untrusted input: each line is read as JSON only, and every string in it stays da
 | --- | --- | --- |
 | `targets` | `[]` | URLs or host names, with an optional port. Managed mode only |
 | `network_scope` | `nuclei` | The network the private addresses Nuclei reaches live in, if another source sees it, for example `aws:subnet-0abc` |
+| `scanner_addresses` | none | Only behind NAT: the addresses the targets see the scans come from. The runner reports its own address by itself; what other sources see from these addresses during a scan is suppressed as Lykoi's own scan ([ADR 0022](../../docs/adr/0022-own-scans.md)) |
 
 ## Fixtures
 

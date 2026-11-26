@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, update
+from sqlalchemy import create_engine, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Session
 
@@ -19,7 +19,7 @@ from lykoi.api.security import generate_token
 from lykoi.api.settings import Settings
 from lykoi.core import jobs
 from lykoi.core.db import normalise_url
-from lykoi.core.db.models import ApiToken, Job
+from lykoi.core.db.models import ApiToken, Job, ScanWindow
 from lykoi.core.worker import run_once
 
 REPORT = Path(__file__).parents[2] / "connectors/trivy/tests/fixtures/python-3.12-slim-trixie.json"
@@ -237,3 +237,46 @@ def test_a_runner_asking_for_work_is_audited_only_when_it_gets_some(lab: Lab) ->
     assert lab.claim(lab.trivy).status_code == 200
     assert lab.claim(lab.person).status_code == 403  # a refusal is always recorded
     assert sorted(polls()) == [200, 403]
+
+
+def test_a_run_records_where_it_scans_from_with_the_addresses_behind_nat(lab: Lab) -> None:
+    """ADR 0022: the runner's own address, and those the source names for NAT."""
+    nuclei = lab.token("runner", "nuclei", "runner")
+    source = lab.call(
+        "POST",
+        "/v1/sources",
+        lab.person,
+        json={
+            "connector": "nuclei",
+            "name": "Web",
+            "mode": "managed",
+            "config": {"targets": ["http://172.23.0.11"], "scanner_addresses": ["198.51.100.7"]},
+        },
+    ).json()
+    lab.call("POST", f"/v1/sources/{source['id']}/runs", lab.person)
+    job = lab.claim(nuclei).json()
+
+    bad = lab.call(
+        "POST",
+        f"/v1/runner/jobs/{job['id']}/status",
+        nuclei,
+        json={"status": "running", "addresses": ["not-an-address"]},
+    )
+    ok = lab.call(
+        "POST",
+        f"/v1/runner/jobs/{job['id']}/status",
+        nuclei,
+        json={"status": "running", "addresses": ["172.23.0.10"]},
+    )
+    again = lab.call(  # every beat may repeat them
+        "POST",
+        f"/v1/runner/jobs/{job['id']}/status",
+        nuclei,
+        json={"status": "running", "addresses": ["172.23.0.10"]},
+    )
+
+    assert bad.status_code == 422
+    assert ok.status_code == 204 and again.status_code == 204
+    with Session(lab.engine) as session:
+        windows = session.scalars(select(ScanWindow.address).order_by(ScanWindow.address)).all()
+    assert windows == ["172.23.0.10", "198.51.100.7"]

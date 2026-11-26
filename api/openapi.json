@@ -986,6 +986,19 @@
             "type": "object",
             "x-lykoi-untrusted": true
           },
+          "own_scan_job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when it came from Lykoi's own scan, this run (ADR 0022): suppressed, it opens no incident and adds no risk.",
+            "title": "Own Scan Job Id"
+          },
           "problem_key": {
             "description": "The problem this finding is an instance of.",
             "title": "Problem Key",
@@ -1433,6 +1446,19 @@
             "format": "date-time",
             "title": "Last Seen",
             "type": "string"
+          },
+          "own_scan_job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when it came from Lykoi's own scan, this run (ADR 0022): suppressed, it opens no incident and adds no risk.",
+            "title": "Own Scan Job Id"
           },
           "problem_key": {
             "description": "The problem this finding is an instance of.",
@@ -2355,6 +2381,16 @@
       "JobStatusUpdate": {
         "additionalProperties": false,
         "properties": {
+          "addresses": {
+            "description": "With `running`, before the first probe: the addresses the runner scans from, so Lykoi tells its own scan from an attack (ADR 0022).",
+            "items": {
+              "format": "ipvanyaddress",
+              "type": "string"
+            },
+            "maxItems": 16,
+            "title": "Addresses",
+            "type": "array"
+          },
           "error": {
             "anyOf": [
               {

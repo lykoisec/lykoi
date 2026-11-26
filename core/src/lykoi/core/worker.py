@@ -21,7 +21,7 @@ from sqlalchemy import delete, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from lykoi.connectors.sdk import ApiSource, FileSource, IntelSource
-from lykoi.core import intel, jobs, retention
+from lykoi.core import intel, jobs, own_scans, retention
 from lykoi.core.correlation import correlate
 from lykoi.core.db import normalise_url
 from lykoi.core.db.models import Import, Job, Source
@@ -41,8 +41,12 @@ RETENTION_EVERY = timedelta(days=1)
 
 
 async def _correlate(session: AsyncSession, source_id: uuid.UUID, started: datetime) -> None:
-    """Correlate what arrived, looking back far enough to catch slow sequences."""
+    """Correlate what arrived, looking back far enough to catch slow sequences, once
+    Lykoi's own scans are told apart from attacks (ADR 0022)."""
     try:
+        own = await own_scans.mark(session, since=started - CORRELATION_LOOKBACK)
+        if own:
+            log.info("%s findings from Lykoi's own scans suppressed", own)
         correlation = await correlate(session, since=started - CORRELATION_LOOKBACK)
         log.info("correlated after source %s: %s", source_id, correlation.summary())
     except Exception:

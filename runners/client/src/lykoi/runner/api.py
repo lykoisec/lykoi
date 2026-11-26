@@ -53,8 +53,11 @@ class RunnerApi:
         status, job = self._json("/v1/runner/jobs/next")
         return job if status == 200 else None
 
-    def running(self, job_id: str) -> None:
-        self._json(f"/v1/runner/jobs/{job_id}/status", {"status": "running"})
+    def running(self, job_id: str, addresses: list[str] | None = None) -> None:
+        body: dict[str, Any] = {"status": "running"}
+        if addresses:
+            body["addresses"] = addresses
+        self._json(f"/v1/runner/jobs/{job_id}/status", body)
 
     def failed(self, job_id: str, error: str) -> None:
         self._json(f"/v1/runner/jobs/{job_id}/status", {"status": "failed", "error": error[:4000]})

@@ -10,6 +10,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile
 from sqlalchemy import or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from lykoi.api.db import Session
 from lykoi.api.routes.common import Runner, SourcesRead
@@ -18,7 +20,7 @@ from lykoi.api.schemas import ImportOut, JobOut, JobStatusUpdate, RunnerOut
 from lykoi.api.security import Principal
 from lykoi.connectors.sdk import ManagedSource
 from lykoi.core import connectors, jobs
-from lykoi.core.db.models import ApiToken, Job, Source
+from lykoi.core.db.models import ApiToken, Job, ScanWindow, Source
 from lykoi.core.sources import record_run
 
 router = APIRouter(tags=["runners"])
@@ -115,6 +117,8 @@ async def report_job_status(
     job = await _runner_job(session, job_id, principal)
     if body.status == "running":
         job.locked_until = _lease()
+        if body.addresses:
+            await _scan_window(session, job, [str(a) for a in body.addresses])
         await session.commit()
         return
     detail = f"The scan failed: {body.error or 'the runner gave no reason.'}"
@@ -145,3 +149,18 @@ async def push_job_results(
     await session.commit()
     await session.refresh(imported)
     return ImportOut.model_validate(imported, from_attributes=True)
+
+
+async def _scan_window(session: AsyncSession, job: Job, addresses: list[str]) -> None:
+    """Record where this run probes from (ADR 0022): the runner's own addresses, and
+    those the source names for scans behind NAT."""
+    source = await session.get(Source, job.source_id)
+    config = source.config if source is not None else {}
+    configured = [str(a) for a in (config.get("scanner_addresses") or [])]
+    started = job.started_at or datetime.now(UTC)
+    for address in dict.fromkeys([*addresses, *configured]):
+        await session.execute(
+            pg_insert(ScanWindow)
+            .values(job_id=job.id, address=address, source_id=job.source_id, started_at=started)
+            .on_conflict_do_nothing()
+        )
