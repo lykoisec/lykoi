@@ -281,6 +281,208 @@ services:
       - ALL
     restart: unless-stopped
 
+  # Wazuh, single node, wired to Lykoi (ADR 0020): only with --profile wazuh or --profile
+  # full. wazuh-certs makes a private CA and one certificate per component, and
+  # wazuh-indexer-security the indexer's users, from the passwords in deploy/.env.
+  wazuh-certs:
+    image: wazuh/wazuh-manager:4.14.11@sha256:3d0e5752ea98cb3b036530074cd9851dce6ab1fa01122e0d939226b766389a6d
+    profiles: ["wazuh", "full"]
+    entrypoint: ["/lykoi/certs.sh"]
+    user: "0:0"
+    # Checks every Wazuh password is set before anything of Wazuh starts: Compose cannot
+    # require them, or every command would need them, with or without the profile.
+    environment:
+      WAZUH_INDEXER_PASSWORD: ${WAZUH_INDEXER_PASSWORD:-}
+      WAZUH_DASHBOARD_PASSWORD: ${WAZUH_DASHBOARD_PASSWORD:-}
+      WAZUH_API_PASSWORD: ${WAZUH_API_PASSWORD:-}
+      WAZUH_ENROLMENT_PASSWORD: ${WAZUH_ENROLMENT_PASSWORD:-}
+    volumes:
+      - ./wazuh/certs.sh:/lykoi/certs.sh:ro
+      - wazuh-ca:/certs/ca
+      - wazuh-indexer-certs:/certs/indexer
+      - wazuh-manager-certs:/certs/manager
+      - wazuh-dashboard-certs:/certs/dashboard
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # To hand each component its files: chown, then chmod files root no longer owns.
+    cap_add:
+      - CHOWN
+      - FOWNER
+    restart: "no"
+
+  wazuh-indexer-security:
+    image: wazuh/wazuh-indexer:4.14.11@sha256:6855bea0a883fda201cba1b9969a744d01559bb4ee05aa4703b937edee0c11e5
+    profiles: ["wazuh", "full"]
+    entrypoint: ["/lykoi/indexer-security.sh"]
+    environment:
+      WAZUH_INDEXER_PASSWORD: ${WAZUH_INDEXER_PASSWORD:-}
+      WAZUH_DASHBOARD_PASSWORD: ${WAZUH_DASHBOARD_PASSWORD:-}
+    volumes:
+      - ./wazuh/indexer-security.sh:/lykoi/indexer-security.sh:ro
+      # A new volume starts with the image's security configuration; the script
+      # replaces its users.
+      - wazuh-indexer-security:/usr/share/wazuh-indexer/config/opensearch-security
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: "no"
+
+  # The indexer needs vm.max_map_count of at least 262144 on a Linux host (deploy/README.md).
+  wazuh-indexer:
+    image: wazuh/wazuh-indexer:4.14.11@sha256:6855bea0a883fda201cba1b9969a744d01559bb4ee05aa4703b937edee0c11e5
+    profiles: ["wazuh", "full"]
+    hostname: wazuh-indexer
+    environment:
+      OPENSEARCH_JAVA_OPTS: -Xms${WAZUH_INDEXER_HEAP:-1g} -Xmx${WAZUH_INDEXER_HEAP:-1g}
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - wazuh-indexer-data:/var/lib/wazuh-indexer
+      - wazuh-indexer-certs:/usr/share/wazuh-indexer/config/certs:ro
+      - wazuh-indexer-security:/usr/share/wazuh-indexer/config/opensearch-security
+      - ./wazuh/indexer.yml:/usr/share/wazuh-indexer/config/opensearch.yml:ro
+    depends_on:
+      wazuh-certs:
+        condition: service_completed_successfully
+      wazuh-indexer-security:
+        condition: service_completed_successfully
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  # Agents connect on 1514 (events) and 1515 (enrolment, with WAZUH_ENROLMENT_PASSWORD),
+  # on every interface unless LYKOI_WAZUH_AGENT_BIND says otherwise. The Wazuh API (55000)
+  # is not published: Lykoi and the dashboard reach it inside Compose.
+  wazuh-manager:
+    image: wazuh/wazuh-manager:4.14.11@sha256:3d0e5752ea98cb3b036530074cd9851dce6ab1fa01122e0d939226b766389a6d
+    profiles: ["wazuh", "full"]
+    hostname: wazuh-manager
+    environment:
+      INDEXER_URL: https://wazuh-indexer:9200
+      INDEXER_USERNAME: admin
+      INDEXER_PASSWORD: ${WAZUH_INDEXER_PASSWORD:-}
+      FILEBEAT_SSL_VERIFICATION_MODE: full
+      SSL_CERTIFICATE_AUTHORITIES: /etc/filebeat/certs/root-ca.pem
+      SSL_CERTIFICATE: /etc/filebeat/certs/filebeat.pem
+      SSL_KEY: /etc/filebeat/certs/filebeat-key.pem
+      API_USERNAME: wazuh-wui
+      API_PASSWORD: ${WAZUH_API_PASSWORD:-}
+      # Host CVEs. The database needs about 30 GB free while it is first unpacked.
+      WAZUH_VULNERABILITY_DETECTION: ${WAZUH_VULNERABILITY_DETECTION:-true}
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 655360
+        hard: 655360
+    ports:
+      - "${LYKOI_WAZUH_AGENT_BIND:-0.0.0.0}:1514:1514"
+      - "${LYKOI_WAZUH_AGENT_BIND:-0.0.0.0}:1515:1515"
+    volumes:
+      - wazuh-manager-api:/var/ossec/api/configuration
+      - wazuh-manager-etc:/var/ossec/etc
+      - wazuh-manager-logs:/var/ossec/logs
+      - wazuh-manager-queue:/var/ossec/queue
+      # Where the vulnerability database is unpacked (11 GB at its peak): a volume,
+      # never the container's own layer.
+      - wazuh-manager-tmp:/var/ossec/tmp
+      - wazuh-manager-filebeat:/var/lib/filebeat
+      - wazuh-manager-certs:/etc/filebeat/certs:ro
+      - ./wazuh/manager.sh:/entrypoint-scripts/lykoi.sh:ro
+    depends_on:
+      wazuh-certs:
+        condition: service_completed_successfully
+      wazuh-indexer:
+        condition: service_started
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  # Makes Lykoi's read-only users in Wazuh, with new random passwords, and creates or
+  # updates the "Wazuh" source with them, encrypted. Runs on every start, then exits.
+  wazuh-setup:
+    image: ${LYKOI_IMAGE_REGISTRY:-}lykoi-api:${LYKOI_VERSION:-dev}
+    build:
+      context: ..
+      dockerfile: api/Dockerfile
+    profiles: ["wazuh", "full"]
+    entrypoint: ["sh", "-c"]
+    command:
+      - set -e;
+        python -m lykoi.connectors.wazuh.bundled > /tmp/settings.json;
+        python -m lykoi.api.admin ensure-source Wazuh wazuh < /tmp/settings.json;
+        rm -f /tmp/settings.json
+    healthcheck:
+      disable: true
+    environment:
+      LYKOI_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      LYKOI_SECRET_KEY: ${LYKOI_SECRET_KEY:?set LYKOI_SECRET_KEY in deploy/.env}
+      WAZUH_API_PASSWORD: ${WAZUH_API_PASSWORD:-}
+      WAZUH_INDEXER_PASSWORD: ${WAZUH_INDEXER_PASSWORD:-}
+      WAZUH_ENROLMENT_PASSWORD: ${WAZUH_ENROLMENT_PASSWORD:-}
+      LYKOI_WAZUH_AGENT_ADDRESS: ${LYKOI_WAZUH_AGENT_ADDRESS:-}
+      LYKOI_WAZUH_DASHBOARD_URL: ${LYKOI_WAZUH_DASHBOARD_URL:-}
+    volumes:
+      - wazuh-ca:/run/wazuh-ca:ro
+    # The settings pass through memory only.
+    tmpfs:
+      - /tmp:mode=0700,uid=10001
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      wazuh-manager:
+        condition: service_started
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: "no"
+
+  # Wazuh's own web interface, only with --profile wazuh-dashboard (with wazuh or full).
+  # Lykoi links to it ("See in Wazuh") when LYKOI_WAZUH_DASHBOARD_URL is set.
+  wazuh-dashboard:
+    image: wazuh/wazuh-dashboard:4.14.11@sha256:38ad3289540e4c5d42a4e434c82299f092ae8aeb1e10bc28a472fdc268ffb752
+    profiles: ["wazuh-dashboard"]
+    hostname: wazuh-dashboard
+    environment:
+      DASHBOARD_USERNAME: kibanaserver
+      DASHBOARD_PASSWORD: ${WAZUH_DASHBOARD_PASSWORD:-}
+      WAZUH_API_URL: https://wazuh-manager
+      API_USERNAME: wazuh-wui
+      API_PASSWORD: ${WAZUH_API_PASSWORD:-}
+    ports:
+      - "127.0.0.1:${LYKOI_WAZUH_DASHBOARD_PORT:-5601}:5601"
+    volumes:
+      - wazuh-dashboard-certs:/usr/share/wazuh-dashboard/certs:ro
+      - wazuh-dashboard-config:/usr/share/wazuh-dashboard/data/wazuh/config
+      - ./wazuh/dashboard.yml:/usr/share/wazuh-dashboard/config/opensearch_dashboards.yml:ro
+    depends_on:
+      wazuh-certs:
+        condition: service_completed_successfully
+      wazuh-indexer:
+        condition: service_started
+      wazuh-manager:
+        condition: service_started
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
   # Demo data, only with --profile demo: loads an invented environment into an empty
   # install, then exits. Its log shows a demo admin token: docker compose logs demo
   demo:
@@ -318,3 +520,16 @@ volumes:
   runner-prowler-token:
   runner-prowler-work:
   runner-prowler-tmp:
+  wazuh-ca:
+  wazuh-indexer-certs:
+  wazuh-manager-certs:
+  wazuh-dashboard-certs:
+  wazuh-indexer-security:
+  wazuh-indexer-data:
+  wazuh-manager-api:
+  wazuh-manager-etc:
+  wazuh-manager-logs:
+  wazuh-manager-queue:
+  wazuh-manager-tmp:
+  wazuh-manager-filebeat:
+  wazuh-dashboard-config:

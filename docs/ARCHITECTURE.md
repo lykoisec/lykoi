@@ -40,6 +40,7 @@ One independent Python package per source, all implementing the common interface
 - A parser for results files. Import and Managed modes.
 - `normalize()`: map each record to the matching OCSF class using `py-ocsf-models`.
 - `entities()`: extract entities (host, IP, user, cloud resource, service) and relationships.
+- Optional: `links()`, pages of the tool itself about an entity, which the portal opens in a new tab and never embeds ("See in Wazuh"); and `enrolment()`, the commands that add a machine to a tool with agents, served only to tokens that may change sources ([ADR 0020](adr/0020-bundled-wazuh.md)).
 
 Connectors are read-only. Response actions live behind a separate, explicitly permissioned interface (see "Response actions").
 
@@ -100,7 +101,7 @@ The portal opens with a first-run assistant that asks, per tool, whether the use
 
 - **Demo:** Lykoi with recorded demo data, up in under 10 minutes.
 - **Default:** Lykoi with the managed runners.
-- **`full`:** the default profile plus a single-node Wazuh from its official images, wired to Lykoi with generated credentials. Lykoi shows the Wazuh agent enrolment command for each host. It needs several GB of RAM, so the 10-minute target does not apply. OpenCTI is not included, because of its weight.
+- **`full`:** the default profile plus a single-node Wazuh from its official images, pinned by digest, wired to Lykoi with read-only users whose passwords are generated on every start and kept only in the encrypted source. TLS comes from a CA made at install whose key is then discarded. Lykoi shows the Wazuh agent enrolment command for each platform. The Wazuh dashboard is a separate profile. It needs about 3 GB of RAM, and disk for Wazuh's CVE database, so the 10-minute target does not apply ([ADR 0020](adr/0020-bundled-wazuh.md)). OpenCTI is not included, because of its weight.
 
 ## Response actions (v0.3)
 

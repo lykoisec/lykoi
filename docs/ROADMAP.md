@@ -22,7 +22,7 @@ Four phases. Each ends with a gate that must be met before moving on. Dates are 
 - Threat intelligence enrichment ([ADR 0017](adr/0017-threat-intelligence.md)): public feeds first (CISA KEV and EPSS for CVEs, done; abuse.ch ThreatFox and URLhaus for addresses, domains, URLs and hashes, done), with no service to run; MISP and OpenCTI as optional connectors for teams that already run them, last
 - Correlation and risk score
 - Portal with first-run assistant and source pages, and MCP server
-- `full` Compose profile with Wazuh
+- `full` Compose profile with Wazuh ([ADR 0020](adr/0020-bundled-wazuh.md)): a single-node Wazuh wired to Lykoi with read-only users, and the agent enrolment commands in the portal (done)
 - Demo running in 10 minutes
 
 **Gate:** 10 beta users running the demo.
