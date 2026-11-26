@@ -6,7 +6,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
 import pytest
 from pydantic import BaseModel
@@ -849,7 +849,7 @@ def _lab_alert(rule_id: str, **changes: Any) -> RawRecord:
     found = next(
         r
         for r in load_recorded(FIXTURE)
-        if r.kind == "alert" and r.data["rule"]["id"] == rule_id  # type: ignore[index]
+        if r.kind == "alert" and cast(dict[str, Any], r.data)["rule"]["id"] == rule_id
     )
     data: dict[str, Any] = {**found.data, **changes}
     observed = datetime.fromisoformat(str(data["timestamp"]).replace("+0000", "+00:00"))
@@ -858,13 +858,16 @@ def _lab_alert(rule_id: str, **changes: Any) -> RawRecord:
 
 def _lab_vulnerability(package_version: str) -> RawRecord:
     """A High vulnerability on the brute-forced host, as after a package upgrade."""
-    found = next(
-        r
-        for r in load_recorded(FIXTURE)
-        if r.kind == "vulnerability"
-        and r.data["agent"]["id"] == "002"  # type: ignore[index]
-        and r.data["vulnerability"]["severity"] in ("High", "Critical")  # type: ignore[index]
-    )
+
+    def wanted(record: RawRecord) -> bool:
+        data = cast(dict[str, Any], record.data)
+        return (
+            record.kind == "vulnerability"
+            and data["agent"]["id"] == "002"
+            and data["vulnerability"]["severity"] in ("High", "Critical")
+        )
+
+    found = next(r for r in load_recorded(FIXTURE) if wanted(r))
     data: dict[str, Any] = {**found.data}
     data["package"] = {**data["package"], "version": package_version}
     return found.model_copy(update={"data": data})
