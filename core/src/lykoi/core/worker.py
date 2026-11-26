@@ -158,6 +158,9 @@ async def run_live(factory: async_sessionmaker[AsyncSession], job: Job) -> None:
             await session.commit()
             return
         if stats.records:
+            # An address in a new alert may be on a feed: "Access from a known malicious
+            # address" needs that before correlation, not at the next collection.
+            await _mark(session, started, job.id)
             await _correlate(session, source_id, started)
         await session.execute(
             update(Source)
