@@ -274,9 +274,10 @@ export function Graph({
           onSelectionChange={onSelectionChange}
           nodeOrigin={[0.5, 0.3]}
           fitView
-          fitViewOptions={{ padding: 0.15, maxZoom: 1.2 }}
+          // The layout is compact: a small graph may zoom in until its names read well.
+          fitViewOptions={{ padding: 0.15, maxZoom: 2 }}
           minZoom={0.1}
-          maxZoom={2}
+          maxZoom={3}
           nodesConnectable={false}
           edgesFocusable={false}
           deleteKeyCode={null}
