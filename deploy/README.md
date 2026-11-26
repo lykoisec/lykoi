@@ -121,13 +121,30 @@ To start over, `down -v` removes Wazuh's data and certificates with the rest.
 
    The whole API is described at `http://127.0.0.1:8000/docs`.
 
-After upgrading Lykoi, if the release notes say the problem grouping rules changed, recalculate the stored keys (ADR 0009):
+To stop: `docker compose -f deploy/docker-compose.yml --env-file deploy/.env down`. Add `-v` to delete the data as well.
+
+## Back up and upgrade
+
+Everything Lykoi keeps is in PostgreSQL, and the credentials of sources are encrypted with `LYKOI_SECRET_KEY`: keep `deploy/.env` with the backup, or the restored credentials cannot be read. To back up, with Lykoi running:
 
 ```sh
-docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec api python -m lykoi.core.problems recompute
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec -T postgres \
+  sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > lykoi.dump
 ```
 
-To stop: `docker compose -f deploy/docker-compose.yml --env-file deploy/.env down`. Add `-v` to delete the data as well.
+To upgrade:
+
+1. Read the release notes. A change marked breaking may need clients of the API changed.
+2. Back up, as above.
+3. Check out the new release, or set `LYKOI_VERSION` to it and check its signatures as below.
+4. Run the same `up -d` with the same profiles, adding `--build` if you build from the checkout, or after a `pull`. The `migrate` service brings the database up to date before the API and the worker start; data, tokens, sources and incidents stay.
+5. If the release notes say the problem grouping rules changed, recalculate the stored keys (ADR 0009):
+
+   ```sh
+   docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec api python -m lykoi.core.problems recompute
+   ```
+
+To restore a backup into an empty install, start only `postgres` and run `pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner` in it, reading `lykoi.dump`, before starting the rest. The demo profile loads nothing into a database that already has sources.
 
 ## Let Lykoi scan images with Trivy
 
