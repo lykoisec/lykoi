@@ -31,18 +31,17 @@ Ports are published on `127.0.0.1` only, except the Wazuh manager's agent ports.
 
 The demo is an invented company seen by several tools at once: a Wazuh deployment with 46 hosts, an SSH brute force that succeeds on `web-prod-03`, CVE-2024-6387 on five hosts and more than 10,000 findings; its AWS account through Prowler, where `web-prod-03` is an EC2 instance with a public address that runs as a role with AdministratorAccess, and a developer without MFA is in a group with AdministratorAccess; a Nuclei scan of `shop.example.com`, which resolves to that address; and CISA KEV, which lists two of the server's CVEs. Lykoi joins them into one graph and opens the incidents that only show across sources: the attack on `web-prod-03`, an exploited vulnerability exposed to the internet, a server exposed to the internet with administrator rights, and administrator rights without MFA. There is also a source in error and a Prowler runner that is not running. Everything goes through the same connector and ingest code as real data. Hosts, people, addresses and events are made up (documentation addresses, example.com names); the CVEs, their KEV entries and the Wazuh rule IDs are real.
 
-1. Create `deploy/.env` as in step 1 below.
-2. Start Lykoi with the demo:
+You need Docker with Compose, and openssl. From the root of a checkout:
 
-   ```sh
-   docker compose -f deploy/docker-compose.yml --env-file deploy/.env --profile demo up -d --build
-   docker compose -f deploy/docker-compose.yml --env-file deploy/.env logs demo
-   ```
+```sh
+./deploy/demo.sh
+```
 
-   The log shows a demo admin token. Use it as in step 6 below, for example
-   `curl -s -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/v1/findings/groups"`.
+It writes `deploy/.env` with random secrets the first time, builds and starts Lykoi, loads the demo, and prints the address of the portal and a token. Open the address and paste the token. From a fresh checkout it took about two minutes on a laptop with a fast connection, most of it downloading and building the images (about 1.5 GB); a slower connection adds a few minutes.
 
-The demo loads only into an empty install, so it never mixes with real data. To start again, run `down -v` and `up` again. Never load it into an install you use.
+Start with the incident at the top of the overview, the attack on `web-prod-03`: it shows why Lykoi grouped the signals, the entities and what to do next. The demo's sources are tagged Demo data: Lykoi never tries to read them.
+
+The demo loads only into an empty install, so it never mixes with real data. To start again, run the `down -v` the script prints, which deletes the demo data, and `./deploy/demo.sh` again. Never load it into an install you use.
 
 ## Try it with a bundled Wazuh
 
@@ -67,7 +66,7 @@ To start over, `down -v` removes Wazuh's data and certificates with the rest.
 
 ## Try it with a Wazuh you already run
 
-1. Create `deploy/.env`. Change the database password, and set `LYKOI_SECRET_KEY` to the output of `uv run python -m lykoi.core.secrets generate-key`. It encrypts source credentials: keep it safe.
+1. Create `deploy/.env`. Change the database password, and set `LYKOI_SECRET_KEY` to a new key, for example the output of `openssl rand -base64 32 | tr '+/' '-_'`. It encrypts source credentials: keep it safe.
 
    ```sh
    cp deploy/.env.example deploy/.env

@@ -4,7 +4,17 @@
 
 Lykoi is an open source, self-hosted context layer for security teams. It connects the open source security tools you already run, links what each one knows, and tells you what to deal with first.
 
-> **Status: early development, not usable yet.** There is a project skeleton and no working features. Follow the repository if you want to see it grow, and read the [roadmap](docs/ROADMAP.md) for what comes next.
+> **Status: release candidates of v0.1.** Lykoi reads, imports or runs Wazuh, Prowler, Trivy and Nuclei, adds CISA KEV, EPSS and abuse.ch, and correlates them into incidents through its API, portal and MCP server. It is not production ready yet: try it, and read the [roadmap](docs/ROADMAP.md) for what comes next.
+
+## Try it
+
+With Docker and openssl, from a checkout:
+
+```sh
+./deploy/demo.sh
+```
+
+It starts Lykoi with an invented company seen by several tools at once, and prints the address of the portal and a token to sign in. [deploy/README.md](deploy/README.md) says what the demo holds, and how to run Lykoi with your own tools or with a bundled Wazuh.
 
 ## The problem
 
@@ -12,26 +22,27 @@ Open source security tools are good at their own domain. Wazuh watches endpoints
 
 Nothing open and self-hosted connects them. Answering "is the server with this critical vulnerability also the one raising alerts, and is it exposed in the cloud?" means opening several consoles and correlating by hand. Commercial platforms do this across domains, at prices most small teams and managed security providers cannot pay.
 
-## What Lykoi will do
+## What Lykoi does
 
-- Read from the tools you already run. They are sources, never something Lykoi replaces.
-- Normalise their alerts, findings, vulnerabilities and intelligence to [OCSF](https://ocsf.io).
-- Keep one inventory of hosts, IPs, users, cloud resources and services, resolved across sources.
-- Group signals from different domains into incidents, with a risk score that explains itself.
-- Expose everything through one REST API. The web portal, the `lykoi` CLI and a read-only MCP server for AI agents are all clients of that API, with the same authentication, permissions and audit log.
+- Reads from the tools you already run, imports their results, or runs the scanners for you. They are sources, never something Lykoi replaces.
+- Normalises their alerts, findings, vulnerabilities and intelligence to [OCSF](https://ocsf.io).
+- Keeps one inventory of hosts, IPs, users, cloud resources and services, resolved across sources, as a graph.
+- Groups signals from different domains into incidents, with a risk score that explains itself. Wazuh alerts reach correlation within a minute.
+- Exposes everything through one REST API. The web portal and a read-only MCP server for AI agents are clients of that API, with the same authentication, permissions and audit log; the `lykoi` CLI comes next.
 
 Lykoi is not a SIEM, an EDR or a managed service. Your data stays in your environment, and there is no telemetry.
 
-## Planned sources
+## Sources
 
-First release:
+In v0.1:
 
-- [Wazuh](https://wazuh.com): alerts, agents, vulnerabilities and configuration assessment
-- [Prowler](https://prowler.com): cloud findings
-- [Trivy](https://trivy.dev) or [Nuclei](https://github.com/projectdiscovery/nuclei): vulnerabilities
-- [OpenCTI](https://filigran.io/solutions/open-cti/): enrichment of IPs, domains and hashes
+- [Wazuh](https://wazuh.com): agents, inventory, vulnerabilities, configuration assessment and alerts. Connect yours, or let Lykoi start one already wired to it.
+- [Prowler](https://prowler.com): AWS and Kubernetes findings, imported or scanned by Lykoi.
+- [Trivy](https://trivy.dev): vulnerabilities in images, imported or scanned by Lykoi.
+- [Nuclei](https://github.com/projectdiscovery/nuclei): exposures in web applications and services, imported or scanned by Lykoi.
+- Threat intelligence: [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) and [EPSS](https://www.first.org/epss/) for CVEs, and [abuse.ch](https://abuse.ch) ThreatFox and URLhaus for addresses, domains, URLs and hashes.
 
-Later: Velociraptor, Zeek and Suricata, Falco, and BloodHound.
+Next: MISP and OpenCTI, Prowler on Azure and GCP, then Velociraptor, Zeek and Suricata, Falco, and BloodHound.
 
 Each source is a small, independent connector. If the tool you use is missing, open a [new connector issue](https://github.com/lykoisec/lykoi/issues/new/choose).
 
