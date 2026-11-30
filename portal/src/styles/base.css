@@ -12,9 +12,14 @@ html {
   font: var(--text-body-sm);
   -webkit-font-smoothing: antialiased;
   text-size-adjust: 100%;
-  /* JetBrains Mono draws "://", "!=" and "->" as ligatures: a URL, a path or a rule must
-     read as the characters it is. */
-  font-variant-ligatures: none;
+}
+
+/* JetBrains Mono draws "://", "!=" and "->" as ligatures: a URL, a path or a rule must read
+   as the characters it is. !important because every font: shorthand resets it to normal. */
+*,
+*::before,
+*::after {
+  font-variant-ligatures: none !important;
 }
 
 body {

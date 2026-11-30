@@ -29,6 +29,12 @@ test("an empty install opens setup, and connecting tests and reports why it fail
   await expect(page.getByText(/On the way: MISP and OpenCTI/)).toBeVisible();
 
   await page.getByLabel("Wazuh API URL").fill("https://wazuh.example:55000");
+  // No ligatures: JetBrains Mono would draw "://" as a space and a slash.
+  expect(
+    await page
+      .getByLabel("Wazuh API URL")
+      .evaluate((e) => getComputedStyle(e).fontVariantLigatures),
+  ).toBe("none");
   await page.getByLabel("Wazuh indexer URL").fill("https://wazuh.example:9200");
   await page.getByLabel("API user").fill("lykoi-reader");
   await page.getByLabel("Indexer user").fill("lykoi-reader");
