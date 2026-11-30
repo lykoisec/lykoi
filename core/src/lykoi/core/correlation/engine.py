@@ -3,6 +3,7 @@
 
 import uuid
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -19,6 +20,17 @@ from lykoi.core.db.models import Finding, Incident, IncidentEntity, IncidentFind
 from lykoi.core.risk import recompute
 
 QUIET = timedelta(days=7)
+# Rules about an attack: they close on its activity, whatever the host's open states.
+ATTACKS = frozenset(
+    rule.id
+    for rule in (
+        rules.ACCESS,
+        rules.PERSISTENCE,
+        rules.VULNERABLE,
+        rules.EXPOSED,
+        rules.KNOWN_THREAT,
+    )
+)
 
 
 @dataclass
@@ -333,13 +345,20 @@ async def _paths(session: AsyncSession, now: datetime, stats: CorrelationStats) 
 
 
 async def _resolve_quiet(session: AsyncSession, now: datetime, stats: CorrelationStats) -> None:
-    """Resolve incidents whose state findings are all resolved and that saw no event for 7 days."""
-    open_ids = (
-        await session.scalars(
-            select(Incident.id).where(Incident.status.in_(("open", "acknowledged")))
+    """Resolve incidents that saw no event for 7 days and whose state findings are resolved.
+
+    For an attack (brute force, access, persistence), the states are context: the host's
+    vulnerabilities or a feed listing the address. Some of those are never fixed, and the
+    attack would stay open for ever: it closes on its activity alone, and says what is
+    still open, which stays open as findings of its own."""
+    open_incidents = (
+        await session.execute(
+            select(Incident.id, Incident.rule_id).where(
+                Incident.status.in_(("open", "acknowledged"))
+            )
         )
     ).all()
-    for incident_id in open_ids:
+    for incident_id, rule_id in open_incidents:
         rows = (
             await session.execute(
                 select(
@@ -349,6 +368,7 @@ async def _resolve_quiet(session: AsyncSession, now: datetime, stats: Correlatio
                     Finding.last_seen,
                     Finding.resolved_job_id,
                     Finding.source_id,
+                    Finding.problem_key,
                 )
                 .join(
                     IncidentFinding,
@@ -364,12 +384,18 @@ async def _resolve_quiet(session: AsyncSession, now: datetime, stats: Correlatio
             continue
         states = [r for r in rows if r.state]
         events = [r for r in rows if not r.state]
-        if any(r.status != "resolved" for r in states):
+        attack = rule_id in ATTACKS
+        still_open = [r for r in states if r.status != "resolved"]
+        if still_open and not attack:
             continue
         if events and max(r.last_seen for r in events) > now - QUIET:
             continue
+        if attack and not events:
+            continue  # an attack is its activity: without it there is nothing to judge
         resolved_by: dict[str, Any] = {"kind": "quiet", "days": QUIET.days}
-        if states:
+        if attack and still_open:
+            resolved_by["detail"] = _still_open(still_open)
+        elif states:
             latest = max(states, key=lambda r: r.last_seen)
             resolved_by = {
                 "kind": "source",
@@ -382,6 +408,18 @@ async def _resolve_quiet(session: AsyncSession, now: datetime, stats: Correlatio
             .values(status="resolved", resolved_at=now, resolved_by=resolved_by, updated_at=now)
         )
         stats.resolved += 1
+
+
+def _still_open(states: Sequence[Any]) -> str:
+    """What an attack pointed to that is still open when it closes, in words."""
+    vulnerabilities = sum(1 for r in states if r.problem_key.startswith(("cve:", "advisory:")))
+    parts = []
+    if vulnerabilities:
+        noun = "vulnerability" if vulnerabilities == 1 else "vulnerabilities"
+        parts.append(f"{vulnerabilities} {noun} on the host")
+    if len(states) > vulnerabilities:
+        parts.append("the address on a threat feed")
+    return f"Still open, as findings of their own: {'; '.join(parts)}."
 
 
 async def correlate(

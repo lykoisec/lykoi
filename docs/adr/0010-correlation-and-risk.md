@@ -54,7 +54,7 @@ The first four rules:
 
 - Findings are either **events** (alerts) or **state** (a vulnerability present, a check failing). OCSF tells them apart: compliance findings and detection findings with `vulnerabilities` are state.
 - Every collection marks the state findings it sees (`last_collected_at`). After a successful collection, a source's state findings it did not see are resolved, recording the job that resolved them. If one comes back, it reopens.
-- An incident resolves on its own when all its state findings are resolved and no new event finding has joined it for 7 days. It records what resolved it: a person (token), or a source and job, or the quiet period.
+- An incident resolves on its own when all its state findings are resolved and no new event finding has joined it for 7 days. It records what resolved it: a person (token), or a source and job, or the quiet period. An attack (brute force, access, persistence, a login from a listed address) closes on its activity alone after the 7 quiet days: the host's open vulnerabilities and a feed still listing the address are context, some are never fixed, and they stay open as findings of their own. The closing says what is still open. New activity reopens it (2026-11-30).
 - Event findings are never resolved by absence; retention will remove them.
 
 ## Consequences

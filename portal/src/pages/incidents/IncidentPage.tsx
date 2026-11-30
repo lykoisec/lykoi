@@ -32,7 +32,9 @@ function resolvedText(data: IncidentDetail): string | null {
   if (by.kind === "token") return "Resolved by a person.";
   if (by.kind === "source") return "Resolved on its own: the next scan no longer saw its findings.";
   if (by.kind === "path") return "Resolved on its own: the path that made it no longer exists.";
-  return `Resolved on its own: no new evidence for ${by.days ?? 7} days.`;
+  // An attack closes on its activity; what it pointed to and is still open says so.
+  const still = by.detail ? ` ${by.detail}` : "";
+  return `Resolved on its own: no new activity for ${by.days ?? 7} days.${still}`;
 }
 
 export function IncidentPage() {

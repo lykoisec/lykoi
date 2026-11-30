@@ -975,6 +975,41 @@ def test_a_resolved_incident_reopens_on_new_activity_not_on_patching(
     assert run(fresh_database_url, scenario) == ["resolved", "resolved", "open"]
 
 
+def test_an_attack_closes_after_a_quiet_week_however_many_cves_the_host_keeps(
+    fresh_database_url: str,
+) -> None:
+    """The host's CVEs are context: some are never fixed, and the attack would stay
+    open for ever. They stay open as findings of their own."""
+
+    async def scenario(session: AsyncSession) -> dict[str, Any]:
+        source = await _source(session)
+        await ingest(session, source, _wazuh(), load_recorded(FIXTURE))
+        await correlate(session, now=NOW)
+        six_days = await correlate(session, now=NOW + timedelta(days=6))
+        eight_days = await correlate(session, now=NOW + timedelta(days=8))
+        incident = (await session.scalars(select(Incident))).one()
+        open_cves = await session.scalar(
+            select(func.count())
+            .select_from(Finding)
+            .where(Finding.problem_key.startswith("cve:"), Finding.status == "new")
+        )
+        return {
+            "six": six_days.resolved,
+            "eight": eight_days.resolved,
+            "status": incident.status,
+            "by": incident.resolved_by,
+            "open_cves": open_cves,
+        }
+
+    result = run(fresh_database_url, scenario)
+
+    assert (result["six"], result["eight"]) == (0, 1)
+    assert result["status"] == "resolved" and result["by"]["kind"] == "quiet"
+    assert result["by"]["detail"].startswith("Still open, as findings of their own: ")
+    assert result["by"]["detail"].endswith(" vulnerabilities on the host.")
+    assert result["open_cves"] > 0  # closing the attack resolves none of them
+
+
 def test_a_name_that_is_only_an_id_never_replaces_a_real_one(fresh_database_url: str) -> None:
     async def scenario(session: AsyncSession) -> list[str | None]:
         named = await resolve(
