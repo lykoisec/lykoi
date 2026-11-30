@@ -34,6 +34,10 @@ test("an empty install opens setup, and connecting tests and reports why it fail
   await page.getByLabel("Indexer user").fill("lykoi-reader");
   await page.getByLabel("API password").fill("wrong");
   await page.getByLabel("Indexer password").fill("indexer-secret");
+  // "More settings" opens inside the source; it used to close the whole row.
+  await page.getByRole("button", { name: "More settings" }).click();
+  await expect(page.getByLabel("CA certificate (PEM)")).toBeVisible();
+  await expect(page.getByLabel("Wazuh API URL")).toHaveValue("https://wazuh.example:55000");
   await page.getByRole("button", { name: "Connect Wazuh" }).click();
 
   await expect(page.getByRole("alert")).toContainText("Wazuh rejected the credentials");

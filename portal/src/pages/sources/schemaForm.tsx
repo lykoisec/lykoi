@@ -5,7 +5,13 @@
  */
 import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
-import { Button as AriaButton, Disclosure, DisclosurePanel, Heading } from "react-aria-components";
+import {
+  Button as AriaButton,
+  Disclosure,
+  DisclosureGroupStateContext,
+  DisclosurePanel,
+  Heading,
+} from "react-aria-components";
 
 import { Checkbox, TextField } from "../../components/Fields";
 import styles from "./Sources.module.css";
@@ -140,20 +146,24 @@ export function SchemaFields(props: SchemaFieldsProps) {
       ))}
       {props.beforeMore}
       {(optional.length > 0 || props.moreExtra) && (
-        <Disclosure className={styles.more}>
-          <Heading level={3} className={styles.moreHeading}>
-            <AriaButton slot="trigger" className={styles.moreTrigger}>
-              <ChevronDown aria-hidden size={16} strokeWidth={1.5} className={styles.chevron} />
-              More settings
-            </AriaButton>
-          </Heading>
-          <DisclosurePanel className={styles.morePanel}>
-            {optional.map((field) => (
-              <Field key={field.name} {...props} field={field} />
-            ))}
-            {props.moreExtra}
-          </DisclosurePanel>
-        </Disclosure>
+        // Inside setup's accordion, "More settings" is its own disclosure: without this it
+        // joins the accordion's one-open-row group, and opening it closes the source.
+        <DisclosureGroupStateContext.Provider value={null}>
+          <Disclosure className={styles.more}>
+            <Heading level={3} className={styles.moreHeading}>
+              <AriaButton slot="trigger" className={styles.moreTrigger}>
+                <ChevronDown aria-hidden size={16} strokeWidth={1.5} className={styles.chevron} />
+                More settings
+              </AriaButton>
+            </Heading>
+            <DisclosurePanel className={styles.morePanel}>
+              {optional.map((field) => (
+                <Field key={field.name} {...props} field={field} />
+              ))}
+              {props.moreExtra}
+            </DisclosurePanel>
+          </Disclosure>
+        </DisclosureGroupStateContext.Provider>
       )}
     </>
   );
