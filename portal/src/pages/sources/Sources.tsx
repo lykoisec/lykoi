@@ -168,7 +168,7 @@ function SourceRow({
       </td>
       <td>{MODE_WORD[source.mode]}</td>
       <td className={styles.statusCell}>
-        <Status kind={status.kind} detail={status.detail} />
+        <Status kind={status.kind} detail={status.detail} word={status.word} />
       </td>
       <td>
         {source.last_run_at ? (

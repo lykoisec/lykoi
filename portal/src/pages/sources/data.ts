@@ -86,14 +86,23 @@ export function refreshWhileBusy(busy: boolean): number {
   return busy ? 5_000 : 30_000;
 }
 
-export function sourceStatus(source: Schemas["SourceOut"]): { kind: StatusKind; detail?: string } {
+export function sourceStatus(source: Schemas["SourceOut"]): {
+  kind: StatusKind;
+  detail?: string;
+  word?: string;
+} {
   if (!source.enabled) return { kind: "paused" };
   if (source.progress) return { kind: "running", detail: progressWords(source.progress) };
   if (source.status === "error")
     return { kind: "error", detail: source.status_detail ?? undefined };
   if (source.status === "ok") return { kind: source.mode === "connect" ? "connected" : "imported" };
   if (source.mode === "managed") return { kind: "ready", detail: "No scan yet" };
-  return { kind: "not-set-up", detail: "Not checked yet" };
+  // Saved, and nothing has run yet: it is set up, it just has not read anything.
+  return {
+    kind: "not-set-up",
+    word: "Saved",
+    detail: source.mode === "import" ? "No file yet" : "Not collected yet",
+  };
 }
 
 export const MODE_WORD: Record<Schemas["IngestMode"], string> = {

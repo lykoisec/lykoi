@@ -23,6 +23,14 @@ const COMING: Record<string, string> = {
   opencti: "MISP and OpenCTI (threat intelligence platforms)",
 };
 
+/** Where most people start: the tool they run, then scanners, then feeds. */
+const FIRST = ["wazuh", "prowler", "trivy", "nuclei", "intel", "abusech"];
+
+function rank(name: string): number {
+  const at = FIRST.indexOf(name);
+  return at === -1 ? FIRST.length : at;
+}
+
 export function Setup() {
   const me = useMe().data;
   const only = useParams().connector;
@@ -56,7 +64,9 @@ export function Setup() {
       </div>
     );
   }
-  const list = (connectors.data ?? []).filter((c) => !only || c.name === only);
+  const list = (connectors.data ?? [])
+    .filter((c) => !only || c.name === only)
+    .sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
   const ready = (sources.data?.items ?? []).some((s) => s.status === "ok");
   const open = expanded === undefined ? (list[0]?.name ?? null) : expanded;
   const installed = new Set((connectors.data ?? []).map((c) => c.name));

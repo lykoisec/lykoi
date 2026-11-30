@@ -13,7 +13,8 @@ import { TextField } from "../components/Fields";
 import { TechnicalValue } from "../components/TechnicalValue";
 import styles from "./SignIn.module.css";
 
-const CREATE_TOKEN = 'docker compose exec api python -m lykoi.api.admin create-token "my-laptop"';
+const CREATE_TOKEN =
+  'docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec api python -m lykoi.api.admin create-token "my-laptop"';
 
 type Problem = "invalid" | "runner" | "no-read" | "unreachable";
 

@@ -124,7 +124,7 @@ export function SourcePage() {
             {data.demo && <span className={styles.demoTag}>Demo data</span>}
           </p>
           <h1>{data.name}</h1>
-          <Status kind={status.kind} detail={status.detail} />
+          <Status kind={status.kind} detail={status.detail} word={status.word} />
         </div>
         <div className={styles.formActions}>
           {canWrite && data.mode !== "import" && !data.demo && (

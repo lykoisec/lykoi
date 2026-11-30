@@ -234,7 +234,7 @@ function SourcesCard() {
     <ul className={styles.list}>
       {sources.data.items.map((source) => (
         <li key={source.id}>
-          <Status kind={sourceStatus(source).kind} />
+          <Status kind={sourceStatus(source).kind} word={sourceStatus(source).word} />
           <Link to={`/sources/${source.id}`}>{source.name}</Link>
           <span className={styles.muted}>
             {source.last_run_at ? <Time value={source.last_run_at} /> : "Not run yet"}
