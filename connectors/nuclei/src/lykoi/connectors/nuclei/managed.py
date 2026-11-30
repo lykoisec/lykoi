@@ -54,8 +54,9 @@ class NucleiSettings(BaseModel):
         "sees the same network, for example aws:subnet-0abc. Leave empty and they stay "
         "in this source's own network.",
     )
-    scanner_addresses: list[IPvAnyAddress] = Field(
-        default_factory=list,
+    # Optional, and nullable for it: the portal requires every managed setting that is not.
+    scanner_addresses: list[IPvAnyAddress] | None = Field(
+        default=None,
         max_length=16,
         title="Addresses the scans come from",
         description="Only behind NAT: the addresses the targets see the scans come from. "

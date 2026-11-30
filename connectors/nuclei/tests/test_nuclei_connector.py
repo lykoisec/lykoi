@@ -241,3 +241,19 @@ def test_a_dropped_target_makes_the_scan_incomplete_other_ports_do_not() -> None
     assert reason.startswith("Nuclei stopped scanning sweep-victim:80: no address found for host.")
     assert connector().incomplete(job, SKIPPED_OTHER_PORT) is None
     assert connector().incomplete(job, "[INF] Scan completed in 4m. 21 matches found.") is None
+
+
+def test_only_the_targets_are_required_to_set_up_a_scan() -> None:
+    """The portal requires every managed setting the schema does not let be null."""
+    schema = NucleiSettings.model_json_schema()
+    nullable = {
+        name
+        for name, field in schema["properties"].items()
+        if any(v.get("type") == "null" for v in field.get("anyOf", []))
+    }
+
+    assert set(schema["properties"]) - nullable == {"targets"}
+    assert (
+        NucleiSettings.model_validate({"targets": ["https://shop.example.com"]}).scanner_addresses
+        is None
+    )
