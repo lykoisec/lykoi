@@ -24,6 +24,10 @@ RUNNER_LEASE = timedelta(minutes=15)
 # every 30 s (ADR 0021).
 LIVE_RETRY = timedelta(minutes=5)
 MAX_ATTEMPTS = 3
+GAVE_UP = (
+    "The run stopped before finishing three times: its worker or runner went away, or the "
+    "machine slept. The next run follows the schedule."
+)
 
 # A managed run whose runner pushed its file: the worker parses it under the same job.
 RUN_WITH_FILE = and_(Job.kind == "run", Job.params.has_key("import_id"))
@@ -141,11 +145,21 @@ async def recover_stale(session: AsyncSession) -> None:
         .where(stale, Job.attempts < MAX_ATTEMPTS)
         .values(status="queued", locked_by=None, locked_until=None)
     )
-    await session.execute(
+    given_up = await session.execute(
         update(Job)
         .where(stale, Job.attempts >= MAX_ATTEMPTS)
-        .values(status="failed", error="The worker stopped before finishing.", finished_at=now)
+        .values(status="failed", error=GAVE_UP, finished_at=now)
+        .returning(Job.source_id, Job.kind)
     )
+    # The source says so, and counts it as its run: otherwise it stays due, and the
+    # scheduler queues the same work again at once, all day long.
+    sources = {source for source, kind in given_up.all() if kind in ("collect", "run")}
+    if sources:
+        await session.execute(
+            update(Source)
+            .where(Source.id.in_(sources))
+            .values(status="error", status_detail=GAVE_UP, last_run_at=now)
+        )
     await session.commit()
 
 

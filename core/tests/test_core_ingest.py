@@ -488,6 +488,36 @@ def test_due_sources_get_one_collect_job_and_jobs_are_claimed_once(fresh_databas
     assert result["status"] == "failed"
 
 
+def test_a_run_given_up_counts_as_the_sources_run_and_is_not_queued_again(
+    fresh_database_url: str,
+) -> None:
+    """Found when a laptop slept: a scan failed three times, the source stayed due, and
+    the scheduler queued the same scan again at once, all day long."""
+
+    async def scenario(session: AsyncSession) -> dict[str, Any]:
+        source = await _source(session, last_run_at=datetime.now(UTC) - timedelta(days=2))
+        job = Job(
+            source_id=source,
+            kind="collect",
+            status="running",
+            attempts=jobs.MAX_ATTEMPTS,
+            locked_until=datetime.now(UTC) - timedelta(minutes=1),
+        )
+        session.add(job)
+        await session.commit()
+        await jobs.recover_stale(session)
+        queued = await jobs.schedule_due(session)
+        session.expire_all()
+        row = await session.get(Source, source)
+        assert row is not None
+        return {"queued": queued, "status": row.status, "detail": row.status_detail}
+
+    result = run(fresh_database_url, scenario)
+
+    assert result["queued"] == 0
+    assert (result["status"], result["detail"]) == ("error", jobs.GAVE_UP)
+
+
 def test_stale_jobs_are_requeued(fresh_database_url: str) -> None:
     async def scenario(session: AsyncSession) -> str | None:
         source = await _source(session)
