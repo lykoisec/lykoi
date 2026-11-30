@@ -11,6 +11,7 @@ import { hasScope, useMe } from "../../app/session";
 import { LoadError, Loading, NoPermission } from "../../components/BlockState";
 import { Accordion, AccordionRow } from "../../components/AccordionRow";
 import { RadioCards } from "../../components/Fields";
+import { Button } from "../../components/Button";
 import { Status } from "../../components/Status";
 import { ConnectForm } from "./ConnectForm";
 import { ManagedForm } from "./ManagedForm";
@@ -38,6 +39,9 @@ export function Setup() {
   const sources = useSources(hasScope(me, "sources:read"));
   // undefined until the user picks a row: then the first one opens. null is a closed row.
   const [expanded, setExpanded] = useState<string | null | undefined>(only);
+  // Rows whose tool is already set up, where the person asked to add another source.
+  const [adding, setAdding] = useState<ReadonlySet<string>>(new Set());
+  const [before, setBefore] = useState<ReadonlySet<string> | null>(null);
 
   if (!hasScope(me, "sources:write")) {
     return (
@@ -68,7 +72,15 @@ export function Setup() {
     .filter((c) => !only || c.name === only)
     .sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
   const ready = (sources.data?.items ?? []).some((s) => s.status === "ok");
-  const open = expanded === undefined ? (list[0]?.name ?? null) : expanded;
+  // The first source still to set up opens; one already set up waits to be asked. What
+  // was set up is read once, when the page opens: a source connected here keeps its form
+  // and the confirmation in it.
+  if (before === null && sources.data) {
+    setBefore(new Set(sources.data.items.map((s) => s.connector)));
+  }
+  const configured = before ?? new Set<string>();
+  const firstToDo = list.find((c) => !configured.has(c.name)) ?? list[0];
+  const open = expanded === undefined ? (firstToDo?.name ?? null) : expanded;
   const installed = new Set((connectors.data ?? []).map((c) => c.name));
   const coming = Object.entries(COMING)
     .filter(([name]) => !installed.has(name))
@@ -107,12 +119,20 @@ export function Setup() {
                 current ? <Status {...sourceStatus(current)} /> : <Status kind="not-set-up" />
               }
             >
-              {connector.modes.includes("connect") ? (
+              {existing.length > 0 &&
+              configured.has(connector.name) &&
+              !adding.has(connector.name) ? (
+                <Existing
+                  sources={existing}
+                  tool={connector.display_name}
+                  onAdd={() => setAdding(new Set([...adding, connector.name]))}
+                />
+              ) : connector.modes.includes("connect") ? (
                 <>
                   <p className={styles.muted}>
-                    Lykoi reads the {connector.display_name} API. It never changes anything there.
-                    {existing.length > 0 &&
-                      ` You already have ${existing.length === 1 ? "one source" : `${existing.length} sources`} for it; this adds another.`}
+                    {hasSecrets(connector)
+                      ? `Lykoi reads the ${connector.display_name} API. It never changes anything there.`
+                      : `Lykoi downloads ${connector.display_name}: public data, no account needed.`}
                   </p>
                   <ConnectForm
                     connector={connector}
@@ -134,6 +154,38 @@ export function Setup() {
           later in Sources.
         </p>
       )}
+    </div>
+  );
+}
+
+function hasSecrets(connector: Schemas["ConnectorOut"]): boolean {
+  return (
+    Object.keys((connector.secrets_schema as { properties?: object }).properties ?? {}).length > 0
+  );
+}
+
+/** A tool already set up: where to change it, and adding another only when asked. */
+function Existing({
+  sources,
+  tool,
+  onAdd,
+}: {
+  sources: Schemas["SourceOut"][];
+  tool: string;
+  onAdd: () => void;
+}) {
+  return (
+    <div className={styles.existing}>
+      <ul className={styles.existingList}>
+        {sources.map((source) => (
+          <li key={source.id}>
+            <Link to={`/sources/${source.id}`}>{source.name}</Link>
+            <Status {...sourceStatus(source)} />
+          </li>
+        ))}
+      </ul>
+      <p className={styles.muted}>Change it from its page. Another {tool} is a new source.</p>
+      <Button onPress={onAdd}>Add another {tool}</Button>
     </div>
   );
 }

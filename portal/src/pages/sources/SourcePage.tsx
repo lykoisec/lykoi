@@ -149,7 +149,9 @@ export function SourcePage() {
         <InlineAlert
           title={
             data.mode === "connect"
-              ? `${tool} stopped answering as expected`
+              ? lastSuccess
+                ? `${tool} stopped answering as expected`
+                : `Lykoi could not read ${tool} yet`
               : `The last ${tool} ${data.mode === "managed" ? "scan" : "import"} failed`
           }
           action={

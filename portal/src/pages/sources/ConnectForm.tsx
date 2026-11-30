@@ -181,9 +181,11 @@ export function ConnectForm({
           )
         }
       />
-      <p className={styles.muted}>
-        Lykoi only reads from {tool}: credentials that can only read are enough.
-      </p>
+      {secretFields.length > 0 && (
+        <p className={styles.muted}>
+          Lykoi only reads from {tool}: credentials that can only read are enough.
+        </p>
+      )}
       <div className={styles.formActions}>
         <Button
           type="submit"

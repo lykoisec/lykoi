@@ -60,6 +60,22 @@ test("an empty install opens setup, and connecting tests and reports why it fail
   await axe(page);
 });
 
+test("setup shows a tool already set up, and adds another only when asked", async ({ page }) => {
+  await open(page, "/setup");
+  // The first tool still to set up opens; Wazuh, already set up, waits to be asked.
+  await expect(page.getByRole("button", { name: /^Wazuh/ })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await page.getByRole("button", { name: /^Wazuh/ }).click();
+
+  await expect(page.getByRole("link", { name: "Wazuh (demo)" })).toBeVisible();
+  await expect(page.getByLabel("Wazuh API URL")).toHaveCount(0);
+  await page.getByRole("button", { name: "Add another Wazuh" }).click();
+  await expect(page.getByLabel("Wazuh API URL")).toBeVisible();
+  await axe(page);
+});
+
 test("sources list errors first, with status in words and the runners", async ({ page }) => {
   await open(page, "/sources", { failingSources: 1 });
   const rows = page.getByRole("row");
@@ -178,6 +194,8 @@ test("matches the approved screenshots", async ({ page }) => {
   await expect(page).toHaveScreenshot("sources.png");
 
   await page.goto("/setup");
+  await page.getByRole("button", { name: /^Wazuh/ }).click();
+  await page.getByRole("button", { name: "Add another Wazuh" }).click();
   await expect(page.getByLabel("Wazuh API URL")).toBeVisible();
   await expect(page).toHaveScreenshot("setup.png", { fullPage: true });
 });
