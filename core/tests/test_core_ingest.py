@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from lykoi.connectors.sdk import (
     ApiSource,
+    CheckFailed,
     ConnectorInfo,
     EntityKind,
     EntityRef,
@@ -660,6 +661,33 @@ def test_a_live_pass_reads_events_between_collections_and_leaves_no_run(
     assert result["kept"] == []  # a failed pass leaves no job either
     assert (result["soon"], result["later"], result["broken"]) == (0, 1, 0)
     assert result["recovered"] is None
+
+
+class RefusingConnector(FlakyConnector):
+    info = ConnectorInfo(name="refusing", version="0", supported_source_versions="*")
+
+    async def collect(self, *, since: datetime | None = None) -> AsyncIterator[RawRecord]:
+        raise CheckFailed("tls", "The TLS certificate of tool.example could not be verified.")
+        yield  # pragma: no cover - makes this an async generator
+
+
+def test_a_collection_that_explains_its_failure_is_shown_as_it_says(
+    fresh_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LYKOI_SECRET_KEY", KEY)
+    monkeypatch.setattr(connectors, "available", lambda: {"refusing": RefusingConnector})
+
+    async def scenario(session: AsyncSession) -> str | None:
+        source = await _source(session, "refusing", secrets_encrypted=secrets.encrypt({}, KEY))
+        factory = async_sessionmaker(session.bind, expire_on_commit=False)
+        await worker.run_once(factory, "test-worker")
+        session.expire_all()
+        row = await session.get(Source, source)
+        return row.status_detail if row else None
+
+    detail = run(fresh_database_url, scenario)
+
+    assert detail == "The TLS certificate of tool.example could not be verified."
 
 
 def test_a_failing_collection_is_reported_on_the_source(

@@ -62,6 +62,24 @@ def _tls_failure(error: BaseException) -> bool:
     return False
 
 
+def _explained(error: Exception) -> CheckFailed:
+    """What went wrong talking to Wazuh, in words, with a code the portal can act on."""
+    if isinstance(error, WazuhError):
+        codes: dict[int, CheckCode] = {401: "auth", 403: "permission"}
+        return CheckFailed(codes.get(error.status or 0, "invalid_response"), str(error))
+    if isinstance(error, httpx.TimeoutException):
+        return CheckFailed("unreachable", f"No answer from {_host(error)} in time.")
+    if isinstance(error, httpx.ConnectError) and _tls_failure(error):
+        return CheckFailed(
+            "tls",
+            f"The TLS certificate of {_host(error)} could not be verified. Paste the CA "
+            "certificate, or turn off TLS verification in a lab.",
+        )
+    if isinstance(error, httpx.RequestError):
+        return CheckFailed("unreachable", f"Could not connect to {_host(error)}.")
+    return CheckFailed("error", str(error))
+
+
 def _parse_time(value: Any, default: datetime) -> datetime:
     """Wazuh timestamps, which come as ``…Z``, ``…+00:00`` or ``…+0000``."""
     if not value:
@@ -125,20 +143,8 @@ class WazuhConnector(ApiSource):
                 await client.manager_get("/agents", {"limit": 1, "select": "id"})
                 await client.indexer_readable(ALERTS_INDEX)
                 await client.indexer_readable(VULNERABILITIES_INDEX)
-        except WazuhError as error:
-            codes: dict[int, CheckCode] = {401: "auth", 403: "permission"}
-            code = codes.get(error.status or 0, "invalid_response")
-            raise CheckFailed(code, str(error)) from error
-        except httpx.TimeoutException as error:
-            raise CheckFailed("unreachable", f"No answer from {_host(error)} in time.") from error
-        except httpx.ConnectError as error:
-            if _tls_failure(error):
-                raise CheckFailed(
-                    "tls",
-                    f"The TLS certificate of {_host(error)} could not be verified. Paste the CA "
-                    "certificate, or turn off TLS verification in a lab.",
-                ) from error
-            raise CheckFailed("unreachable", f"Could not connect to {_host(error)}.") from error
+        except (WazuhError, httpx.TimeoutException, httpx.ConnectError) as error:
+            raise _explained(error) from error
         version = api.removeprefix("v")
         detail = f"Wazuh server API {version}, indexer {indexer}."
         if not self.settings.verify_tls:
@@ -146,6 +152,14 @@ class WazuhConnector(ApiSource):
         return CheckResult(detail=detail, source_version=version)
 
     async def collect(self, *, since: datetime | None = None) -> AsyncIterator[RawRecord]:
+        # A collection that fails says why as the connection test does, not as Python does.
+        try:
+            async for record in self._collect(since):
+                yield record
+        except (WazuhError, httpx.TimeoutException, httpx.ConnectError) as error:
+            raise _explained(error) from error
+
+    async def _collect(self, since: datetime | None) -> AsyncIterator[RawRecord]:
         now = datetime.now(UTC)
         alerts_since = since or now - timedelta(hours=self.settings.initial_lookback_hours)
         async with self._client() as client:
@@ -173,9 +187,12 @@ class WazuhConnector(ApiSource):
     async def collect_live(self, *, since: datetime | None = None) -> AsyncIterator[RawRecord]:
         now = datetime.now(UTC)
         alerts_since = since or now - timedelta(hours=self.settings.initial_lookback_hours)
-        async with self._client() as client:
-            async for record in self._alerts(client, alerts_since, now):
-                yield record
+        try:
+            async with self._client() as client:
+                async for record in self._alerts(client, alerts_since, now):
+                    yield record
+        except (WazuhError, httpx.TimeoutException, httpx.ConnectError) as error:
+            raise _explained(error) from error
 
     async def _alerts(
         self, client: WazuhClient, since: datetime, now: datetime

@@ -627,3 +627,30 @@ def test_a_ca_pasted_into_one_line_still_verifies() -> None:
         WazuhConfig.model_validate(
             {**CONFIG, "ca_cert_pem": "-----BEGIN PRIVATE KEY-----AAAA-----END PRIVATE KEY-----"}
         )
+
+
+def test_a_failing_collection_says_why_as_the_check_does() -> None:
+    """A collection that fails shows the same words as the connection test, never the
+    raw SSL error."""
+
+    def tls(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError(
+            "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed", request=request
+        )
+
+    wazuh = WazuhConnector.build(CONFIG, SECRETS)
+    wazuh.transport = httpx.MockTransport(tls)
+
+    async def collect() -> None:
+        async for _ in wazuh.collect():
+            pass
+
+    async def live() -> None:
+        async for _ in wazuh.collect_live():
+            pass
+
+    for run in (collect, live):
+        with pytest.raises(CheckFailed) as failed:
+            asyncio.run(run())
+        assert failed.value.code == "tls"
+        assert str(failed.value).startswith("The TLS certificate of wazuh.example")

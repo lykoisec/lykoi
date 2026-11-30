@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import delete, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from lykoi.connectors.sdk import ApiSource, FileSource, IntelSource
+from lykoi.connectors.sdk import ApiSource, CheckFailed, FileSource, IntelSource
 from lykoi.core import intel, jobs, own_scans, retention
 from lykoi.core.correlation import correlate
 from lykoi.core.db import normalise_url
@@ -108,7 +108,11 @@ async def run_collect(factory: async_sessionmaker[AsyncSession], job: Job) -> No
             await _mark(session, started, job.id)
         except Exception as error:
             await session.rollback()
-            detail = str(error) if isinstance(error, SourceError) else f"Collection failed: {error}"
+            detail = (
+                str(error)
+                if isinstance(error, (SourceError, CheckFailed))
+                else f"Collection failed: {error}"
+            )
             log.warning("collect for source %s failed: %s", source_id, detail)
             await record_run(session, source_id, started=started, ok=False, detail=detail)
             await jobs.finish(session, job.id, error=detail)
@@ -147,7 +151,11 @@ async def run_live(factory: async_sessionmaker[AsyncSession], job: Job) -> None:
             )
         except Exception as error:
             await session.rollback()
-            detail = str(error) if isinstance(error, SourceError) else f"Live pass failed: {error}"
+            detail = (
+                str(error)
+                if isinstance(error, (SourceError, CheckFailed))
+                else f"Live pass failed: {error}"
+            )
             log.warning("live pass for source %s failed: %s", source_id, detail)
             # The source says why; the job is not kept, or a tool that is down would
             # leave one every few minutes.
