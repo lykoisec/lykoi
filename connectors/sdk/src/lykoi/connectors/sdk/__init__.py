@@ -51,6 +51,7 @@ from lykoi.connectors.sdk.models import (
     is_global,
     strength,
 )
+from lykoi.connectors.sdk.pem import normalize_pem
 
 __all__ = [
     "CORRELATED_TECHNIQUES",
@@ -91,5 +92,6 @@ __all__ = [
     "is_global",
     "iter_json_array",
     "match_record",
+    "normalize_pem",
     "strength",
 ]

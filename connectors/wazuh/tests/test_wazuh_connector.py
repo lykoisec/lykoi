@@ -612,3 +612,18 @@ def test_the_live_pass_reads_only_new_alerts() -> None:
     (search,) = fake.searches
     assert {"range": {"timestamp": {"gte": since.isoformat()}}} in search["query"]["bool"]["filter"]
     assert fake.tokens_issued == 0  # the manager API is not called at all
+
+
+def test_a_ca_pasted_into_one_line_still_verifies() -> None:
+    """The portal's field is one line: a pasted PEM loses its line breaks."""
+    pem = (Path(__file__).parents[2] / "sdk" / "tests" / "fixtures" / "test-ca.pem").read_text()
+
+    pasted = WazuhConfig.model_validate({**CONFIG, "ca_cert_pem": pem.replace("\n", "")})
+    empty = WazuhConfig.model_validate({**CONFIG, "ca_cert_pem": "  "})
+
+    assert pasted.ca_cert_pem == pem
+    assert empty.ca_cert_pem is None
+    with pytest.raises(ValueError, match="private key"):
+        WazuhConfig.model_validate(
+            {**CONFIG, "ca_cert_pem": "-----BEGIN PRIVATE KEY-----AAAA-----END PRIVATE KEY-----"}
+        )

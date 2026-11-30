@@ -3,7 +3,9 @@
 
 from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, SecretStr, field_validator
+
+from lykoi.connectors.sdk import normalize_pem
 
 
 class WazuhConfig(BaseModel):
@@ -49,6 +51,13 @@ class WazuhConfig(BaseModel):
         default=None,
         description="PEM of the CA that signed the TLS certificates.",
     )
+
+    @field_validator("ca_cert_pem")
+    @classmethod
+    def _well_formed(cls, value: str | None) -> str | None:
+        # Pasted into a one-line field, a PEM loses its line breaks, and TLS then fails.
+        return normalize_pem(value) if value and value.strip() else None
+
     verify_tls: bool = Field(
         title="Verify the TLS certificate",
         default=True,
