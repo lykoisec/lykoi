@@ -160,8 +160,23 @@ class WazuhClient:
             raise WazuhError(
                 f"The Wazuh indexer answered HTTP {response.status_code}.", response.status_code
             )
-        indexer = response.json().get("version", {}).get("number", "unknown")
-        return str(api), str(indexer)
+        body = response.json()
+        indexer = str(body.get("version", {}).get("number", "unknown"))
+        # Wazuh's indexer runs with compatibility.override_main_response_version, for its
+        # Filebeat: the root then claims 7.10.2. The node itself knows its real version.
+        if indexer.startswith("7.10.") and "opensearch" in str(body.get("tagline", "")).lower():
+            nodes = await self._http.get(
+                f"{self._indexer}/_nodes/_local",
+                params={"filter_path": "nodes.*.version"},
+                auth=(
+                    self._config.indexer_username,
+                    self._secrets.indexer_password.get_secret_value(),
+                ),
+            )
+            listed = (nodes.json().get("nodes") or {}) if nodes.status_code == 200 else {}
+            found = [str(node["version"]) for node in listed.values() if node.get("version")]
+            indexer = f"OpenSearch {found[0]}" if found else "OpenSearch"
+        return str(api), indexer
 
     async def indexer_readable(self, index: str) -> None:
         """Raise unless the indexer user can search ``index``."""

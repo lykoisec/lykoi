@@ -257,11 +257,25 @@ class FakeWazuh:
         self.searches: list[dict[str, Any]] = []
         self.api_version = "v4.14.9"
         self.search_status = 200
+        self.compatibility = False  # the root claims 7.10.2, as Wazuh configures it
+        self.nodes_status = 200
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if path == "/" and request.url.port == 9200:
+            if self.compatibility:
+                return httpx.Response(
+                    200,
+                    json={
+                        "version": {"number": "7.10.2"},
+                        "tagline": "The OpenSearch Project: https://opensearch.org/",
+                    },
+                )
             return httpx.Response(200, json={"version": {"number": "2.19.4"}})
+        if path == "/_nodes/_local":
+            if self.nodes_status != 200:
+                return httpx.Response(self.nodes_status)
+            return httpx.Response(200, json={"nodes": {"n1": {"version": "2.19.7"}}})
         if path == "/":
             return httpx.Response(200, json={"data": {"api_version": self.api_version}})
         if path == "/security/user/authenticate":
@@ -379,6 +393,19 @@ def test_check_reports_the_versions() -> None:
 
     assert result.source_version == "4.14.9"
     assert result.detail == "Wazuh server API 4.14.9, indexer 2.19.4."
+
+
+@pytest.mark.parametrize(
+    ("nodes_status", "said"), [(200, "OpenSearch 2.19.7"), (403, "OpenSearch")]
+)
+def test_an_indexer_in_compatibility_mode_says_its_real_version(
+    nodes_status: int, said: str
+) -> None:
+    """Wazuh's indexer answers 7.10.2 at its root for Filebeat; that is not its version."""
+    fake = FakeWazuh()
+    fake.compatibility, fake.nodes_status = True, nodes_status
+
+    assert _check(fake).detail == f"Wazuh server API 4.14.9, indexer {said}."
 
 
 def test_check_says_which_credentials_were_refused() -> None:
