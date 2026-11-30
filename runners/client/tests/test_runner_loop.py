@@ -7,6 +7,7 @@ import os
 import stat
 import sys
 import threading
+import time
 from collections.abc import Iterator
 from email.parser import BytesParser
 from email.policy import HTTP
@@ -19,7 +20,7 @@ import pytest
 from lykoi.connectors.nuclei import NucleiConnector
 from lykoi.connectors.prowler import ProwlerConnector
 from lykoi.connectors.trivy import TrivyConnector
-from lykoi.runner import Runner, RunnerApi, Settings
+from lykoi.runner import Runner, RunnerApi, Settings, loop
 from lykoi.runner.loop import load_connector, own_addresses
 
 ROOT = Path(__file__).parents[3]
@@ -33,6 +34,7 @@ class FakeApi:
         self.jobs: list[dict[str, Any]] = []
         self.calls: list[tuple[str, Any]] = []
         self.pushed: bytes = b""
+        self.taken_away = False  # the run's lease ran out and it went to another slot
 
 
 def serve(fake: FakeApi) -> ThreadingHTTPServer:
@@ -52,6 +54,10 @@ def serve(fake: FakeApi) -> ThreadingHTTPServer:
                 self._json(200, fake.jobs.pop(0))
             elif self.path.endswith("/status"):
                 fake.calls.append(("status", json.loads(body)))
+                statuses = sum(1 for kind, _ in fake.calls if kind == "status")
+                if fake.taken_away and statuses > 1:
+                    self._json(404, {"detail": "There is no running job with that ID."})
+                    return
                 self.send_response(204)
                 self.end_headers()
             elif self.path.endswith("/results"):
@@ -308,6 +314,30 @@ def test_no_output_is_still_a_failure_for_tools_that_always_write(
 
     kind, body = fake.calls[-1]
     assert kind == "status" and body["error"] == "no output (trivy exited with code 0)"
+
+
+def test_a_run_taken_away_stops_its_scan_and_reports_nothing(
+    api: tuple[FakeApi, RunnerApi], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After the machine slept, the lease ran out and the run went to another slot: two
+    scans of one target must not run, and the old one must not report on the run."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    script = bin_dir / "nuclei"
+    script.write_text(f"#!{sys.executable}\nimport time\ntime.sleep(30)\n")
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(loop, "HEARTBEAT_SECONDS", 0.2)
+    fake, client = api
+    fake.jobs.append({"id": "job-s", "params": {"target": "http://127.0.0.1:8080"}})
+    fake.taken_away = True
+
+    started = time.monotonic()
+    assert runner(client, tmp_path, cls=NucleiConnector).run_once() is True
+
+    assert time.monotonic() - started < 10  # stopped, not waited out
+    assert [kind for kind, _ in fake.calls if kind == "results"] == []
+    assert all(body.get("status") != "failed" for kind, body in fake.calls if kind == "status")
 
 
 def test_parameters_are_checked_before_anything_runs(

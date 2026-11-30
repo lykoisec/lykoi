@@ -23,6 +23,12 @@ from lykoi.runner.api import ApiError, RunnerApi
 log = logging.getLogger("lykoi.runner")
 
 HEARTBEAT_SECONDS = 60.0
+
+
+class JobTakenAway(Exception):
+    """Lykoi no longer counts this run as this runner's: its lease ran out."""
+
+
 # Only these reach the tool: never the runner's token or other LYKOI_ settings.
 PASSED_ENV = ("PATH", "HOME", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "SSL_CERT_FILE")
 
@@ -135,7 +141,11 @@ class Runner:
             return False
         job_id = str(job["id"])
         log.info("run %s claimed", job_id)
-        error = self._run(job_id, job.get("params") or {})
+        try:
+            error = self._run(job_id, job.get("params") or {})
+        except JobTakenAway:
+            log.warning("run %s is no longer this runner's: its scan was stopped", job_id)
+            return True
         if error:
             log.warning("run %s failed: %s", job_id, error)
             self.api.failed(job_id, error)
@@ -157,7 +167,12 @@ class Runner:
             argv = self._wrapped(argv, params, base)
             addresses = own_addresses(self.connector.reaches(params))
             if addresses:  # before the first probe: Lykoi tells its scan from an attack
-                self.api.running(job_id, addresses)
+                try:
+                    self.api.running(job_id, addresses)
+                except ApiError as error:
+                    if error.status == 404:
+                        raise JobTakenAway(job_id) from error
+                    log.warning("could not say where run %s scans from: %s", job_id, error)
             stderr = workdir / "stderr"
             with stderr.open("wb") as err:
                 code = self._execute(job_id, argv, workdir, err)
@@ -215,7 +230,15 @@ class Runner:
             except subprocess.TimeoutExpired:
                 try:
                     self.api.running(job_id)
-                except (ApiError, OSError) as error:
+                except ApiError as error:
+                    if error.status == 404:
+                        # The lease ran out (the machine slept, Lykoi was unreachable) and
+                        # the run went to another slot: two scans of one target must not run.
+                        process.kill()
+                        process.wait()
+                        raise JobTakenAway(job_id) from error
+                    log.warning("heartbeat for run %s failed: %s", job_id, error)
+                except OSError as error:
                     log.warning("heartbeat for run %s failed: %s", job_id, error)
 
 
