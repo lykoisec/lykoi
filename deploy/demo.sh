@@ -45,8 +45,18 @@ fi
 port=$(sed -n 's/^LYKOI_API_PORT=\([0-9][0-9]*\).*/\1/p' "$env_file" | tail -n 1)
 port=${port:-8000}
 
-echo "Building and starting Lykoi with the demo. The first time takes a few minutes."
-compose up -d --build --wait --quiet-pull
+# A release in deploy/.env (LYKOI_IMAGE_REGISTRY) runs its published images; without one,
+# the images are built from this checkout.
+registry=$(sed -n 's/^LYKOI_IMAGE_REGISTRY=\(.*\)$/\1/p' "$env_file" | tail -n 1)
+if [ -n "$registry" ]; then
+  version=$(sed -n 's/^LYKOI_VERSION=\(.*\)$/\1/p' "$env_file" | tail -n 1)
+  echo "Downloading Lykoi ${version:-dev} from ${registry} and starting it with the demo."
+  compose pull --quiet
+  compose up -d --no-build --wait --quiet-pull
+else
+  echo "Building and starting Lykoi with the demo. The first time takes a few minutes."
+  compose up -d --build --wait --quiet-pull
+fi
 
 demo=$(compose ps -aq demo)
 [ -n "$demo" ] || fail "The demo service did not start. See: docker compose logs demo"
