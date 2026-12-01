@@ -9,14 +9,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lykoi.api.db import Session
 from lykoi.api.routes.common import Runner, SourcesRead
 from lykoi.api.routes.sources import max_import_bytes, store_upload
-from lykoi.api.schemas import ImportOut, JobOut, JobStatusUpdate, RunnerOut
+from lykoi.api.schemas import ImportOut, JobOut, JobStatusUpdate, RunnerOut, RunnerStateUpdate
 from lykoi.api.security import Principal
 from lykoi.connectors.sdk import ManagedSource
 from lykoi.core import connectors, jobs
@@ -58,11 +58,29 @@ async def list_runners(principal: SourcesRead, session: Session) -> list[RunnerO
             last_seen_at=seen,
             token_id=token.id,
             token_name=token.name,
+            problem=token.runner_problem,
+            checked_at=token.runner_checked_at,
         )
     for name, cls in connectors.available().items():
         if issubclass(cls, ManagedSource) and name not in runners:
             runners[name] = RunnerOut(connector=name, state="no_token")
     return [runners[name] for name in sorted(runners)]
+
+
+@router.post("/v1/runner/state", status_code=204, response_class=Response)
+async def report_runner_state(body: RunnerStateUpdate, principal: Runner, session: Session) -> None:
+    """Say whether this runner's tool can work where it runs (RunnerSpec.check).
+
+    The portal shows the problem next to the runner, before a scan fails on it.
+    """
+    if not principal.connector:
+        raise HTTPException(403, "This runner token is not bound to a connector.")
+    await session.execute(
+        update(ApiToken)
+        .where(ApiToken.id == principal.token_id)
+        .values(runner_problem=body.problem, runner_checked_at=datetime.now(UTC))
+    )
+    await session.commit()
 
 
 def _lease() -> datetime:

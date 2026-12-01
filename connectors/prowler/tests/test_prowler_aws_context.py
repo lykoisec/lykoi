@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from lykoi.connectors.prowler import aws_context
-from lykoi.connectors.prowler.connector import ProwlerConnector
+from lykoi.connectors.prowler.connector import CONTEXT_SCRIPT, ProwlerConnector
 from lykoi.connectors.sdk import EntityRef, RelationshipRef
 
 ACCOUNT = "123456789012"
@@ -154,3 +154,38 @@ def test_a_run_wraps_prowler_with_the_same_account_and_regions() -> None:
         "eu-west-1",
     ]
     assert ProwlerConnector.runner.wrapper[-1] == "/opt/lykoi/aws_context.py"
+
+
+class NoCredentialsError(Exception):
+    """Named as botocore's: the check reads the name, as boto3 is not installed here."""
+
+
+class ClientError(Exception):
+    def __init__(self, code: str) -> None:
+        self.response = {"Error": {"Code": code}}
+
+
+class EndpointConnectionError(Exception):
+    pass
+
+
+def _raises(error: Exception) -> Any:
+    def call() -> dict[str, Any]:
+        raise error
+
+    return call
+
+
+def test_the_check_says_why_the_runners_credentials_cannot_scan() -> None:
+    assert aws_context.check(lambda: {"Account": ACCOUNT}) is None
+    assert aws_context.check(_raises(NoCredentialsError())) == aws_context.NO_CREDENTIALS
+    refused = aws_context.check(_raises(ClientError("ExpiredToken")))
+    assert refused is not None and "(ExpiredToken)" in refused
+    unreachable = aws_context.check(_raises(EndpointConnectionError()))
+    assert unreachable is not None and "cannot reach AWS" in unreachable
+
+
+def test_the_prowler_runner_checks_its_credentials_with_its_own_script() -> None:
+    check = ProwlerConnector.runner.check
+    assert check[-2:] == (CONTEXT_SCRIPT, "--check")
+    assert check[:-1] == ProwlerConnector.runner.wrapper

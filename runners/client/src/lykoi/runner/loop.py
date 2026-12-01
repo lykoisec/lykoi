@@ -23,6 +23,8 @@ from lykoi.runner.api import ApiError, RunnerApi
 log = logging.getLogger("lykoi.runner")
 
 HEARTBEAT_SECONDS = 60.0
+CHECK_SECONDS = 900.0  # how often the runner checks the tool can work here (credentials)
+CHECK_TIMEOUT = 60.0
 
 
 class JobTakenAway(Exception):
@@ -117,6 +119,8 @@ class Runner:
             threading.Thread(target=self._slot, name=f"slot-{n}", daemon=True)
             for n in range(1, self.settings.concurrency)
         ]
+        if self.cls.runner.check:
+            threading.Thread(target=self._keep_checking, name="check", daemon=True).start()
         for slot in slots:
             slot.start()
         self._slot()
@@ -133,6 +137,39 @@ class Runner:
                 ran = False
             if not ran:
                 self.stop.wait(self.settings.poll_seconds)
+
+    def _keep_checking(self) -> None:
+        while not self.stop.is_set():
+            try:
+                self.check_once()
+            except (ApiError, OSError) as error:
+                log.warning("cannot tell Lykoi whether %s can run: %s", self.cls.runner.tool, error)
+            self.stop.wait(CHECK_SECONDS)
+
+    def check_once(self) -> str | None:
+        """Run the connector's readiness check and tell Lykoi. Returns the problem."""
+        argv = list(self.cls.runner.check)
+        missing = [p for p in argv if p.startswith("/") and not Path(p).is_file()]
+        if not argv or missing:
+            return None  # nothing to check in this image
+        try:
+            done = subprocess.run(  # noqa: S603 - a fixed command from the connector
+                argv,
+                env=_tool_env(self.cls.runner.env_prefixes),
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=CHECK_TIMEOUT,
+                check=False,
+            )
+            lines = (done.stderr or done.stdout).strip().splitlines()
+            problem = None if done.returncode == 0 else (lines[-1] if lines else "check failed")
+        except subprocess.TimeoutExpired:
+            problem = f"Checking whether {self.cls.runner.tool} can run took over a minute."
+        if problem:
+            log.warning("%s cannot run here: %s", self.cls.runner.tool, problem)
+        self.api.state(problem)
+        return problem
 
     def run_once(self) -> bool:
         """Claim and run one job. Returns whether there was one."""

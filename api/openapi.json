@@ -3267,6 +3267,19 @@
         "additionalProperties": false,
         "description": "A managed-scanner runner, as Lykoi sees it through its token (ADR 0006, gap G15).",
         "properties": {
+          "checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "That last check.",
+            "title": "Checked At"
+          },
           "connector": {
             "title": "Connector",
             "type": "string"
@@ -3283,6 +3296,18 @@
             ],
             "description": "Last call from the runner. It polls for jobs while idle.",
             "title": "Last Seen At"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the runner's tool cannot work where it runs, from its own last check (missing or refused credentials). Null when it can, or it does not check.",
+            "title": "Problem"
           },
           "state": {
             "description": "`connected`: called the API recently. `not_running`: has a token but has not called lately. `no_token`: the connector runs scanners but no runner token exists.",
@@ -3323,6 +3348,27 @@
           "state"
         ],
         "title": "RunnerOut",
+        "type": "object"
+      },
+      "RunnerStateUpdate": {
+        "additionalProperties": false,
+        "description": "What the runner's own check found (RunnerSpec.check), at start and every few minutes.",
+        "properties": {
+          "problem": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the tool cannot work where the runner runs, such as missing cloud credentials. Null when it can.",
+            "title": "Problem"
+          }
+        },
+        "title": "RunnerStateUpdate",
         "type": "object"
       },
       "SessionCreate": {
@@ -6983,6 +7029,83 @@
           }
         ],
         "summary": "Report Job Status",
+        "tags": [
+          "runners"
+        ]
+      }
+    },
+    "/v1/runner/state": {
+      "post": {
+        "description": "Say whether this runner's tool can work where it runs (RunnerSpec.check).\n\nThe portal shows the problem next to the runner, before a scan fails on it.",
+        "operationId": "report_runner_state_v1_runner_state_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunnerStateUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Unprocessable Content"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/problem+json": {}
+            },
+            "description": "Not Implemented"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "LykoiSession": []
+          }
+        ],
+        "summary": "Report Runner State",
         "tags": [
           "runners"
         ]

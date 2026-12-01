@@ -543,6 +543,9 @@ class ApiToken(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # A runner's own check (RunnerSpec.check): why its tool cannot work, None when it can.
+    runner_problem: Mapped[str | None] = mapped_column(Text)
+    runner_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ApiSession(Base):

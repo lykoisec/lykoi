@@ -774,6 +774,32 @@ def test_runners_report_whether_they_are_running(api: Api) -> None:
     assert prowler["state"] == "connected" and prowler["last_seen_at"]
 
 
+def test_a_runner_says_why_its_tool_cannot_work_until_it_can(api: Api) -> None:
+    """Found on a clean install: the Prowler runner showed as connected with no AWS
+    credentials, and only the first scan said so."""
+    _, plain = create_runner_token(api.url, "prowler")
+    runner = {"Authorization": f"Bearer {plain}"}
+
+    def prowler() -> dict[str, Any]:
+        return next(r for r in api.get("/v1/runners") if r["connector"] == "prowler")
+
+    unchecked = prowler()
+    said = api.client.post(
+        "/v1/runner/state", headers=runner, json={"problem": "The Prowler runner has no AWS"}
+    )
+    failing = prowler()
+    api.client.post("/v1/runner/state", headers=runner, json={"problem": None})
+    fixed = prowler()
+
+    assert said.status_code == 204
+    assert (unchecked["problem"], unchecked["checked_at"]) == (None, None)
+    assert failing["state"] == "connected"
+    assert failing["problem"] == "The Prowler runner has no AWS" and failing["checked_at"]
+    assert fixed["problem"] is None and fixed["checked_at"]
+    # A person's token cannot speak for a runner.
+    assert api.call("POST", "/v1/runner/state", json={"problem": None}).status_code == 403
+
+
 def test_ensure_runner_token_keeps_a_valid_token_and_replaces_a_revoked_one(
     api: Api, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -618,6 +618,17 @@ class JobStatusUpdate(Model):
     )
 
 
+class RunnerStateUpdate(Model):
+    """What the runner's own check found (RunnerSpec.check), at start and every few minutes."""
+
+    problem: str | None = Field(
+        default=None,
+        max_length=1000,
+        description="Why the tool cannot work where the runner runs, such as missing cloud "
+        "credentials. Null when it can.",
+    )
+
+
 class ImportOut(Model):
     id: uuid.UUID
     source_id: uuid.UUID
@@ -700,6 +711,12 @@ class RunnerOut(Model):
     )
     token_id: uuid.UUID | None = None
     token_name: str | None = None
+    problem: str | None = Field(
+        default=None,
+        description="Why the runner's tool cannot work where it runs, from its own last "
+        "check (missing or refused credentials). Null when it can, or it does not check.",
+    )
+    checked_at: AwareDatetime | None = Field(default=None, description="That last check.")
 
 
 class AuditOut(Model):

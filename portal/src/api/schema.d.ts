@@ -512,6 +512,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/runner/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Runner State
+         * @description Say whether this runner's tool can work where it runs (RunnerSpec.check).
+         *
+         *     The portal shows the problem next to the runner, before a scan fails on it.
+         */
+        post: operations["report_runner_state_v1_runner_state_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/runners": {
         parameters: {
             query?: never;
@@ -2285,6 +2307,11 @@ export interface components {
          * @description A managed-scanner runner, as Lykoi sees it through its token (ADR 0006, gap G15).
          */
         RunnerOut: {
+            /**
+             * Checked At
+             * @description That last check.
+             */
+            checked_at?: string | null;
             /** Connector */
             connector: string;
             /**
@@ -2292,6 +2319,11 @@ export interface components {
              * @description Last call from the runner. It polls for jobs while idle.
              */
             last_seen_at?: string | null;
+            /**
+             * Problem
+             * @description Why the runner's tool cannot work where it runs, from its own last check (missing or refused credentials). Null when it can, or it does not check.
+             */
+            problem?: string | null;
             /**
              * State
              * @description `connected`: called the API recently. `not_running`: has a token but has not called lately. `no_token`: the connector runs scanners but no runner token exists.
@@ -2302,6 +2334,17 @@ export interface components {
             token_id?: string | null;
             /** Token Name */
             token_name?: string | null;
+        };
+        /**
+         * RunnerStateUpdate
+         * @description What the runner's own check found (RunnerSpec.check), at start and every few minutes.
+         */
+        RunnerStateUpdate: {
+            /**
+             * Problem
+             * @description Why the tool cannot work where the runner runs, such as missing cloud credentials. Null when it can.
+             */
+            problem?: string | null;
         };
         /** SessionCreate */
         SessionCreate: {
@@ -4183,6 +4226,68 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["JobStatusUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                    "application/problem+json": unknown;
+                };
+            };
+        };
+    };
+    report_runner_state_v1_runner_state_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunnerStateUpdate"];
             };
         };
         responses: {

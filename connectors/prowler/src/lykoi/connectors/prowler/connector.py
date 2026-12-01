@@ -231,6 +231,7 @@ class ProwlerConnector(ManagedSource):
         env_prefixes=("AWS_",),
         output_suffix=REPORT_SUFFIX,
         wrapper=(CONTEXT_PYTHON, "-I", CONTEXT_SCRIPT),
+        check=(CONTEXT_PYTHON, "-I", CONTEXT_SCRIPT, "--check"),
     )
 
     @classmethod

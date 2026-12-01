@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The runner loop against a small fake of the runner API and a fake trivy binary."""
 
+import dataclasses
 import gzip
 import json
 import os
@@ -58,6 +59,10 @@ def serve(fake: FakeApi) -> ThreadingHTTPServer:
                 if fake.taken_away and statuses > 1:
                     self._json(404, {"detail": "There is no running job with that ID."})
                     return
+                self.send_response(204)
+                self.end_headers()
+            elif self.path == "/v1/runner/state":
+                fake.calls.append(("state", json.loads(body)))
                 self.send_response(204)
                 self.end_headers()
             elif self.path.endswith("/results"):
@@ -338,6 +343,37 @@ def test_a_run_taken_away_stops_its_scan_and_reports_nothing(
     assert time.monotonic() - started < 10  # stopped, not waited out
     assert [kind for kind, _ in fake.calls if kind == "results"] == []
     assert all(body.get("status") != "failed" for kind, body in fake.calls if kind == "status")
+
+
+def test_the_runner_tells_lykoi_why_its_tool_cannot_work_here(
+    api: tuple[FakeApi, RunnerApi], tmp_path: Path
+) -> None:
+    """Found on a clean install: a Prowler runner with no AWS credentials showed as
+    connected, and only its first scan said otherwise."""
+    script = tmp_path / "check"
+    script.write_text(
+        f"#!{sys.executable}\nimport sys\nprint('noise', file=sys.stderr)\n"
+        "print('No AWS credentials here.', file=sys.stderr)\nsys.exit(1)\n"
+    )
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+
+    class Checked(NucleiConnector):
+        runner = dataclasses.replace(NucleiConnector.runner, check=(str(script),))
+
+    class Missing(NucleiConnector):
+        runner = dataclasses.replace(NucleiConnector.runner, check=("/not/in/this/image",))
+
+    fake, client = api
+    problem = runner(client, tmp_path, cls=Checked).check_once()
+    script.write_text(f"#!{sys.executable}\n")  # the credentials arrived
+    fixed = runner(client, tmp_path, cls=Checked).check_once()
+    skipped = runner(client, tmp_path, cls=Missing).check_once()
+
+    assert (problem, fixed, skipped) == ("No AWS credentials here.", None, None)
+    assert [body for kind, body in fake.calls if kind == "state"] == [
+        {"problem": "No AWS credentials here."},
+        {"problem": None},
+    ]  # an image without the check says nothing
 
 
 def test_parameters_are_checked_before_anything_runs(

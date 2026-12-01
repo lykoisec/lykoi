@@ -59,6 +59,10 @@ class RunnerApi:
             body["addresses"] = addresses
         self._json(f"/v1/runner/jobs/{job_id}/status", body)
 
+    def state(self, problem: str | None) -> None:
+        """Say whether the tool can work here: None, or why not (RunnerSpec.check)."""
+        self._json("/v1/runner/state", {"problem": problem[:1000] if problem else None})
+
     def failed(self, job_id: str, error: str) -> None:
         self._json(f"/v1/runner/jobs/{job_id}/status", {"status": "failed", "error": error[:4000]})
 

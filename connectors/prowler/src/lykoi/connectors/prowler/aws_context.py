@@ -8,6 +8,9 @@ image's own Python, which ships boto3, so Lykoi adds no dependency:
 
     python -I aws_context.py --report results.ocsf.json [--role ARN [--external-id X]]
         [--region R ...] -- prowler aws ...
+    python -I aws_context.py --check
+
+The second form says whether the runner's own credentials work (RunnerSpec.check).
 
 It makes three kinds of read-only calls with the credentials Prowler used, all in AWS's
 SecurityAudit policy: ec2:DescribeInstances, iam:ListInstanceProfiles and
@@ -158,7 +161,48 @@ def _session(role: str | None, external_id: str | None) -> Any:
     )
 
 
+# What the runner shows in Lykoi when its credentials cannot scan, by botocore error name.
+NO_CREDENTIALS = (
+    "The Prowler runner has no AWS credentials. Give it a read-only role or mount a "
+    "read-only profile (runners/README.md)."
+)
+REFUSED = (
+    "AWS refused the Prowler runner's credentials ({error}): they may have expired or been deleted."
+)
+UNREACHABLE = "The Prowler runner cannot reach AWS ({error}). Check its network."
+
+
+def check(identity: Callable[[], dict[str, Any]]) -> str | None:
+    """Why the runner's own credentials cannot scan, or None when AWS knows them.
+
+    ``identity`` is sts:GetCallerIdentity, which needs no permission and costs nothing.
+    Run at the runner's start and then every few minutes, so Lykoi says so before the
+    first scan fails, not after.
+    """
+    try:
+        identity()
+    except Exception as error:
+        name = type(error).__name__
+        if name in ("NoCredentialsError", "PartialCredentialsError"):
+            return NO_CREDENTIALS
+        if name == "ClientError":
+            code = getattr(error, "response", {}).get("Error", {}).get("Code", name)
+            return REFUSED.format(error=code)
+        if name in ("EndpointConnectionError", "ConnectTimeoutError", "ReadTimeoutError"):
+            return UNREACHABLE.format(error=name)
+        return f"The Prowler runner cannot use its AWS credentials ({name})."
+    return None
+
+
 def main(argv: list[str]) -> int:
+    if argv == ["--check"]:
+        import boto3
+
+        problem = check(lambda: boto3.Session().client("sts").get_caller_identity())
+        if problem:
+            print(problem, file=sys.stderr)
+            return 1
+        return 0
     parser = argparse.ArgumentParser(prog="aws_context")
     parser.add_argument("--report", required=True)
     parser.add_argument("--role")

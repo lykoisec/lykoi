@@ -276,6 +276,13 @@ class RunnerSpec:
     arguments come from ``ManagedSource.wrapper_args``. Without the wrapper's files in
     the image, the tool runs alone."""
 
+    check: tuple[str, ...] = ()
+    """A fixed command in the runner image that says whether the tool can work where the
+    runner runs, such as whether its cloud credentials are accepted. Exit 0 means ready;
+    otherwise the last line it prints is what Lykoi shows about the runner. The runner
+    runs it when it starts and every few minutes, so a missing credential shows before a
+    scan fails. Empty, or its files missing from the image: nothing is checked."""
+
 
 class ManagedSource(FileSource):
     """Managed mode: a Lykoi runner executes the tool, then ``parse`` reads the output."""

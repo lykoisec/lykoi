@@ -33,6 +33,7 @@ While designing the portal's first-run assistant, we decided the runner should a
 
 - Every authenticated runner call updates its token's `last_used_at`. An idle runner keeps polling for jobs, so `last_used_at` doubles as a heartbeat.
 - The API exposes this per connector (for example `GET /v1/runners`, or `runner_last_seen_at` on `SourceOut`), so the portal can say "Prowler runner connected, last heartbeat 18 s ago" or "Prowler runner isn't running" before the user creates a managed source.
+- Connected is not enough (2026-12-01): a Prowler runner with no AWS credentials answered every poll, and only its first scan failed. A connector may declare a fixed readiness command (`RunnerSpec.check`, for Prowler `sts:GetCallerIdentity`). The runner runs it at start and every 15 minutes and reports through `POST /v1/runner/state`; `GET /v1/runners` returns the `problem` and `checked_at`, and the portal shows "Can't scan" with the reason.
 
 ### Out of scope
 
