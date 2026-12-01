@@ -61,6 +61,7 @@ export function ConnectForm({
   const [secrets, setSecrets] = useState<Record<string, string | boolean>>({});
   const [saved, setSaved] = useState<Source | undefined>(source);
   const [check, setCheck] = useState<Check | null>(null);
+  const [connected, setConnected] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [working, setWorking] = useState<"save" | "test" | null>(null);
   const tool = connector.display_name;
@@ -103,6 +104,8 @@ export function ConnectForm({
     setWorking(collect ? "save" : "test");
     setProblem(null);
     setCheck(null);
+    // Only the first good connection starts a collection; once connected, a click saves.
+    const first = !connected;
     try {
       const stored = await save();
       const result = unwrap(
@@ -111,7 +114,8 @@ export function ConnectForm({
         }),
       );
       setCheck(result);
-      if (collect && result.ok && !source) {
+      if (result.ok && collect) setConnected(true); // a test alone connects nothing
+      if (collect && result.ok && first) {
         unwrap(
           await api.POST("/v1/sources/{source_id}/runs", {
             params: { path: { source_id: stored.id } },
@@ -193,7 +197,7 @@ export function ConnectForm({
           isWorking={working === "save"}
           workingLabel="Saving and testing"
         >
-          {submitLabel}
+          {connected && !source ? "Save changes" : submitLabel}
         </Button>
         <Button
           onPress={() => void run(false)}

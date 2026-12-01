@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { Link, useNavigate, useParams } from "react-router";
 
-import { api, ApiError, unwrap, type Schemas } from "../../api/client";
+import { api, isMissing, unwrap, type Schemas } from "../../api/client";
 import { hasScope, useMe } from "../../app/session";
 import { LoadError, Loading } from "../../components/BlockState";
 import { Button } from "../../components/Button";
@@ -62,7 +62,7 @@ export function EntityPage() {
     );
   }
   if (entity.isError) {
-    if (entity.error instanceof ApiError && entity.error.status === 404) {
+    if (isMissing(entity.error)) {
       return <NotFoundPage />;
     }
     return (

@@ -24,6 +24,21 @@ type Source = Schemas["SourceOut"];
 
 export function RunnerState({ connector }: { connector: Connector }) {
   const { runner, refetch, isFetching } = useRunner(connector.name);
+  if (runner?.state === "connected" && runner.problem) {
+    // It answers, but its own check says a scan would fail: missing credentials, say.
+    return (
+      <InlineAlert
+        title={`The ${connector.display_name} runner can't scan yet`}
+        action={
+          <Button onPress={() => void refetch()} isDisabled={isFetching}>
+            Check again
+          </Button>
+        }
+      >
+        {runner.problem} Scans fail until it is fixed; the runner checks again every 15 minutes.
+      </InlineAlert>
+    );
+  }
   if (runner?.state === "connected") {
     return (
       <p className={styles.runner}>

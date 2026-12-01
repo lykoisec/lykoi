@@ -95,7 +95,11 @@ export function sourceStatus(source: Schemas["SourceOut"]): {
   if (source.progress) return { kind: "running", detail: progressWords(source.progress) };
   if (source.status === "error")
     return { kind: "error", detail: source.status_detail ?? undefined };
-  if (source.status === "ok") return { kind: source.mode === "connect" ? "connected" : "imported" };
+  if (source.status === "ok") {
+    if (source.mode === "connect") return { kind: "connected" };
+    // Lykoi ran the scan itself: nothing was imported by anyone.
+    return source.mode === "managed" ? { kind: "imported", word: "Scanned" } : { kind: "imported" };
+  }
   if (source.mode === "managed") return { kind: "ready", detail: "No scan yet" };
   // Saved, and nothing has run yet: it is set up, it just has not read anything.
   return {

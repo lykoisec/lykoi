@@ -105,13 +105,16 @@ export function Sources() {
                 <span className={styles.runnerName}>
                   {tools.get(runner.connector) ?? runner.connector}
                 </span>
-                {runner.state === "connected" ? (
+                {runner.state === "connected" && runner.problem ? (
+                  <Status kind="error" word="Can't scan" />
+                ) : runner.state === "connected" ? (
                   <Status kind="connected" />
                 ) : (
                   <Status kind="runner-offline" />
                 )}
                 <span className={styles.muted}>
-                  {runner.state === "connected" && runner.last_seen_at && (
+                  {runner.state === "connected" && runner.problem}
+                  {runner.state === "connected" && !runner.problem && runner.last_seen_at && (
                     <>
                       Last heartbeat <Time value={runner.last_seen_at} lower />.
                     </>

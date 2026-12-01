@@ -24,6 +24,10 @@ test("an empty install opens setup, and connecting tests and reports why it fail
   page,
 }) => {
   await open(page, "/", { empty: true });
+  const collections: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/runs")) collections.push(r.url());
+  });
   await expect(page).toHaveURL(/\/setup$/);
   await expect(page.getByRole("heading", { name: "Set up your sources" })).toBeVisible();
   await expect(page.getByText(/On the way: MISP and OpenCTI/)).toBeVisible();
@@ -57,6 +61,11 @@ test("an empty install opens setup, and connecting tests and reports why it fail
     "The first collection has started.",
   );
   await expect(page.getByRole("link", { name: "See what Lykoi found" })).toBeVisible();
+  // Connected: the button now saves changes, and saving starts no second collection.
+  await expect(page.getByRole("button", { name: "Connect Wazuh" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("button", { name: "Save changes" })).toBeEnabled();
+  expect(collections).toHaveLength(1);
   await axe(page);
 });
 
@@ -105,6 +114,9 @@ test("a source shows its runs and configuration, never its credentials", async (
   await expect(page.getByRole("table")).toContainText("10,385 new findings");
   await expect(page.getByText("Stored, never shown")).toBeVisible();
   await expect(page.getByText("https://wazuh.demo.invalid:55000/")).toBeVisible();
+  // A certificate is counted, not printed as pages of base64.
+  await expect(page.getByText("1 certificate (PEM)")).toBeVisible();
+  await expect(page.getByText("BEGIN CERTIFICATE")).toHaveCount(0);
   await expect(page.getByText(/^Alerts every 30 s, last read/)).toBeVisible();
   await page.getByRole("button", { name: "Collect now" }).click();
   await expect(page.getByText("Collection queued")).toBeVisible();
@@ -128,6 +140,15 @@ test("the commands to add a machine show only when asked, per platform", async (
   await section.getByRole("button", { name: "Hide the commands" }).click();
   await expect(section.getByText(/msiexec/)).toBeHidden();
   await expect(section.getByRole("button", { name: "Show the commands" })).toBeVisible();
+});
+
+test("a mistyped source address says nothing is there, not that the API is down", async ({
+  page,
+}) => {
+  await open(page, "/sources/setup");
+  await expect(page.getByRole("heading", { name: "Nothing lives at this address" })).toBeVisible();
+  await expect(page.getByText(/Check that the Lykoi API is running/)).toHaveCount(0);
+  await axe(page);
 });
 
 test("a source runs at a time of day on chosen days, in its time zone", async ({ page }) => {
@@ -272,6 +293,27 @@ test("a tool nobody runs yet is set up for Lykoi's runner and scanned", async ({
   await page.getByRole("button", { name: "Set up Trivy" }).click();
   await page.getByRole("button", { name: "Run first scan now" }).click();
   await expect(page.getByText("First scan queued.")).toBeVisible();
+});
+
+test("a runner without credentials says so before any scan fails", async ({ page }) => {
+  await open(page, "/setup", {
+    empty: true,
+    prowlerRunner: "connected",
+    prowlerNoCredentials: true,
+  });
+  await page
+    .getByRole("button", { name: /Prowler/ })
+    .first()
+    .click();
+  await expect(page.getByText("The Prowler runner can't scan yet")).toBeVisible();
+  await expect(page.getByText(/The Prowler runner has no AWS credentials/)).toBeVisible();
+  await expect(page.getByText("Prowler runner connected")).toHaveCount(0);
+  await axe(page);
+
+  await page.goto("/sources");
+  const prowler = page.getByRole("listitem").filter({ hasText: "Prowler" });
+  await expect(prowler).toContainText("Can't scan");
+  await expect(prowler).toContainText("no AWS credentials");
 });
 
 test("a managed source with optional settings can be set up with none of them", async ({

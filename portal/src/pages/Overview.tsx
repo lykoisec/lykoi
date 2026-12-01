@@ -187,42 +187,58 @@ function RiskiestAssets() {
 
 function Domains() {
   const posture = usePosture(true);
+  const me = useMe().data;
+  const sources = useSources(hasScope(me, "sources:read"));
+  // KEV and EPSS weigh CVEs; only an indicator feed spots malicious addresses.
+  const cveFeedsOnly = (sources.data?.items ?? []).some(
+    (s) => s.enabled && s.connector === "intel",
+  );
   if (posture.isPending) return <Loading label="Loading posture" rows={4} />;
   if (posture.isError) return <LoadError what="posture" error={posture.error} />;
   return (
-    <ul className={styles.domains}>
-      {posture.data.domains.map((domain) => {
-        const counts = domain.open_findings;
-        const critical = (counts.critical ?? 0) + (counts.fatal ?? 0);
-        const high = counts.high ?? 0;
-        const total = Object.values(counts).reduce((a, b) => a + (b ?? 0), 0);
-        return (
-          <li key={domain.domain}>
-            <span className={styles.domainName}>{DOMAIN_WORD[domain.domain]}</span>
-            {!domain.covered ? (
-              <span className={styles.muted}>No source covers this yet</span>
-            ) : total === 0 && domain.entities === 0 ? (
-              <span className={styles.muted}>Nothing open</span>
-            ) : (
-              <>
-                <span className="tabular">
-                  Risk {formatNumber(Math.round(domain.score))}, {plural(total, "open finding")}
+    <>
+      <ul className={styles.domains}>
+        {posture.data.domains.map((domain) => {
+          const counts = domain.open_findings;
+          const critical = (counts.critical ?? 0) + (counts.fatal ?? 0);
+          const high = counts.high ?? 0;
+          const total = Object.values(counts).reduce((a, b) => a + (b ?? 0), 0);
+          return (
+            <li key={domain.domain}>
+              <span className={styles.domainName}>{DOMAIN_WORD[domain.domain]}</span>
+              {!domain.covered ? (
+                <span className={styles.muted}>
+                  {domain.domain === "threat_intel" && cveFeedsOnly
+                    ? "CVE feeds only: abuse.ch adds malicious addresses"
+                    : "No source covers this yet"}
                 </span>
-                <span
-                  className={styles.stack}
-                  role="img"
-                  aria-label={`${critical} critical, ${high} high, ${total - critical - high} other`}
-                >
-                  <span className={styles.critical} style={{ flexGrow: critical }} />
-                  <span className={styles.high} style={{ flexGrow: high }} />
-                  <span className={styles.rest} style={{ flexGrow: total - critical - high }} />
-                </span>
-              </>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+              ) : total === 0 && domain.entities === 0 ? (
+                <span className={styles.muted}>Nothing open</span>
+              ) : (
+                <>
+                  <span className="tabular">
+                    Risk {formatNumber(Math.round(domain.score))}, {plural(total, "open finding")}
+                  </span>
+                  <span
+                    className={styles.stack}
+                    role="img"
+                    aria-label={`${critical} critical, ${high} high, ${total - critical - high} other`}
+                  >
+                    <span className={styles.critical} style={{ flexGrow: critical }} />
+                    <span className={styles.high} style={{ flexGrow: high }} />
+                    <span className={styles.rest} style={{ flexGrow: total - critical - high }} />
+                  </span>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className={styles.caption}>
+        A domain&rsquo;s risk counts only what that domain adds to its ten riskiest assets. An
+        asset&rsquo;s own risk adds up all its domains.
+      </p>
+    </>
   );
 }
 

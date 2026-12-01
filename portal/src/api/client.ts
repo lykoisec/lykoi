@@ -31,6 +31,12 @@ export class ApiError extends Error {
   }
 }
 
+/** Nothing is at the address: gone (404), or an ID that is not one, which the API refuses
+ * before any lookup (422). A page shows "not found" for both, not an outage. */
+export function isMissing(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 404 || error.status === 422);
+}
+
 const csrf: Middleware = {
   onRequest({ request }) {
     if (!SAFE_METHODS.has(request.method)) {

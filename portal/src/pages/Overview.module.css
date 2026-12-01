@@ -12,6 +12,12 @@
   color: var(--ink-muted);
 }
 
+.caption {
+  margin: var(--space-3) 0 0;
+  color: var(--ink-muted);
+  font: var(--text-caption);
+}
+
 .danger {
   color: var(--danger);
   font: var(--text-caption);

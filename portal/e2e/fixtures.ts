@@ -27,6 +27,8 @@ export function source(overrides: Record<string, unknown> = {}): Record<string, 
       indexer_username: "lykoi-reader",
       instance: "wazuh-demo",
       verify_tls: true,
+      // Not a real certificate: the page only has to count it, never show it.
+      ca_cert_pem: "-----BEGIN CERTIFICATE-----\nTUlJQmZha2U=\n-----END CERTIFICATE-----\n",
     },
     secrets_stored: true,
     live: { every_seconds: 30, last_success_at: "2026-11-21T11:59:30Z", error: null },

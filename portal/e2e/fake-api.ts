@@ -62,10 +62,14 @@ export interface FakeOptions {
   /** The Trivy runner: not running until the page checks again, unless "connected". */
   trivyRunner?: "connected" | "not_running";
   prowlerRunner?: "connected" | "not_running";
+  /** The Prowler runner answers, but its own check finds no AWS credentials. */
+  prowlerNoCredentials?: boolean;
   /** Start with no sources at all, as a fresh install. */
   empty?: boolean;
   /** A source the demo loaded: nothing behind it to read. */
   demoSource?: boolean;
+  /** KEV and EPSS, and a scan Lykoi ran: threat intelligence still uncovered. */
+  cveFeedsOnly?: boolean;
 }
 
 function json(route: Route, status: number, body: unknown) {
@@ -120,6 +124,24 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
               "The Wazuh server API refused the user 'lykoi-reader' (HTTP 401). Check the user name and password.",
           }),
         ),
+        ...(options.cveFeedsOnly
+          ? [
+              source({
+                id: "00000000-0000-4000-8000-0000000000c1",
+                connector: "intel",
+                name: "Threat intelligence feeds",
+                config: {},
+                status_detail: "0 indicators, 1816 CVEs, 0 matches, 0 resolved",
+              }),
+              source({
+                id: "00000000-0000-4000-8000-0000000000c2",
+                connector: "trivy",
+                name: "Images",
+                mode: "managed",
+                config: { images: ["nginx:1.27"] },
+              }),
+            ]
+          : []),
         ...(options.demoSource
           ? [
               source({
@@ -183,7 +205,11 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
       return json(route, 200, me());
     }
     if (path === "/v1/posture") {
-      return json(route, 200, POSTURE);
+      if (!options.cveFeedsOnly) return json(route, 200, POSTURE);
+      const domains = POSTURE.domains.map((d) =>
+        d.domain === "threat_intel" ? { ...d, covered: false } : d,
+      );
+      return json(route, 200, { ...POSTURE, domains });
     }
     if (path === "/v1/incidents") {
       const wanted = new URL(request.url()).searchParams.getAll("status");
@@ -246,6 +272,10 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
           last_seen_at: options.prowlerRunner === "connected" ? "2026-11-21T11:59:50Z" : null,
           token_id: null,
           token_name: "prowler runner",
+          problem: options.prowlerNoCredentials
+            ? "The Prowler runner has no AWS credentials. Give it a read-only role or mount a read-only profile (runners/README.md)."
+            : null,
+          checked_at: options.prowlerNoCredentials ? "2026-11-21T11:59:00Z" : null,
         },
         {
           connector: "trivy",
@@ -302,6 +332,13 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
     const one = /^\/v1\/sources\/([^/]+)(\/.*)?$/.exec(path);
     if (one) {
       const [, id, rest] = one;
+      // As the API: an ID that is not a UUID fails validation before any lookup.
+      if (!/^[0-9a-f-]{36}$/.test(id ?? ""))
+        return json(route, 422, {
+          type: "about:blank",
+          status: 422,
+          title: "Unprocessable Content",
+        });
       const found = sources.find((s) => s.id === id);
       if (!found) return json(route, 404, { type: "about:blank", status: 404, title: "Not Found" });
       if (!rest && request.method() === "PATCH") {

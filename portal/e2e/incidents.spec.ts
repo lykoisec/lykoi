@@ -2,17 +2,17 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { fakeApi } from "./fake-api";
+import { fakeApi, type FakeOptions } from "./fake-api";
 import { HOSTILE, INCIDENT_ID, NOW, PATH_INCIDENT_ID } from "./fixtures";
 
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, options: FakeOptions = {}) {
   await page.clock.setFixedTime(NOW);
   const dialogs: string[] = [];
   page.on("dialog", (dialog) => {
     dialogs.push(dialog.message());
     void dialog.dismiss();
   });
-  await fakeApi(page, { signedIn: true, failingSources: 1 });
+  await fakeApi(page, { signedIn: true, failingSources: 1, ...options });
   await page.goto(path);
   return dialogs;
 }
@@ -103,6 +103,21 @@ test("the incident page explains itself in time order, attacker text stays text"
 
   await page.getByRole("button", { name: "Resolve incident" }).click();
   await expect(page.getByText("Resolved by a person.")).toBeVisible();
+});
+
+test("the overview says what CVE feeds leave out, and that Lykoi ran its own scans", async ({
+  page,
+}) => {
+  await open(page, "/", { cveFeedsOnly: true });
+
+  const intel = page
+    .getByRole("listitem")
+    .filter({ has: page.getByText("Threat intelligence", { exact: true }) });
+  await expect(intel).toContainText("CVE feeds only: abuse.ch adds malicious addresses");
+  const images = page.getByRole("listitem").filter({ hasText: "Images" });
+  await expect(images).toContainText("Scanned");
+  await expect(images).not.toContainText("Imported");
+  await expect(page.getByText(/A domain.s risk counts only what that domain adds/)).toBeVisible();
 });
 
 test("a path incident shows its path and why it resolved", async ({ page }) => {

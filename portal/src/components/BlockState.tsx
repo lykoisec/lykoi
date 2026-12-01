@@ -86,6 +86,8 @@ export function LoadError({
   const detail = problem
     ? `The API answered ${problem.status} ${problem.title}.${problem.detail && problem.detail !== problem.title ? ` ${problem.detail}` : ""}`
     : "The API could not be reached.";
+  // Only an API that did not answer, or failed, is worth checking on.
+  const hint = !problem || problem.status >= 500 ? " Check that the Lykoi API is running." : "";
   return (
     <Frame
       icon={<CircleAlert size={22} strokeWidth={1.5} />}
@@ -93,7 +95,8 @@ export function LoadError({
       danger
       action={onRetry && <Button onPress={onRetry}>Try again</Button>}
     >
-      {detail} Check that the Lykoi API is running.
+      {detail}
+      {hint}
     </Frame>
   );
 }

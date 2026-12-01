@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 
-import { ApiError } from "../../api/client";
+import { isMissing } from "../../api/client";
 import { hasScope, useMe } from "../../app/session";
 import { LoadError, Loading } from "../../components/BlockState";
 import { Button } from "../../components/Button";
@@ -53,7 +53,7 @@ export function IncidentPage() {
     );
   }
   if (incident.isError) {
-    if (incident.error instanceof ApiError && incident.error.status === 404) return <NotFound />;
+    if (isMissing(incident.error)) return <NotFound />;
     return (
       <div className={styles.page}>
         <LoadError

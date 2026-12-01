@@ -3,7 +3,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 
-import { api, ApiError, unwrap, type Schemas } from "../../api/client";
+import { api, isMissing, unwrap, type Schemas } from "../../api/client";
 import { hasScope, useMe } from "../../app/session";
 import { LoadError, Loading, LoadMore } from "../../components/BlockState";
 import { Button } from "../../components/Button";
@@ -54,6 +54,13 @@ function summary(result: NonNullable<Schemas["JobOut"]["result"]>): string {
   return `${plural(result.findings_new, "new finding")}, ${formatNumber(result.findings_updated)} updated, ${plural(result.entities, "entity", "entities")}`;
 }
 
+/** A certificate is pages of base64 nobody reads: say how many there are instead. */
+function shortValue(text: string): string {
+  const certificates = text.split("-----BEGIN CERTIFICATE-----").length - 1;
+  if (!certificates) return text;
+  return certificates === 1 ? "1 certificate (PEM)" : `${certificates} certificates (PEM)`;
+}
+
 export function SourcePage() {
   const id = useParams().sourceId ?? "";
   const me = useMe().data;
@@ -98,7 +105,7 @@ export function SourcePage() {
     );
   }
   if (source.isError) {
-    if (source.error instanceof ApiError && source.error.status === 404) return <NotFound />;
+    if (isMissing(source.error)) return <NotFound />;
     return (
       <div className={styles.page}>
         <LoadError what="the source" error={source.error} onRetry={() => void source.refetch()} />
@@ -292,7 +299,7 @@ export function SourcePage() {
                       ? data.config[field.name]
                         ? "Yes"
                         : "No"
-                      : display(field, data.config[field.name])}
+                      : shortValue(display(field, data.config[field.name]))}
                   </dd>
                 </div>
               ))}
