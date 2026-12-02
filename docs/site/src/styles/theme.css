@@ -1,0 +1,109 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/*
+ * Lykoi tokens from DESIGN.md, mapped onto Starlight's variables. The only place
+ * where the docs define colours and fonts. The documentation uses the Day theme only.
+ */
+
+:root {
+  --amber: #f5a524;
+  --on-amber: #1a1204;
+  --font-sans: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+:root,
+:root[data-theme='light'] {
+  /* Day */
+  --ground: #f5f2ec;
+  --surface: #ffffff;
+  --line: #e2ddd3;
+  --ink: #1c1b19;
+  --ink-muted: #5e5a52;
+  --amber-ink: #9a5b00;
+  --teal: #1a7068;
+  --danger: #b42318;
+  /* Amber fails 3:1 against the Day ground, so focus uses ink there. */
+  --focus: var(--ink);
+  --image-outline: rgb(0 0 0 / 10%);
+}
+
+:root,
+:root[data-theme='light'] {
+  --sl-font: var(--font-sans);
+  --sl-font-mono: var(--font-mono);
+
+  /* Starlight's scale runs from the strongest text (white) to the page (black). */
+  --sl-color-white: var(--ink);
+  --sl-color-gray-1: var(--ink);
+  --sl-color-gray-2: var(--ink);
+  --sl-color-gray-3: var(--ink-muted);
+  --sl-color-gray-4: var(--ink-muted);
+  --sl-color-gray-5: var(--line);
+  --sl-color-gray-6: var(--surface);
+  --sl-color-gray-7: var(--ground);
+  --sl-color-black: var(--ground);
+
+  --sl-color-accent-high: var(--amber-ink);
+  --sl-color-accent: var(--amber);
+  --sl-color-accent-low: color-mix(in srgb, var(--amber) 16%, var(--ground));
+  --sl-color-text-accent: var(--amber-ink);
+
+  --sl-color-bg-nav: var(--ground);
+  --sl-color-bg-sidebar: var(--ground);
+  --sl-color-bg-inline-code: var(--surface);
+  --sl-color-hairline: var(--line);
+  --sl-color-hairline-light: var(--line);
+  --sl-color-hairline-shade: var(--line);
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Amber only on the logo's eyes, the one primary action and focus (DESIGN.md). */
+.sl-link-button.primary {
+  background-color: var(--amber);
+  border-color: var(--amber);
+  color: var(--on-amber);
+}
+
+.site-title,
+.social-icons a,
+starlight-toc a[aria-current='true'] {
+  color: var(--ink);
+}
+
+.sidebar-content a[aria-current='page'] {
+  background-color: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  outline: 1px solid var(--line);
+}
+
+/* Links in running text use amber-ink, which reads at 4.5:1 on the Day ground. */
+.sl-markdown-content a {
+  color: var(--amber-ink);
+}
+
+.sl-markdown-content :is(h1, h2, h3, h4) {
+  text-wrap: balance;
+  letter-spacing: -0.02em;
+}
+
+.sl-markdown-content p {
+  text-wrap: pretty;
+}
+
+.sl-markdown-content :not(pre) > code {
+  border: 1px solid var(--line);
+}
+
+.sl-markdown-content img {
+  outline: 1px solid var(--image-outline);
+  outline-offset: -1px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}

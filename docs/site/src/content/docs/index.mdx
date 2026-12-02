@@ -1,0 +1,31 @@
+---
+title: Lykoi documentation
+description: Lykoi links the open source security tools you already run, and tells you what to deal with first.
+template: splash
+hero:
+  title: Lykoi
+  tagline: The open source, self-hosted context layer for security teams. It links what Wazuh, Prowler, Trivy, Nuclei and threat intelligence each know, and tells you what to deal with first.
+  actions:
+    - text: Try the demo
+      link: /start/demo/
+      variant: primary
+    - text: View on GitHub
+      link: https://github.com/lykoisec/lykoi
+      variant: minimal
+---
+
+Each security tool is good at its own domain and has its own console. Lykoi reads them,
+puts their findings on one inventory of hosts, addresses, users, cloud resources and
+services, and opens an incident when signals from different tools point at the same
+thing. Every incident and risk score says why.
+
+Lykoi is not a SIEM, an EDR or a managed service. It runs in your environment, keeps your
+data there, and sends no telemetry.
+
+## Where to start
+
+- [Try the demo](/start/demo/): an invented company seen by several tools at once, running in
+  about two minutes.
+- [Connect your Wazuh](/start/first-install/): install Lykoi and add the first real source.
+- [Sources](/sources/wazuh/): what each connector reads, and what it becomes in Lykoi.
+- [MCP server](/api/mcp/): let an AI agent ask Lykoi, with a read-only token.
