@@ -1,5 +1,8 @@
 # Python dependencies are managed with uv, so the "uv" ecosystem is used
 # instead of "pip": it is the one that updates uv.lock.
+#
+# Groups take only minor and patch updates. A major update arrives as a pull request
+# of its own, so one breaking change does not hold back the safe ones.
 version: 2
 updates:
   - package-ecosystem: uv
@@ -9,6 +12,7 @@ updates:
     groups:
       python:
         patterns: ["*"]
+        update-types: [minor, patch]
     commit-message:
       prefix: build
       include: scope
@@ -20,6 +24,7 @@ updates:
     groups:
       portal:
         patterns: ["*"]
+        update-types: [minor, patch]
     commit-message:
       prefix: build
       include: scope
@@ -31,6 +36,7 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+        update-types: [minor, patch]
     commit-message:
       prefix: ci
 
