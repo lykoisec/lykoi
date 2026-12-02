@@ -103,10 +103,6 @@ All visual work (portal, website, docs, README images) follows `DESIGN.md`. It i
 - Commit anything in `private/`. It holds internal planning notes and is git-ignored.
 - Invent figures, customers, testimonials or benchmarks in docs or the website.
 
-## Context for planning
-
-`private/plan-lykoi.md` (git-ignored, Spanish) holds the full research and business plan. Use it for context on requirements, roadmap and positioning. Never quote its business, pricing or financial sections in public files.
-
 ## Language
 
 Code, comments, commit messages, issues and public docs in **English**. The maintainer may talk to you in Spanish; answer in Spanish, write repo content in English.
