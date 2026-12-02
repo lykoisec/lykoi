@@ -107,6 +107,39 @@ jobs:
       - name: Audit dependencies for known vulnerabilities
         run: npm audit --audit-level=moderate
 
+  docs:
+    name: Docs (build, links)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: docs/site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: docs/site/package-lock.json
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Types
+        run: npm run check
+
+      - name: Build, with the API reference from api/openapi.json
+        run: npm run build
+
+      - name: Every internal link and anchor exists
+        run: npm run check:links
+
+      - name: Audit dependencies for known vulnerabilities
+        run: npm audit --audit-level=moderate
+
   portal-e2e:
     name: Portal (accessibility, keyboard, screenshots)
     runs-on: ubuntu-latest
