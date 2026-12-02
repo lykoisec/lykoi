@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Every component with its states, to compare with private/portal-design/png/90-components.png
- * and for the screenshot and accessibility tests. Development builds only: the values here
+ * Every component with its states, for design review and for the screenshot and
+ * accessibility tests. Development builds only: the values here
  * are demo values and never ship.
  */
 import { RefreshCw } from "lucide-react";
