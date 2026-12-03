@@ -1,6 +1,6 @@
 [project]
 name = "lykoi-connector-sdk"
-version = "0.0.0"
+version = "0.1.0rc5"
 description = "Common interface and test helpers for Lykoi connectors."
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.12"

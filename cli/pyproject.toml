@@ -1,6 +1,6 @@
 [project]
 name = "lykoi-cli"
-version = "0.0.0"
+version = "0.1.0rc5"
 description = "The lykoi command line interface, a client of the Lykoi API."
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.12"

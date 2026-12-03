@@ -2,7 +2,7 @@
 # connectors/, mcp/ and cli/ is its own package with its own pyproject.toml.
 [project]
 name = "lykoi-workspace"
-version = "0.0.0"
+version = "0.1.0rc5"
 description = "Development workspace for Lykoi."
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.12"

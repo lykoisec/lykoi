@@ -1,6 +1,6 @@
 [project]
 name = "lykoi-connector-wazuh"
-version = "0.1.0"
+version = "0.1.0rc5"
 description = "Lykoi connector for Wazuh."
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.12"

@@ -1,6 +1,6 @@
 [project]
 name = "lykoi-runner"
-version = "0.1.0"
+version = "0.1.0rc5"
 description = "The Lykoi runner client: claims managed runs, runs the tool, pushes the results."
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.12"
