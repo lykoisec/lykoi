@@ -29,6 +29,9 @@ Four phases. Each ends with a gate that must be met before moving on. Dates are 
 
 ## Phase 2: v0.2–v0.3 (months 4–6)
 
+- Post-quantum readiness, first in v0.2:
+  - a finding for every TLS service that does not offer a post-quantum key exchange (ML-KEM, NIST FIPS 203), so a team sees what its migration still has to cover, linked to the host or web application that serves it; the probe and where it runs get an ADR first
+  - source credentials encrypted with AES-256-GCM instead of Fernet (AES-128), with a migration that re-encrypts what is stored
 - `lykoi` CLI
 - Response actions, with Shuffle for multi-step playbooks
 - Velociraptor and Zeek connectors
@@ -63,5 +66,6 @@ Four phases. Each ends with a gate that must be met before moving on. Dates are 
 | F16 | Ingest modes: connect to a tool's API, import pushed results files, or run the scanner as a managed runner (Prowler, Trivy, Nuclei) | MVP |
 | F17 | First-run assistant that connects existing tools or sets up managed ones, and one portal page per source linking out to the tool | MVP |
 | F18 | `full` Compose profile with a single-node Wazuh wired to Lykoi, and the agent enrolment command shown per host | MVP |
+| F19 | Post-quantum readiness: find TLS services without a post-quantum key exchange; Lykoi's own secrets at rest with AES-256 | v0.2 |
 
 Anything not marked MVP is planned but does not block the first release.
