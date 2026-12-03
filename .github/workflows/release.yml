@@ -59,6 +59,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # The tag is what the images are called; the workspace version is what they say they
+      # are (/health, the API reference). They must be the same.
+      - name: The tag matches the workspace version
+        if: env.PUBLISH == 'true'
+        run: python3 scripts/check_release_tag.py "$GITHUB_REF_NAME"
+
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: arm64
