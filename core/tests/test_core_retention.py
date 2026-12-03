@@ -7,9 +7,10 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from lykoi.core import risk
 from lykoi.core.db.models import (
     AuditEntry,
     Entity,
@@ -20,6 +21,7 @@ from lykoi.core.db.models import (
     IncidentFinding,
     Job,
     Relationship,
+    RiskContribution,
     Source,
 )
 from lykoi.core.retention import Policy, apply
@@ -33,16 +35,26 @@ def ago(days: int) -> datetime:
 
 async def scenario(session: AsyncSession) -> dict[str, Any]:
     source = Source(connector="wazuh", name="lab", mode="connect")
-    session.add(source)
+    demo = Source(connector="wazuh", name="demo", mode="connect", demo=True)
+    session.add_all([source, demo])
     await session.flush()
     for moment in (ago(120), ago(100), ago(10), NOW):
         await session.execute(text("SELECT lykoi_ensure_findings_partition(:ts)"), {"ts": moment})
 
-    def finding(name: str, status: str, resolved: datetime | None) -> Finding:
+    def finding(
+        name: str,
+        status: str,
+        resolved: datetime | None,
+        *,
+        state: bool = True,
+        seen: datetime | None = None,
+        collected: datetime | None = None,
+        orphan: bool = False,
+    ) -> Finding:
         return Finding(
             id=uuid.uuid4(),
             time=ago(120),
-            source_id=source.id,
+            source_id=None if orphan else source.id,
             dedup_key=name,
             class_uid=2004,
             category_uid=2,
@@ -52,8 +64,9 @@ async def scenario(session: AsyncSession) -> dict[str, Any]:
             problem_title=name,
             status=status,
             ocsf={},
-            last_seen=ago(100),
-            state=True,
+            last_seen=seen or ago(100),
+            state=state,
+            last_collected_at=collected,
             resolved_at=resolved,
         )
 
@@ -66,8 +79,19 @@ async def scenario(session: AsyncSession) -> dict[str, Any]:
         finding("old-fixed", "resolved", ago(100)),
         finding("new-fixed", "resolved", ago(10)),
         finding("evidence", "resolved", ago(100)),
-        finding("still-open", "new", None),
+        finding("still-open", "new", None, collected=ago(1)),
     )
+    # Alerts go 30 days after they last happened; a vulnerability no scan saw for 30 days
+    # goes; a deleted source's findings go; evidence of an open incident always stays.
+    old_alert, recent_alert, alert_evidence, unchecked, orphan = (
+        finding("old-alert", "new", None, state=False, seen=ago(40)),
+        finding("recent-alert", "new", None, state=False, seen=ago(10)),
+        finding("alert-evidence", "new", None, state=False, seen=ago(40)),
+        finding("unchecked", "new", None, collected=ago(40)),
+        finding("orphan", "new", None, collected=ago(1), orphan=True),
+    )
+    demo_alert = finding("demo-alert", "new", None, state=False, seen=ago(40))
+    demo_alert.source_id = demo.id  # the demo is never scanned again: it stays whole
     gone, busy, merged, recent, peer = (
         entity("gone", ago(200)),
         entity("busy", ago(200)),
@@ -85,13 +109,27 @@ async def scenario(session: AsyncSession) -> dict[str, Any]:
         status="open",
     )
     session.add_all(
-        [old_fixed, new_fixed, evidence, still_open, gone, busy, merged, recent, peer, incident]
+        [
+            *(old_fixed, new_fixed, evidence, still_open, gone, busy, merged, recent, peer),
+            *(incident, old_alert, recent_alert, alert_evidence, unchecked, orphan, demo_alert),
+        ]
     )
     await session.flush()
     session.add_all(
         [
             IncidentFinding(
                 incident_id=incident.id, finding_id=evidence.id, finding_time=evidence.time
+            ),
+            IncidentFinding(
+                incident_id=incident.id,
+                finding_id=alert_evidence.id,
+                finding_time=alert_evidence.time,
+            ),
+            FindingEntity(
+                finding_id=old_alert.id,
+                finding_time=old_alert.time,
+                entity_id=recent.id,
+                role="affected",
             ),
             FindingEntity(
                 finding_id=still_open.id,
@@ -127,8 +165,12 @@ async def scenario(session: AsyncSession) -> dict[str, Any]:
     )
     await session.commit()
 
+    await risk.recompute(session)
+    await session.commit()
+    before = await _risk(session, recent.id)
     removed = await apply(session, Policy(), NOW)
     return {
+        "risk": (before, await _risk(session, recent.id)),
         "removed": removed,
         "findings": set(await session.scalars(select(Finding.dedup_key))),
         "entities": set(await session.scalars(select(Entity.display_name))),
@@ -136,6 +178,15 @@ async def scenario(session: AsyncSession) -> dict[str, Any]:
         "jobs": sorted(str(s) for s in await session.scalars(select(Job.status))),
         "audit": len(list(await session.scalars(select(AuditEntry.id)))),
     }
+
+
+async def _risk(session: AsyncSession, entity_id: uuid.UUID) -> float:
+    points = await session.scalar(
+        select(func.coalesce(func.sum(RiskContribution.points), 0)).where(
+            RiskContribution.entity_id == entity_id
+        )
+    )
+    return float(points or 0)
 
 
 def test_retention_removes_only_what_no_longer_matters(fresh_database_url: str) -> None:
@@ -150,20 +201,33 @@ def test_retention_removes_only_what_no_longer_matters(fresh_database_url: str) 
     result = asyncio.run(go())
 
     # Resolved 100 days ago goes; resolved 10 days ago, open, or an incident's evidence stays.
-    assert result["findings"] == {"new-fixed", "evidence", "still-open"}
+    assert result["findings"] == {
+        "new-fixed",
+        "evidence",
+        "still-open",
+        "recent-alert",
+        "alert-evidence",
+        "demo-alert",
+    }
+    # The old alert's points went with it.
+    assert result["risk"] == (2.0, 0.0)
     # Unseen for 200 days goes, unless it has open findings or a merge to undo.
     assert result["entities"] == {"busy", "merged", "recent", "peer"}
     assert result["relationships"] == {"exposes"}
     assert result["jobs"] == ["running", "succeeded"]
     assert result["audit"] == 1
     assert result["removed"].summary() == (
-        "1 findings, 1 jobs, 1 audit, 1 relationships, 1 entities"
+        "1 findings, 1 events, 1 unchecked, 1 orphaned, 1 jobs, 1 audit, 1 relationships, "
+        "1 entities"
     )
 
 
 def test_a_policy_is_whole_days(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LYKOI_RETENTION_RESOLVED_DAYS", "30")
     assert Policy.from_env().resolved_days == 30
+    monkeypatch.setenv("LYKOI_RETENTION_EVENTS_DAYS", "7")
+    monkeypatch.setenv("LYKOI_RETENTION_UNCHECKED_DAYS", "14")
+    assert (Policy.from_env().events_days, Policy.from_env().unchecked_days) == (7, 14)
     monkeypatch.setenv("LYKOI_RETENTION_AUDIT_DAYS", "0")
     with pytest.raises(ValueError):
         Policy.from_env()

@@ -55,7 +55,8 @@ The first four rules:
 - Findings are either **events** (alerts) or **state** (a vulnerability present, a check failing). OCSF tells them apart: compliance findings and detection findings with `vulnerabilities` are state.
 - Every collection marks the state findings it sees (`last_collected_at`). After a successful collection, a source's state findings it did not see are resolved, recording the job that resolved them. If one comes back, it reopens.
 - An incident resolves on its own when all its state findings are resolved and no new event finding has joined it for 7 days. It records what resolved it: a person (token), or a source and job, or the quiet period. An attack (brute force, access, persistence, a login from a listed address) closes on its activity alone after the 7 quiet days: the host's open vulnerabilities and a feed still listing the address are context, some are never fixed, and they stay open as findings of their own. The closing says what is still open. New activity reopens it (2026-11-30).
-- Event findings are never resolved by absence; retention will remove them.
+- Event findings are never resolved by absence; retention removes them.
+- **Nothing old keeps adding risk (2026-12-03).** Until then retention removed only resolved findings, so an alert from months ago, a vulnerability no scan had checked since, or the findings of a deleted source stayed open and kept their points. Now the worker's daily retention removes alerts 30 days after they last happened (`LYKOI_RETENTION_EVENTS_DAYS`), and vulnerabilities and failed checks 30 days after a scan last saw them (`LYKOI_RETENTION_UNCHECKED_DAYS`), then recomputes risk; deleting a source removes its findings at once. Evidence of an open incident and demo data stay. Each source's page warns a week before, and says to scan again.
 
 ## Consequences
 
