@@ -56,7 +56,7 @@ is **resolved**, with the run that resolved it. If it comes back, it reopens. A 
 collection, or a scan filtered to some checks or regions, resolves nothing it did not look at.
 Prowler resolves a check only when it reports it as passed.
 
-Events are never resolved by absence: an alert stays what it was.
+Events are never resolved by absence: an alert stays what it was, until retention removes it.
 
 ## How long Lykoi keeps things
 
@@ -64,10 +64,18 @@ The worker cleans up once a day:
 
 | What | Kept for, by default | Setting |
 | --- | --- | --- |
+| Alerts and other events | 30 days after they last happened | `LYKOI_RETENTION_EVENTS_DAYS` |
+| Vulnerabilities and failed checks no scan has seen again | 30 days after a scan last saw them | `LYKOI_RETENTION_UNCHECKED_DAYS` |
+| Findings of a deleted source | Removed with the source | |
 | Resolved findings | 90 days after they resolved | `LYKOI_RETENTION_RESOLVED_DAYS` |
 | Runs and import records | 30 days after they finished | `LYKOI_RETENTION_RUNS_DAYS` |
 | Audit log | 365 days | `LYKOI_RETENTION_AUDIT_DAYS` |
 | Entities and relationships no longer reported | 180 days after last seen | `LYKOI_RETENTION_ENTITIES_DAYS` |
 
-Never removed, whatever their age: a finding that is evidence of an open incident, and an
-entity with open findings, in an open incident or with a merge in its history.
+Open findings go too. A vulnerability is only as true as the last scan that saw it, and an
+alert from months ago should not keep adding risk. When a source has not reported for a while,
+its page warns a week before its findings start to go: scan again to keep them. Risk is
+recomputed after each clean-up.
+
+Never removed, whatever their age: a finding that is evidence of an open incident, the demo's
+data, and an entity with open findings, in an open incident or with a merge in its history.
