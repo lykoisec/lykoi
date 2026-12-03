@@ -5,7 +5,7 @@ import asyncio
 import hashlib
 import uuid
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile
@@ -45,6 +45,7 @@ from lykoi.connectors.sdk import (
 from lykoi.core import connectors, jobs, schedule
 from lykoi.core.db.models import Import, Job, Source
 from lykoi.core.imports import CHUNK_BYTES, DEFAULT_MAX_BYTES, PostgresStore
+from lykoi.core.retention import Policy, forget_source
 from lykoi.core.secrets import SecretKeyError, decrypt, encrypt
 from lykoi.core.sources import SourceError, build
 
@@ -118,6 +119,13 @@ async def _progress(
     return found
 
 
+def _expire_at(source: Source) -> datetime | None:
+    """When retention starts removing what this source reported, unless it reports again."""
+    if source.demo or source.last_success_at is None:
+        return None
+    return source.last_success_at + timedelta(days=Policy.from_env().unchecked_days)
+
+
 def _out(source: Source, progress: SourceProgress | None = None) -> SourceOut:
     return SourceOut.model_validate(
         {
@@ -132,6 +140,7 @@ def _out(source: Source, progress: SourceProgress | None = None) -> SourceOut:
             "schedule": source.schedule,
             "last_run_at": source.last_run_at,
             "last_success_at": source.last_success_at,
+            "findings_expire_at": _expire_at(source),
             "config": source.config,
             "secrets_stored": source.secrets_encrypted is not None,
             "live": _live(source),
@@ -354,8 +363,12 @@ async def get_enrolment(
 
 @router.delete("/v1/sources/{source_id}", status_code=204, response_class=Response)
 async def delete_source(source_id: uuid.UUID, principal: SourcesWrite, session: Session) -> None:
-    """Remove a source. Its findings and entities stay until retention removes them."""
-    await session.delete(await _get(session, source_id))
+    """Remove a source and its findings: what nobody reads any more should not add risk.
+    Evidence of an incident still open stays until the incident ends; entities stay until
+    retention removes them, as other sources may still report them."""
+    source = await _get(session, source_id)
+    await forget_source(session, source.id)
+    await session.delete(source)
     await session.commit()
 
 

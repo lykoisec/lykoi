@@ -70,6 +70,8 @@ export interface FakeOptions {
   demoSource?: boolean;
   /** KEV and EPSS, and a scan Lykoi ran: threat intelligence still uncovered. */
   cveFeedsOnly?: boolean;
+  /** A Prowler source nothing has scanned for 27 days: its findings go in 3. */
+  staleSource?: boolean;
 }
 
 function json(route: Route, status: number, body: unknown) {
@@ -148,6 +150,21 @@ export async function fakeApi(page: Page, options: FakeOptions = {}) {
                 id: "00000000-0000-4000-8000-00000000d0e1",
                 name: "Wazuh EU (demo)",
                 demo: true,
+              }),
+            ]
+          : []),
+        ...(options.staleSource
+          ? [
+              source({
+                id: "00000000-0000-4000-8000-00000000057a",
+                connector: "prowler",
+                name: "AWS production",
+                mode: "managed",
+                config: { regions: [] },
+                last_run_at: "2026-10-25T09:00:00Z",
+                last_success_at: "2026-10-25T09:00:00Z",
+                findings_expire_at: "2026-11-24T09:00:00Z",
+                live: null,
               }),
             ]
           : []),

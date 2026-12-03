@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** One source (portal spec 4.12): status, runs, what it adds and its configuration. */
+import { useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 
@@ -61,10 +62,14 @@ function shortValue(text: string): string {
   return certificates === 1 ? "1 certificate (PEM)" : `${certificates} certificates (PEM)`;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const EXPIRY_WARNING_DAYS = 7;
+
 export function SourcePage() {
   const id = useParams().sourceId ?? "";
   const me = useMe().data;
   const canWrite = hasScope(me, "sources:write");
+  const [now] = useState(() => Date.now());
   const source = useQuery({
     queryKey: ["sources", id],
     queryFn: async () =>
@@ -118,6 +123,15 @@ export function SourcePage() {
   const status = sourceStatus(data);
   const jobs = runs.data?.pages.flatMap((page) => page.items) ?? [];
   const lastSuccess = data.last_success_at;
+  // Retention removes what no scan has checked for a while (LYKOI_RETENTION_UNCHECKED_DAYS).
+  const expireAt = data.findings_expire_at;
+  const expiring = expireAt != null && Date.parse(expireAt) - now < EXPIRY_WARNING_DAYS * DAY_MS;
+  const again =
+    data.mode === "import"
+      ? `Import a new ${tool} report`
+      : data.mode === "managed"
+        ? "Run a new scan"
+        : `Collect from ${tool} again`;
 
   return (
     <div className={styles.page}>
@@ -178,6 +192,22 @@ export function SourcePage() {
           ) : (
             "No run has succeeded yet."
           )}
+        </InlineAlert>
+      )}
+
+      {expiring && expireAt && (
+        <InlineAlert
+          tone="info"
+          title={
+            Date.parse(expireAt) <= now
+              ? "Findings from this source are being removed"
+              : "Findings from this source will be removed soon"
+          }
+        >
+          Lykoi keeps a vulnerability or a failed check for a limited time after a scan last saw it,
+          so risk never rests on old data. Nothing has arrived since{" "}
+          {lastSuccess ? <Time value={lastSuccess} lower /> : "the last run"}, and what it reported
+          is removed from <Time value={expireAt} lower />. {again} to keep them up to date.
         </InlineAlert>
       )}
 

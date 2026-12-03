@@ -637,7 +637,9 @@ export interface paths {
         post?: never;
         /**
          * Delete Source
-         * @description Remove a source. Its findings and entities stay until retention removes them.
+         * @description Remove a source and its findings: what nobody reads any more should not add risk.
+         *     Evidence of an incident still open stays until the incident ends; entities stay until
+         *     retention removes them, as other sources may still report them.
          */
         delete: operations["delete_source_v1_sources__source_id__delete"];
         options?: never;
@@ -2425,6 +2427,11 @@ export interface components {
             demo: boolean;
             /** Enabled */
             enabled: boolean;
+            /**
+             * Findings Expire At
+             * @description When the vulnerabilities and failed checks this source last reported start to be removed, unless it reports again: `LYKOI_RETENTION_UNCHECKED_DAYS` after its last successful run. Null before its first run, and for demo data, which never goes.
+             */
+            findings_expire_at?: string | null;
             /**
              * Id
              * Format: uuid

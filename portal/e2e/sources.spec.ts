@@ -316,6 +316,20 @@ test("a runner without credentials says so before any scan fails", async ({ page
   await expect(prowler).toContainText("no AWS credentials");
 });
 
+test("a source nothing has scanned for weeks says its findings are about to go", async ({
+  page,
+}) => {
+  await open(page, "/sources/00000000-0000-4000-8000-00000000057a", { staleSource: true });
+  await expect(page.getByText("Findings from this source will be removed soon")).toBeVisible();
+  await expect(page.getByText(/Run a new scan to keep them up to date/)).toBeVisible();
+  await axe(page);
+
+  // A source that collects every 15 minutes is nowhere near it.
+  await page.goto("/sources/00000000-0000-4000-8000-0000000000a1");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByText(/will be removed soon|are being removed/)).toHaveCount(0);
+});
+
 test("a managed source with optional settings can be set up with none of them", async ({
   page,
 }) => {

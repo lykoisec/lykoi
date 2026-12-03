@@ -21,6 +21,7 @@ from lykoi.api.settings import Settings
 from lykoi.connectors.sdk import CheckFailed, CheckResult
 from lykoi.connectors.sdk.testing import load_recorded
 from lykoi.connectors.wazuh import WazuhConnector
+from lykoi.core import risk
 from lykoi.core.db.models import ApiToken, EntityIdentifier, Job, Source
 from lykoi.core.ingest import ingest
 from lykoi.core.secrets import decrypt
@@ -208,13 +209,25 @@ def test_updating_one_credential_keeps_the_others(api: Api) -> None:
     assert unknown.status_code == 422
 
 
-def test_deleting_a_source_keeps_its_findings(lab: Api) -> None:
+def test_deleting_a_source_removes_its_findings_and_their_risk(lab: Api) -> None:
     source = lab.get("/v1/sources")["items"][0]
+    assert lab.get("/v1/findings", limit=500)["items"]
+
+    async def score() -> None:
+        engine = create_async_engine(lab.url)
+        async with async_sessionmaker(engine)() as session:
+            await risk.recompute(session)
+            await session.commit()
+        await engine.dispose()
+
+    asyncio.run(score())
+    assert any(e["risk_score"] > 0 for e in lab.get("/v1/entities", limit=500)["items"])
     lab.call("DELETE", f"/v1/sources/{source['id']}")
 
-    findings = lab.get("/v1/findings", limit=500)["items"]
-    assert len(findings) == 45
-    assert {f["source_id"] for f in findings} == {None}
+    # What nobody reads any more should not add risk (evidence of an open incident would
+    # stay; the lab has none).
+    assert lab.get("/v1/findings", limit=500)["items"] == []
+    assert all(e["risk_score"] == 0 for e in lab.get("/v1/entities", limit=500)["items"])
 
 
 def test_connection_test_reports_an_unreachable_source(api: Api) -> None:

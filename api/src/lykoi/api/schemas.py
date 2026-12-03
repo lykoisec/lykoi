@@ -488,6 +488,12 @@ class SourceOut(Model):
     schedule: Schedule
     last_run_at: AwareDatetime | None = None
     last_success_at: AwareDatetime | None = None
+    findings_expire_at: AwareDatetime | None = Field(
+        default=None,
+        description="When the vulnerabilities and failed checks this source last reported start "
+        "to be removed, unless it reports again: `LYKOI_RETENTION_UNCHECKED_DAYS` after its "
+        "last successful run. Null before its first run, and for demo data, which never goes.",
+    )
     config: dict[str, Any] = Field(description="Connector settings. Never contains credentials.")
     secrets_stored: bool = Field(
         description="Whether credentials are stored. They are never returned: send new ones "
