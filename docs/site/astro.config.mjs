@@ -45,6 +45,7 @@ export default defineConfig({
       ],
       sidebar: [
         { label: 'Start here', items: [{ autogenerate: { directory: 'start' } }] },
+        { label: 'Concepts', items: [{ autogenerate: { directory: 'concepts' } }] },
         { label: 'Install and run', items: [{ autogenerate: { directory: 'install' } }] },
         { label: 'Sources', items: [{ autogenerate: { directory: 'sources' } }] },
         { label: 'API and MCP', items: [{ autogenerate: { directory: 'api' } }] },
