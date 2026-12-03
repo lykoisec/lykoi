@@ -2,7 +2,7 @@
 title: Back up and upgrade
 description: Back up Lykoi's database, restore it, and move to a new release.
 sidebar:
-  order: 4
+  order: 5
 ---
 
 Everything Lykoi keeps is in PostgreSQL. The credentials of sources are encrypted with

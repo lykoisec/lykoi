@@ -2,7 +2,7 @@
 title: Run a release
 description: Use the signed images published for each version instead of building.
 sidebar:
-  order: 2
+  order: 3
 ---
 
 Each version tag publishes Lykoi's images to `ghcr.io/lykoisec`, for amd64 and arm64, signed

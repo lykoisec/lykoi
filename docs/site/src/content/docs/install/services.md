@@ -2,7 +2,7 @@
 title: What runs
 description: The services and Compose profiles of a Lykoi install.
 sidebar:
-  order: 1
+  order: 2
 ---
 
 Lykoi runs with Docker Compose from `deploy/docker-compose.yml`. Without a profile it starts

@@ -2,7 +2,7 @@
 title: Bundled Wazuh
 description: Let Lykoi start a single-node Wazuh, already connected, for an estate without one.
 sidebar:
-  order: 3
+  order: 4
 ---
 
 For an estate without Wazuh yet, Lykoi can start one: a single node, connected to Lykoi

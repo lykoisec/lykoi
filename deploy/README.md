@@ -195,5 +195,4 @@ The MCP server lets an agent (Claude Code, Claude Desktop, Cursor…) read postu
 ## What will go here
 
 - Trivy and Kubernetes data in the demo scenario, and known-malicious addresses once an indicator feed is connected.
-- The Prowler runner, and the `full` profile with a single-node Wazuh wired to Lykoi (ADR 0003).
 - Later, a Helm chart.
