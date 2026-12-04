@@ -21,6 +21,8 @@ export default defineConfig({
         alt: 'Lykoi',
       },
       favicon: '/favicon.svg',
+      // A file, not an inline script, so a strict Content-Security-Policy can allow it.
+      head: [{ tag: 'script', attrs: { src: '/external-links.js', defer: true } }],
       social: [{ icon: 'github', label: 'GitHub', href: REPO }],
       editLink: { baseUrl: `${REPO}/edit/main/docs/site/` },
       lastUpdated: false,
