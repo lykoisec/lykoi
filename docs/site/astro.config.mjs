@@ -52,6 +52,7 @@ export default defineConfig({
         { label: 'Concepts', items: [{ autogenerate: { directory: 'concepts' } }] },
         { label: 'Install and run', items: [{ autogenerate: { directory: 'install' } }] },
         { label: 'Sources', items: [{ autogenerate: { directory: 'sources' } }] },
+        { label: 'Use the portal', items: [{ autogenerate: { directory: 'portal' } }] },
         { label: 'API and MCP', items: [{ autogenerate: { directory: 'api' } }] },
         ...openAPISidebarGroups,
         { label: 'Reference', items: [{ autogenerate: { directory: 'reference' } }] },
