@@ -34,6 +34,7 @@ Four phases. Each ends with a gate that must be met before moving on. Dates are 
   - source credentials encrypted with AES-256-GCM instead of Fernet (AES-128), with a migration that re-encrypts what is stored
 - `lykoi` CLI
 - Response actions, with Shuffle for multi-step playbooks
+- To evaluate: send an incident to DFIR-IRIS as a case, with its explanation and entities, so the team works it where it already manages cases
 - Velociraptor and Zeek connectors
 - Falco connector and Helm chart
 
