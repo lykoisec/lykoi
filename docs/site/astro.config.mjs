@@ -8,6 +8,8 @@ const REPO = 'https://github.com/lykoisec/lykoi';
 
 export default defineConfig({
   site: 'https://docs.lykoi.app',
+  // The logo lives in assets/brand at the repository root, outside this project.
+  vite: { server: { fs: { allow: ['.', '../../assets/brand'] } } },
   integrations: [
     starlight({
       title: 'Lykoi',
