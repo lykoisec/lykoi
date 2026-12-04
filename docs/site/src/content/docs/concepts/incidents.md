@@ -34,6 +34,7 @@ There are two kinds:
 | Exposed to the internet with administrator rights | Something the internet reaches runs as a role with administrator rights | High |
 
 Rules are code with tests on recorded data. Adding one is a pull request.
+[Correlation rules](/reference/rules/) lists each one with its ID and what to do about it.
 
 ## One incident, not many
 

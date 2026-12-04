@@ -54,6 +54,7 @@ export default defineConfig({
         { label: 'Sources', items: [{ autogenerate: { directory: 'sources' } }] },
         { label: 'API and MCP', items: [{ autogenerate: { directory: 'api' } }] },
         ...openAPISidebarGroups,
+        { label: 'Reference', items: [{ autogenerate: { directory: 'reference' } }] },
         { label: 'Contribute', items: [{ autogenerate: { directory: 'contribute' } }] },
       ],
     }),
