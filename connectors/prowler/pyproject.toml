@@ -1,6 +1,6 @@
 [project]
 name = "lykoi-connector-prowler"
-version = "0.1.0rc5"
+version = "0.1.0"
 description = "Lykoi connector for Prowler reports."
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.12"
