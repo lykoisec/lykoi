@@ -4,13 +4,14 @@
 
 Lykoi is an open source, self-hosted context layer for security teams. It connects the open source security tools you already run, links what each one knows, and tells you what to deal with first.
 
-> **Status: release candidates of v0.1.** Lykoi reads, imports or runs Wazuh, Prowler, Trivy and Nuclei, adds CISA KEV, EPSS and abuse.ch, and correlates them into incidents through its API, portal and MCP server. It is not production ready yet: try it, and read the [roadmap](docs/ROADMAP.md) for what comes next.
+> **Status: v0.1.0, the first release.** Lykoi reads, imports or runs Wazuh, Prowler, Trivy and Nuclei, adds CISA KEV, EPSS and abuse.ch, and correlates them into incidents through its API, portal and MCP server. Run it next to your tools, with read-only access, and tell us what breaks. The [roadmap](docs/ROADMAP.md) says what comes next.
 
 ## Try it
 
-With Docker and openssl, from a checkout:
+With Docker, git and openssl:
 
 ```sh
+git clone https://github.com/lykoisec/lykoi.git && cd lykoi
 ./deploy/demo.sh
 ```
 
@@ -47,6 +48,8 @@ Next: MISP and OpenCTI, Prowler on Azure and GCP, then Velociraptor, Zeek and Su
 Each source is a small, independent connector. If the tool you use is missing, open a [new connector issue](https://github.com/lykoisec/lykoi/issues/new/choose).
 
 ## Documentation
+
+[docs.lykoi.app](https://docs.lykoi.app) covers installing Lykoi, each source, the portal, the API and the MCP server. In this repository:
 
 - [Architecture](docs/ARCHITECTURE.md): layers, components and design rules
 - [Roadmap](docs/ROADMAP.md): phases and requirements

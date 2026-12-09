@@ -4,14 +4,12 @@ Lykoi is a security tool, so we take reports about its own security seriously. T
 
 ## Supported versions
 
-Lykoi is in early development. Release candidates of v0.1 are published for testing, and no version is supported for production use yet. Reports against the latest release candidate or the `main` branch are welcome.
+Lykoi is young: v0.1.0 is its first release. Security fixes land in `main` and in the next release of the latest minor version. Reports against the latest release or the `main` branch are welcome.
 
 | Version | Supported |
 | --- | --- |
-| Latest v0.1 release candidate and `main` | Fixes land here |
-| Older release candidates | No |
-
-This table will be updated with v0.1.0.
+| Latest 0.1.x release and `main` | Yes |
+| Release candidates of v0.1 | No |
 
 ## Reporting a vulnerability
 
