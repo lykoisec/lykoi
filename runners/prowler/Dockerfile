@@ -11,7 +11,7 @@
 # AWS credentials come from where the runner runs (an instance or task role, or a
 # read-only profile mounted at /home/lykoi/.aws), never from Lykoi.
 
-FROM ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb AS uv
+FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
 
 # Same Python (3.12) and Debian (trixie) as the Prowler image, so the environment
 # built here runs there.
