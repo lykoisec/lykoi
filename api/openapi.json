@@ -153,6 +153,7 @@
           "file": {
             "contentMediaType": "application/octet-stream",
             "description": "Results file from the tool, as it wrote it.",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -168,6 +169,7 @@
           "file": {
             "contentMediaType": "application/octet-stream",
             "description": "The tool's results file, gzip allowed.",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
