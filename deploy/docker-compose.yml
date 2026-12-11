@@ -467,7 +467,7 @@ services:
   # Wazuh's own web interface, only with --profile wazuh-dashboard (with wazuh or full).
   # Lykoi links to it ("See in Wazuh") when LYKOI_WAZUH_DASHBOARD_URL is set.
   wazuh-dashboard:
-    image: wazuh/wazuh-dashboard:4.14.11@sha256:38ad3289540e4c5d42a4e434c82299f092ae8aeb1e10bc28a472fdc268ffb752
+    image: wazuh/wazuh-dashboard:4.14.11@sha256:af5d20412a212fe26cabce3e25325ed374d878c5a394524870709697d437d3b4
     profiles: ["wazuh-dashboard"]
     hostname: wazuh-dashboard
     environment:
