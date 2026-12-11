@@ -862,6 +862,7 @@ export interface components {
         Body_create_import_v1_sources__source_id__imports_post: {
             /**
              * File
+             * Format: binary
              * @description Results file from the tool, as it wrote it.
              */
             file: string;
@@ -870,6 +871,7 @@ export interface components {
         Body_push_job_results_v1_runner_jobs__job_id__results_post: {
             /**
              * File
+             * Format: binary
              * @description The tool's results file, gzip allowed.
              */
             file: string;
