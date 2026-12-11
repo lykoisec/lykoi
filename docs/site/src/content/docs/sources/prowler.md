@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-Reads `json-ocsf` reports from Prowler 5 (tested with 5.51.0), in two modes:
+Reads `json-ocsf` reports from Prowler 5 (tested with 5.54.0; the recorded fixtures come from 5.51.0), in two modes:
 
 - **Import:** upload a report from the portal, a CI job or the CLI ([ADR 0011](https://github.com/lykoisec/lykoi/blob/main/docs/adr/0011-import-file-storage.md)). AWS and Kubernetes.
 - **Managed:** Lykoi's Prowler runner scans an AWS account on a schedule ([ADR 0013](https://github.com/lykoisec/lykoi/blob/main/docs/adr/0013-managed-runners-in-practice.md)), with credentials from where it runs, never stored in Lykoi ([ADR 0014](https://github.com/lykoisec/lykoi/blob/main/docs/adr/0014-cloud-credentials-for-runners.md)). Settings: the regions (empty scans all enabled ones), and optionally a role to assume in another account, with its external ID. See [Runners](/sources/runners/).
