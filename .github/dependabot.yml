@@ -56,10 +56,22 @@ updates:
     directories:
       - /api
       - /runners/trivy
-      - /runners/prowler
       - /runners/nuclei
     schedule:
       interval: weekly
+    commit-message:
+      prefix: build
+      include: scope
+
+  # The Prowler runner builds its environment on the same Python as Prowler's image,
+  # so Python moves only when Prowler's image does, by hand (runners/prowler/Dockerfile).
+  - package-ecosystem: docker
+    directory: /runners/prowler
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
     commit-message:
       prefix: build
       include: scope
