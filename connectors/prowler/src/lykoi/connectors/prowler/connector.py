@@ -226,7 +226,7 @@ class ProwlerConnector(ManagedSource):
     # Managed runs scan AWS; Kubernetes reports are imported (ADR 0013).
     runner: ClassVar[RunnerSpec] = RunnerSpec(
         tool="prowler",
-        version="5.51.0",
+        version="5.54.0",
         params=ProwlerJob,
         env_prefixes=("AWS_",),
         output_suffix=REPORT_SUFFIX,
