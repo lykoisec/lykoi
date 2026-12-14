@@ -186,7 +186,7 @@ cosign verify ghcr.io/lykoisec/lykoi-api:0.1.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-Then `docker compose -f deploy/docker-compose.yml --env-file deploy/.env pull` and `up -d`, without `--build`. `./deploy/demo.sh` does the same when `deploy/.env` names a registry: it downloads the release instead of building. To read what an image contains: `docker buildx imagetools inspect ghcr.io/lykoisec/lykoi-api:0.1.0 --format '{{ json .SBOM }}'`. While the repository is private, `docker login ghcr.io` first with a GitHub token that has `read:packages`.
+Then `docker compose -f deploy/docker-compose.yml --env-file deploy/.env pull` and `up -d`, without `--build`. `./deploy/demo.sh` does the same when `deploy/.env` names a registry: it downloads the release instead of building. To read what an image contains: `docker buildx imagetools inspect ghcr.io/lykoisec/lykoi-api:0.1.0 --format '{{ json .SBOM }}'`.
 
 ## Let AI agents ask Lykoi (MCP)
 
