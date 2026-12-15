@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Static checks of the repository's own configuration, reported in the Security tab:
+# zizmor for the GitHub Actions workflows, and Trivy for the Dockerfiles. CodeQL (codeql.yml)
+# covers the code; Trivy scans the built images on release (release.yml).
+name: Security scan
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  zizmor:
+    name: Workflows (zizmor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.9"
+
+      # zizmor exits non-zero when it finds something; the findings go to the Security tab.
+      - name: Audit the workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uvx "zizmor==1.33.1" --format sarif . > zizmor.sarif || [ -s zizmor.sarif ]
+
+      # A pull request from a fork gets a read-only token, which cannot upload results.
+      - name: Report in the Security tab
+        if: github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: zizmor.sarif
+          category: zizmor
+
+  trivy-config:
+    name: Dockerfiles (Trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      TRIVY: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Every finding goes to the Security tab; high and critical ones fail the check.
+      - name: Scan the Dockerfiles
+        run: |
+          scan() {
+            docker run --rm --read-only --tmpfs /tmp -v "$GITHUB_WORKSPACE:/src:ro" -v "$RUNNER_TEMP:/out" \
+              "$TRIVY" config --cache-dir /tmp/trivy --quiet \
+              --skip-dirs /src/portal/node_modules --skip-dirs /src/docs/site/node_modules "$@" /src
+          }
+          scan --format sarif --output /out/trivy-config.sarif
+          scan --severity HIGH,CRITICAL --exit-code 1
+
+      - name: Report in the Security tab
+        if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork)
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/trivy-config.sarif
+          category: trivy-config
