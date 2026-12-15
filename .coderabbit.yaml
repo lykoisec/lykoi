@@ -1,0 +1,62 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit reviews pull requests. Its comments open review threads, and main's ruleset
+# requires every thread to be resolved before merging.
+language: en-US
+tone_instructions: "Direct and technical. Short sentences. No praise, no emojis."
+early_access: false
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: false
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  sequence_diagrams: false
+  changed_files_summary: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!**/uv.lock"
+    - "!**/package-lock.json"
+    - "!api/openapi.json"
+    - "!portal/src/api/schema.d.ts"
+    - "!**/tests/**/fixtures/**"
+    - "!**/tests/**/golden/**"
+  path_instructions:
+    - path: "**/*.py"
+      instructions: >-
+        Follow CLAUDE.md: type hints everywhere, mypy --strict on core/ and api/, the SPDX
+        header on every file, times in UTC. Data from logs and sources is untrusted: flag
+        anything that renders it as HTML, executes it or passes it to an LLM as instructions.
+        Core code must never import a connector.
+    - path: "connectors/**"
+      instructions: >-
+        Connectors are read-only by default, tested against recorded fixtures (never live
+        services) and must never keep secrets or raw resource data in records or fixtures.
+    - path: "portal/**"
+      instructions: >-
+        Follow DESIGN.md: colours and fonts only from tokens; amber only for the logo eyes, the
+        top bar, focus and one primary action per screen; severity always as word plus colour;
+        accessible focus states; no anti-slop patterns.
+    - path: ".github/workflows/**"
+      instructions: >-
+        Actions pinned to a full commit SHA, least-privilege permissions per job,
+        persist-credentials false on checkout, no pull request code run with secrets.
+    - path: "**/*.md"
+      instructions: >-
+        English, direct and technical. No invented figures, customers or benchmarks.
+  tools:
+    ruff:
+      enabled: true
+    gitleaks:
+      enabled: true
+chat:
+  auto_reply: true
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "CLAUDE.md"
+      - "DESIGN.md"
+      - "docs/ARCHITECTURE.md"
