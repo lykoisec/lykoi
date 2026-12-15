@@ -121,4 +121,5 @@ To propose a new source, open a "New connector" issue first.
 - Use [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `build:`, `ci:`, `chore:`. Add a scope when it helps, for example `feat(connectors): …`.
 - Keep commits small and focused, and write them in English.
 - One topic per pull request. Fill in the template, and make sure CI passes.
+- If the change is something people who run Lykoi will notice, add a line under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md) (create the section if it is not there), then run `uv run python scripts/docs_reference.py` so the docs' Releases page follows. [RELEASING.md](RELEASING.md) explains how a release turns that section into its notes.
 - Do not mark work as done while tests fail.
