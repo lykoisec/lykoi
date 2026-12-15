@@ -98,11 +98,13 @@ def main(argv: list[str]) -> int:
     print("  uv.lock and api/openapi.json updated")
     if match.group(1) is None:  # a final release, not a pre-release
         move_examples(version)
-        if date_changelog(version):
-            pages = [uv, "run", "python", "scripts/docs_reference.py"]
-            subprocess.run(pages, cwd=ROOT, check=True)  # noqa: S603
+        dated = date_changelog(version)
+        # Always, so a run that failed here after dating the changelog can simply be repeated.
+        pages = [uv, "run", "python", "scripts/docs_reference.py"]
+        subprocess.run(pages, cwd=ROOT, check=True)  # noqa: S603
+        if dated:
             print(f"  CHANGELOG.md: Unreleased is now {version}, and the Releases page follows")
-        else:
+        elif f"## {version} (" not in (ROOT / "CHANGELOG.md").read_text("utf-8"):
             print("  CHANGELOG.md has no Unreleased section: write the notes before tagging")
     return 0
 

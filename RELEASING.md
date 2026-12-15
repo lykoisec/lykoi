@@ -38,11 +38,11 @@ Squash-merge it once the checks are green.
 
 ## 2. The tag
 
-Tag the merge commit on `main` with an annotated tag whose message is the release's section of `CHANGELOG.md`:
+Tag the merge commit on `main` with an annotated tag whose message is the release's section of `CHANGELOG.md`. A pre-release has no section of its own yet: start its notes from `Unreleased` instead (`release_notes.py Unreleased`) and edit `notes.md` before tagging.
 
 ```sh
 git switch main && git pull --ff-only
-uv run python scripts/release_notes.py X.Y.Z > notes.md
+uv run python scripts/release_notes.py X.Y.Z > notes.md   # Unreleased for a pre-release
 { echo vX.Y.Z; echo; cat notes.md; } | git tag -a vX.Y.Z -F -   # title, then the notes
 git show vX.Y.Z --stat                 # last check: right commit, right notes
 git push origin vX.Y.Z
@@ -74,7 +74,7 @@ Releases are immutable once published, so create the release as a draft, add eve
 gh release create vX.Y.Z --verify-tag --draft --title vX.Y.Z --notes-file notes.md
 ```
 
-In the draft, add the image list and the `cosign verify` command from the previous release, and anything users must do to upgrade. Then publish it. For a pre-release, add `--prerelease` to `gh release create`. A pre-release has no section of its own in `CHANGELOG.md`, so write its notes by hand.
+In the draft, add the image list and the `cosign verify` command from the previous release, and anything users must do to upgrade. Then publish it. For a pre-release, add `--prerelease` to `gh release create`.
 
 ## After the release
 

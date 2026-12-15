@@ -2,6 +2,7 @@
 """Print one release's section of CHANGELOG.md, for the tag message and the GitHub release.
 
 uv run python scripts/release_notes.py 0.1.1 > notes.md
+uv run python scripts/release_notes.py Unreleased > notes.md   # for a pre-release
 """
 
 import re
