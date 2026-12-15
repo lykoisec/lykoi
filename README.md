@@ -6,6 +6,10 @@ Lykoi is an open source, self-hosted context layer for security teams. It connec
 
 > **Status: v0.1.0, the first release.** Lykoi reads, imports or runs Wazuh, Prowler, Trivy and Nuclei, adds CISA KEV, EPSS and abuse.ch, and correlates them into incidents through its API, portal and MCP server. Run it next to your tools, with read-only access, and tell us what breaks. The [roadmap](docs/ROADMAP.md) says what comes next.
 
+https://github.com/user-attachments/assets/5d7a18cb-c192-4b12-be1b-e61870aaef99
+
+The 83-second tour, also on [YouTube](https://www.youtube.com/watch?v=0RMkDIIhtoc).
+
 ## Try it
 
 With Docker, git and openssl:
