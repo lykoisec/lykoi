@@ -3,9 +3,10 @@
 
     uv run python scripts/docs_reference.py
 
-It writes the correlation rule catalog and the token scopes with the routes each one
-opens. tests/test_docs_reference.py fails when a committed page differs from what this
-script writes, so the reference cannot drift from the code.
+It writes the correlation rule catalog, the token scopes with the routes each one opens,
+and the Releases page from CHANGELOG.md. tests/test_docs_reference.py fails when a
+committed page differs from what this script writes, so the reference cannot drift from
+the code.
 """
 
 import re
@@ -181,7 +182,28 @@ def rules_page() -> str:
     return "\n".join(lines) + "\n"
 
 
-PAGES = {"rules.md": rules_page, "scopes.md": scopes_page}
+def releases_page() -> str:
+    """CHANGELOG.md without its title and introduction: one section per release."""
+    changelog = (ROOT / "CHANGELOG.md").read_text("utf-8")
+    first = changelog.index("\n## ")
+    lines = [
+        "---",
+        "title: Releases",
+        "description: What changed in each release of Lykoi, newest first.",
+        "sidebar:",
+        "  order: 4",
+        "---",
+        "",
+        NOTICE.replace("from the code", "from CHANGELOG.md"),
+        "",
+        "What each release changes, for the people who run Lykoi. To run a release, see",
+        "[Run a release](/install/release/); every version is also on",
+        "[GitHub](https://github.com/lykoisec/lykoi/releases).",
+    ]
+    return "\n".join(lines) + "\n" + changelog[first:]
+
+
+PAGES = {"rules.md": rules_page, "scopes.md": scopes_page, "releases.md": releases_page}
 
 
 def main() -> int:
