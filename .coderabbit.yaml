@@ -36,8 +36,9 @@ reviews:
         services) and must never keep secrets or raw resource data in records or fixtures.
     - path: "portal/**"
       instructions: >-
-        Follow DESIGN.md: colours and fonts only from tokens, amber on one element per screen,
-        severity always as word plus colour, accessible focus states, no anti-slop patterns.
+        Follow DESIGN.md: colours and fonts only from tokens; amber only for the logo eyes, the
+        top bar, focus and one primary action per screen; severity always as word plus colour;
+        accessible focus states; no anti-slop patterns.
     - path: ".github/workflows/**"
       instructions: >-
         Actions pinned to a full commit SHA, least-privilege permissions per job,
