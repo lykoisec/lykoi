@@ -13,6 +13,7 @@
 - [ ] New source files start with the SPDX header.
 - [ ] New dependencies are listed below, with their licence (or there are none).
 - [ ] Public API changes went through the OpenAPI schema first (or there are none).
+- [ ] User-facing changes have a line in `CHANGELOG.md` under Unreleased (or there are none).
 - [ ] No secrets, personal data or live-service calls in code, fixtures or tests.
 - [ ] I have signed the [CLA](https://github.com/lykoisec/lykoi/blob/main/docs/CLA.md), or I am a maintainer.
 

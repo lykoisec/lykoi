@@ -19,7 +19,12 @@ git switch -c release/X.Y.Z
 uv run python scripts/bump_version.py X.Y.Z
 ```
 
-The script sets the version in every `pyproject.toml` of the workspace and refreshes `uv.lock` and `api/openapi.json`. For a final release, it also moves the install examples to the new version (`deploy/README.md`, `deploy/.env.example` and the docs page "Run a release").
+The script sets the version in every `pyproject.toml` of the workspace and refreshes `uv.lock` and `api/openapi.json`. For a final release, it also does two more things:
+
+- It moves the install examples to the new version: `deploy/README.md`, `deploy/.env.example` and the docs page "Run a release".
+- It turns the `## Unreleased` section of `CHANGELOG.md` into `## X.Y.Z (date)` and writes the docs pages again, so the Releases page in the docs follows.
+
+Read that section of `CHANGELOG.md` as the release notes it is about to become. Pull requests add their lines to it as they merge. Before the release, make sure it is complete and grouped (Added, Changed, Fixed, Security, Documentation), and that it is written for the people who run Lykoi, not for its developers.
 
 Then, by hand:
 
@@ -33,12 +38,12 @@ Squash-merge it once the checks are green.
 
 ## 2. The tag
 
-Tag the merge commit on `main` with an annotated tag. Its message holds the release notes: what changed since the last release, written for the people who run Lykoi.
+Tag the merge commit on `main` with an annotated tag whose message is the release's section of `CHANGELOG.md`. A pre-release has no section of its own yet: start its notes from `Unreleased` instead (`release_notes.py Unreleased`) and edit `notes.md` before tagging.
 
 ```sh
 git switch main && git pull --ff-only
-git log --oneline vPREVIOUS..HEAD      # what goes in the notes
-git tag -a vX.Y.Z                      # the editor opens for the notes
+uv run python scripts/release_notes.py X.Y.Z > notes.md   # Unreleased for a pre-release
+{ echo vX.Y.Z; echo; cat notes.md; } | git tag -a vX.Y.Z -F -   # title, then the notes
 git show vX.Y.Z --stat                 # last check: right commit, right notes
 git push origin vX.Y.Z
 ```
@@ -66,7 +71,6 @@ Then try the release the way users will. In a fresh clone, set `LYKOI_IMAGE_REGI
 Releases are immutable once published, so create the release as a draft, add everything, read it, then publish:
 
 ```sh
-git tag -l --format='%(contents:body)' vX.Y.Z > notes.md   # start from the tag's notes
 gh release create vX.Y.Z --verify-tag --draft --title vX.Y.Z --notes-file notes.md
 ```
 
@@ -74,5 +78,6 @@ In the draft, add the image list and the `cosign verify` command from the previo
 
 ## After the release
 
-- The documentation site deploys from `main` on its own. Check that "Run a release" shows the new version.
+- The documentation site deploys from `main` on its own. Check that "Run a release" and "Releases" show the new version.
+- The next pull request with a user-facing change starts a new `## Unreleased` section at the top of `CHANGELOG.md`.
 - If a release goes wrong (a broken image, a bad migration), say so in the release notes and fix it in the next patch release. Tags and published releases are never changed.
