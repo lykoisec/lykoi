@@ -6,7 +6,9 @@
 
 Sets ``project.version`` in the workspace and every member, then runs ``uv lock`` and
 regenerates ``api/openapi.json``. For a final release (not a pre-release) it also moves the
-install examples in the docs to the new version, since they name the latest release.
+install examples in the docs to the new version, since they name the latest release, and
+turns the ``## Unreleased`` section of CHANGELOG.md into ``## X.Y.Z (date)``, then writes
+the docs pages again so the Releases page follows.
 Prose that says which release is current (README, SECURITY.md) is left to the person
 releasing: RELEASING.md lists it.
 """
@@ -16,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,6 +64,18 @@ def move_examples(new: str) -> None:
             print(f"  {name}: {count} example(s) now say {new}")
 
 
+def date_changelog(version: str) -> bool:
+    """Turn ``## Unreleased`` into ``## <version> (<today, UTC>)``. False if there is none."""
+    path = ROOT / "CHANGELOG.md"
+    text = path.read_text("utf-8")
+    today = datetime.now(UTC).date().isoformat()
+    heading = f"## {version} ({today})"
+    new_text, count = re.subn(r"^## Unreleased$", heading, text, count=1, flags=re.M)
+    if count:
+        path.write_text(new_text, "utf-8")
+    return bool(count)
+
+
 def main(argv: list[str]) -> int:
     match = VERSION.match(argv[0]) if len(argv) == 1 else None
     if match is None:
@@ -83,6 +98,12 @@ def main(argv: list[str]) -> int:
     print("  uv.lock and api/openapi.json updated")
     if match.group(1) is None:  # a final release, not a pre-release
         move_examples(version)
+        if date_changelog(version):
+            pages = [uv, "run", "python", "scripts/docs_reference.py"]
+            subprocess.run(pages, cwd=ROOT, check=True)  # noqa: S603
+            print(f"  CHANGELOG.md: Unreleased is now {version}, and the Releases page follows")
+        else:
+            print("  CHANGELOG.md has no Unreleased section: write the notes before tagging")
     return 0
 
 
