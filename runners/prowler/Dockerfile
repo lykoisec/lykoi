@@ -17,9 +17,12 @@ FROM ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38
 # built here runs there.
 FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS build
 COPY --from=uv /uv /usr/local/bin/uv
+# UV_PYTHON overrides the repository's .python-version, which names the Python of the
+# other images: this environment must match Prowler's.
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
-    UV_PYTHON_DOWNLOADS=never
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PYTHON=3.12
 WORKDIR /src
 COPY . .
 # Only what the runner needs, at the versions in uv.lock: the client, the SDK and the
