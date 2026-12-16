@@ -29,6 +29,15 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # TypeScript 7 and ESLint 10 break the build until typescript-eslint supports them.
+    # Revisit in January 2027.
+    ignore:
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      - dependency-name: eslint
+        update-types: [version-update:semver-major]
+      - dependency-name: "@eslint/js"
+        update-types: [version-update:semver-major]
     groups:
       portal:
         patterns: ["*"]
@@ -43,6 +52,10 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # TypeScript 7 breaks the docs build until Astro supports it. Revisit in January 2027.
+    ignore:
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
     groups:
       docs:
         patterns: ["*"]
