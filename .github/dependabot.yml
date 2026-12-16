@@ -30,9 +30,9 @@ updates:
     cooldown:
       default-days: 7
     # TypeScript 7 and ESLint 10 break the build until typescript-eslint supports them.
-    # TypeScript 6 is still proposed. These ignores also hold back a security update
-    # that only exists in the ignored versions: the Dependabot alert still appears, and
-    # then the ignore goes. Revisit in January 2027.
+    # TypeScript 6 is still proposed. The TypeScript rule (a versions range) also holds
+    # back a security update that only exists in 7 or later: the Dependabot alert still
+    # appears, and then the rule goes. Revisit in January 2027.
     ignore:
       - dependency-name: typescript
         versions: [">=7"]
