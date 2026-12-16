@@ -6,7 +6,8 @@ tone_instructions: "Direct and technical. Short sentences. No praise, no emojis.
 early_access: false
 reviews:
   profile: assertive
-  request_changes_workflow: false
+  # Requests changes when it finds something, and approves once its comments are resolved.
+  request_changes_workflow: true
   high_level_summary: false
   poem: false
   review_status: true
