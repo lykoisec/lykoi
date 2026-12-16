@@ -2,7 +2,7 @@
 /** Entity 360 (portal spec 4.10, decision D8): one page with everything about one entity. */
 import { useQuery } from "@tanstack/react-query";
 import { Maximize2, Minimize2, Network, Table } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { Link, useNavigate, useParams } from "react-router";
 
@@ -504,7 +504,8 @@ function FullScreenGraph({ entity }: { entity: Detail }) {
   const depth = hopsOf(url.get("hops"));
   const navigate = useNavigate();
   const name = entity.display_name ?? entity.id;
-  useEffect(() => {
+  // A layout effect, so Esc works from the first frame the full screen is visible.
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") void navigate(`/entities/${entity.id}`);
     };
