@@ -22,7 +22,7 @@
     "@dagrejs/dagre": "3.1.4",
     "@fontsource/jetbrains-mono": "5.3.1",
     "@fontsource/space-grotesk": "5.3.1",
-    "@tanstack/react-query": "5.108.6",
+    "@tanstack/react-query": "5.108.7",
     "@xyflow/react": "13.0.3",
     "lucide-react": "1.89.0",
     "openapi-fetch": "0.17.0",
@@ -48,7 +48,7 @@
     "prettier": "3.10.2",
     "typescript": "5.9.3",
     "typescript-eslint": "8.75.0",
-    "vite": "8.4.1",
+    "vite": "8.4.2",
     "vitest": "5.1.2"
   },
   "allowScripts": {
