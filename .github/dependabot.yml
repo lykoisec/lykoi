@@ -30,8 +30,9 @@ updates:
     cooldown:
       default-days: 7
     # TypeScript 7 and ESLint 10 break the build until typescript-eslint supports them.
-    # TypeScript 6 is still proposed.
-    # Revisit in January 2027.
+    # TypeScript 6 is still proposed. These ignores also hold back a security update
+    # that only exists in the ignored versions: the Dependabot alert still appears, and
+    # then the ignore goes. Revisit in January 2027.
     ignore:
       - dependency-name: typescript
         versions: [">=7"]
@@ -54,7 +55,8 @@ updates:
     cooldown:
       default-days: 7
     # TypeScript 7 breaks the docs build until Astro supports it; TypeScript 6 is still
-    # proposed. Revisit in January 2027.
+    # proposed. As above, a security fix only in 7 would show as an alert, and then this
+    # ignore goes. Revisit in January 2027.
     ignore:
       - dependency-name: typescript
         versions: [">=7"]
