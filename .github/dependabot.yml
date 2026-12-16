@@ -3,12 +3,18 @@
 #
 # Groups take only minor and patch updates. A major update arrives as a pull request
 # of its own, so one breaking change does not hold back the safe ones.
+#
+# Every version waits 7 days after its release before Dependabot proposes it, so a
+# compromised or broken release has time to be noticed and pulled. Security updates
+# are not delayed.
 version: 2
 updates:
   - package-ecosystem: uv
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       python:
         patterns: ["*"]
@@ -21,6 +27,19 @@ updates:
     directory: /portal
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+    # TypeScript 7 and ESLint 10 break the build until typescript-eslint supports them.
+    # TypeScript 6 is still proposed. The TypeScript rule (a versions range) also holds
+    # back a security update that only exists in 7 or later: the Dependabot alert still
+    # appears, and then the rule goes. Revisit in January 2027.
+    ignore:
+      - dependency-name: typescript
+        versions: [">=7"]
+      - dependency-name: eslint
+        update-types: [version-update:semver-major]
+      - dependency-name: "@eslint/js"
+        update-types: [version-update:semver-major]
     groups:
       portal:
         patterns: ["*"]
@@ -33,6 +52,14 @@ updates:
     directory: /docs/site
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+    # TypeScript 7 breaks the docs build until Astro supports it; TypeScript 6 is still
+    # proposed. As above, a security fix only in 7 would show as an alert, and then this
+    # ignore goes. Revisit in January 2027.
+    ignore:
+      - dependency-name: typescript
+        versions: [">=7"]
     groups:
       docs:
         patterns: ["*"]
@@ -45,6 +72,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
@@ -59,6 +88,8 @@ updates:
       - /runners/nuclei
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: build
       include: scope
@@ -69,6 +100,8 @@ updates:
     directory: /runners/prowler
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     ignore:
       - dependency-name: python
         update-types: [version-update:semver-major, version-update:semver-minor]
@@ -80,6 +113,8 @@ updates:
     directory: /deploy
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: build
       include: scope
