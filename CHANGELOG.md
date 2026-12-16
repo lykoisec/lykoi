@@ -6,6 +6,7 @@ What changes in each release of Lykoi, for the people who run it. The newest rel
 
 ### Changed
 
+- The API, the worker and the Trivy and Nuclei runners run on Python 3.14 (was 3.12). The Prowler runner keeps the Python of Prowler's own image. Installing the packages yourself still works on Python 3.12 or newer.
 - The Prowler runner runs Prowler 5.54.0 (was 5.51.0). The recorded test data still comes from 5.51.0.
 - The API and the worker run FastAPI 0.165.2, uvicorn 0.56.0, pydantic-settings 2.16.4 and cryptography 51.0.1.
 - The images are built with uv 0.13.14.

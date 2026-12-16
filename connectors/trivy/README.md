@@ -21,4 +21,4 @@ gzip report.json   # optional: Lykoi accepts gzip, and JSON shrinks about tenfol
 
 Untrusted input: the report is parsed as JSON only and every string in it stays data.
 
-Tested against a real report of `python:3.12-slim-trixie`, the image Lykoi is built on (`tests/fixtures/`).
+Tested against a real report of `python:3.12-slim-trixie`, the image Lykoi was built on until 0.1.1 (`tests/fixtures/`).
