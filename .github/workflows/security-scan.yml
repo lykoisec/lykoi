@@ -41,7 +41,7 @@ jobs:
       # A pull request from a fork gets a read-only token, which cannot upload results.
       - name: Report in the Security tab
         if: github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: zizmor.sarif
           category: zizmor
@@ -73,7 +73,7 @@ jobs:
 
       - name: Report in the Security tab
         if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork)
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: ${{ runner.temp }}/trivy-config.sarif
           category: trivy-config
