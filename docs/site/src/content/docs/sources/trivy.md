@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-Reads the JSON report of `trivy image` (Trivy 0.50 or newer, tested with 0.76.2), in two modes:
+Reads the JSON report of `trivy image` (Trivy 0.50 or newer, tested with 0.77.0), in two modes:
 
 - **Import:** the report is uploaded to Lykoi, from the portal, a CI job or the CLI ([ADR 0011](https://github.com/lykoisec/lykoi/blob/main/docs/adr/0011-import-file-storage.md)).
 - **Managed:** list the images to scan (`images`, separated by commas in the portal); Lykoi's Trivy runner scans one image per job, on the source's schedule or with "Run now", and sends the report back ([ADR 0013](https://github.com/lykoisec/lykoi/blob/main/docs/adr/0013-managed-runners-in-practice.md), [Runners](/sources/runners/)). Image references are checked before anything runs, and go to Trivy after `--`, so they can never become options.

@@ -119,7 +119,7 @@ class TrivyConnector(ManagedSource):
     file_command: ClassVar[str] = "trivy image --format json --output report.json IMAGE"
     config_model: ClassVar[type[BaseModel]] = TrivySettings
     runner: ClassVar[RunnerSpec] = RunnerSpec(
-        tool="trivy", version="0.76.2", params=TrivyJob, env_prefixes=("TRIVY_",)
+        tool="trivy", version="0.77.0", params=TrivyJob, env_prefixes=("TRIVY_",)
     )
 
     @classmethod
