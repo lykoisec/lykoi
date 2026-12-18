@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-Reads from Wazuh 4.8 or newer (tested with 4.14.9). Read-only, in Connect mode.
+Reads from Wazuh 4.8 to 4.14 (tested with 4.14.9). Read-only, in Connect mode. Wazuh 5 is not supported yet: [#80](https://github.com/lykoisec/lykoi/issues/80).
 
 | Data | Where | In Lykoi |
 | --- | --- | --- |

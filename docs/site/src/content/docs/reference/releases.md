@@ -25,6 +25,7 @@ What each release changes, for the people who run Lykoi. To run a release, see
 
 ### Documentation
 
+- The Wazuh source says which versions it reads: 4.8 to 4.14. Wazuh 5, released on 15 December 2026, is not supported yet ([#80](https://github.com/lykoisec/lykoi/issues/80)).
 - Running a release needs no GitHub login: the images on ghcr.io are public.
 - The README shows the 83-second tour.
 
