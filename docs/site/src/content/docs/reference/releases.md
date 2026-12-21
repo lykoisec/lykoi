@@ -18,9 +18,9 @@ What each release changes, for the people who run Lykoi. To run a release, see
 - The API, the worker and the Trivy and Nuclei runners run on Python 3.14 (was 3.12). The Prowler runner keeps the Python of Prowler's own image. Installing the packages yourself still works on Python 3.12 or newer.
 - The Trivy runner runs Trivy 0.77.0 (was 0.76.2). Its reports read the same.
 - The Prowler runner runs Prowler 5.54.0 (was 5.51.0). The recorded test data still comes from 5.51.0.
-- The API and the worker run FastAPI 0.165.2, uvicorn 0.56.0, pydantic-settings 2.16.4 and cryptography 51.0.1.
-- The images are built with uv 0.13.14.
-- The portal's dependencies are updated (11 minor and patch updates).
+- The API and the worker run FastAPI 0.166.0, uvicorn 0.56.0, pydantic-settings 2.16.4 and cryptography 51.0.1.
+- The images are built with uv 0.13.17.
+- The portal's dependencies are updated, among them React Router 8.5.4.
 - The Wazuh stack that Lykoi can start for you uses the current images of Wazuh 4.14.11.
 
 ### Documentation
