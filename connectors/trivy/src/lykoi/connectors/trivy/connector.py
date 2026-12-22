@@ -5,6 +5,7 @@ import json
 import re
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
+from importlib.metadata import version as package_version
 from typing import Any, BinaryIO, ClassVar
 
 from py_ocsf_models.events.findings.activity_id import ActivityID
@@ -110,7 +111,7 @@ def image_ref(digest: str | None, name: str) -> EntityRef:
 class TrivyConnector(ManagedSource):
     info: ClassVar[ConnectorInfo] = ConnectorInfo(
         name="trivy",
-        version="0.1.0",
+        version=package_version("lykoi-connector-trivy"),
         supported_source_versions=">=0.50,<1",
         display_name="Trivy",
         description="Vulnerabilities in container images, from Trivy image reports.",

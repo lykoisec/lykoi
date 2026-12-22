@@ -7,6 +7,7 @@ import io
 import json
 from collections.abc import AsyncIterator, Iterable
 from datetime import UTC, date, datetime
+from importlib.metadata import version as package_version
 from typing import Any, ClassVar
 
 import httpx
@@ -59,7 +60,7 @@ def _date(value: Any) -> date | None:
 class IntelFeedsConnector(IntelSource):
     info: ClassVar[ConnectorInfo] = ConnectorInfo(
         name="intel",
-        version="0.1.0",
+        version=package_version("lykoi-connector-intel"),
         supported_source_versions=">=0",
         display_name="Threat intelligence feeds",
         description="CISA KEV and FIRST EPSS: which CVEs are being exploited, and how likely.",

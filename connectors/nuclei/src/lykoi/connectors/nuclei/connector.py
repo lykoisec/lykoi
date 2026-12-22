@@ -5,6 +5,7 @@ import json
 import re
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
+from importlib.metadata import version as package_version
 from typing import Any, BinaryIO, ClassVar
 from urllib.parse import urlsplit
 
@@ -111,7 +112,7 @@ _UNRESPONSIVE = re.compile(
 class NucleiConnector(ManagedSource):
     info: ClassVar[ConnectorInfo] = ConnectorInfo(
         name="nuclei",
-        version="0.1.0",
+        version=package_version("lykoi-connector-nuclei"),
         supported_source_versions=">=3.0,<4",
         display_name="Nuclei",
         description="Exposures and vulnerabilities in web applications and services.",

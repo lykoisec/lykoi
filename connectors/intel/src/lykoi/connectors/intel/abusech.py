@@ -15,6 +15,7 @@ import ipaddress
 import zipfile
 from collections.abc import AsyncIterator, Iterable, Iterator
 from datetime import UTC, datetime
+from importlib.metadata import version as package_version
 from typing import Any, ClassVar, cast
 from urllib.parse import urlsplit
 
@@ -175,7 +176,7 @@ def _rows(header: list[str], lines: list[str]) -> Iterator[dict[str, str]]:
 class AbuseChConnector(IntelSource):
     info: ClassVar[ConnectorInfo] = ConnectorInfo(
         name="abusech",
-        version="0.1.0",
+        version=package_version("lykoi-connector-intel"),
         supported_source_versions=">=0",
         display_name="abuse.ch",
         description="ThreatFox and URLhaus: known malicious addresses, domains and files.",
