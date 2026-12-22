@@ -11,7 +11,7 @@ What each release changes, for the people who run Lykoi. To run a release, see
 [Run a release](/install/release/); every version is also on
 [GitHub](https://github.com/lykoisec/lykoi/releases).
 
-## Unreleased
+## 0.1.1 (2026-12-22)
 
 ### Changed
 

@@ -175,18 +175,18 @@ Each version tag publishes the images to `ghcr.io/lykoisec`, for amd64 and arm64
 
 ```sh
 LYKOI_IMAGE_REGISTRY=ghcr.io/lykoisec/
-LYKOI_VERSION=0.1.0
+LYKOI_VERSION=0.1.1
 ```
 
 Check the signature before running them (needs [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)):
 
 ```sh
-cosign verify ghcr.io/lykoisec/lykoi-api:0.1.0 \
+cosign verify ghcr.io/lykoisec/lykoi-api:0.1.1 \
   --certificate-identity-regexp '^https://github.com/lykoisec/lykoi/.github/workflows/release.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-Then `docker compose -f deploy/docker-compose.yml --env-file deploy/.env pull` and `up -d`, without `--build`. `./deploy/demo.sh` does the same when `deploy/.env` names a registry: it downloads the release instead of building. To read what an image contains: `docker buildx imagetools inspect ghcr.io/lykoisec/lykoi-api:0.1.0 --format '{{ json .SBOM }}'`.
+Then `docker compose -f deploy/docker-compose.yml --env-file deploy/.env pull` and `up -d`, without `--build`. `./deploy/demo.sh` does the same when `deploy/.env` names a registry: it downloads the release instead of building. To read what an image contains: `docker buildx imagetools inspect ghcr.io/lykoisec/lykoi-api:0.1.1 --format '{{ json .SBOM }}'`.
 
 ## Let AI agents ask Lykoi (MCP)
 

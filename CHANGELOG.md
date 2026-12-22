@@ -2,7 +2,7 @@
 
 What changes in each release of Lykoi, for the people who run it. The newest release comes first. The documentation site shows this file as its Releases page.
 
-## Unreleased
+## 0.1.1 (2026-12-22)
 
 ### Changed
 
