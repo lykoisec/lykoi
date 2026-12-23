@@ -4,17 +4,9 @@ Thanks for helping. Lykoi is in early development, so the codebase moves fast an
 
 By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md). To report a vulnerability, follow [SECURITY.md](SECURITY.md) instead of opening an issue.
 
-## Contributor Licence Agreement
+## Licence of your contribution
 
-External contributions need a signed [Contributor Licence Agreement](docs/CLA.md). Your code stays open under the AGPL-3.0, and the CLA also lets the project offer a commercial licence to organisations that cannot use AGPL software. [OPEN-CORE.md](docs/OPEN-CORE.md) explains what will always be free.
-
-Signing takes one comment. On your first pull request, a bot asks you to reply with:
-
-```
-I have read the CLA Document and I hereby sign the CLA
-```
-
-Pull requests cannot be merged until every author has signed.
+Lykoi is licensed under the [AGPL-3.0-or-later](LICENSE), and contributions come in under the same licence. There is no agreement to sign: by submitting a pull request, you confirm that your contribution is made under the terms of the AGPL-3.0-or-later, and the pull request template asks you to tick that box. Only submit work you have the right to license this way. [OPEN-CORE.md](docs/OPEN-CORE.md) explains what will always be free.
 
 ## Set up the environment
 

@@ -129,7 +129,7 @@ These are design targets to validate with early users, not measurements.
 | Data | Retention per type, applied daily by the worker: alerts 30 days after they last happened, vulnerabilities and failed checks 30 days after a scan last saw them, resolved findings 90 days, runs 30, audit log 365, entities and relationships no source reports any more 180 (`LYKOI_RETENTION_*`); a deleted source's findings at once. Evidence of open incidents, merge history and demo data are never removed. Nothing leaves the user's environment (no telemetry by default) |
 | Extensibility | Documented connector SDK; a new connector in under ~300 lines |
 | Quality | Recorded-data tests per connector; CI with SAST, dependency audit and image signing |
-| Licence | AGPL-3.0-or-later, SPDX headers, CLA for external contributions |
+| Licence | AGPL-3.0-or-later, SPDX headers, contributions under the same licence (no CLA) |
 
 ## Decisions
 

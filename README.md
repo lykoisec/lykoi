@@ -62,7 +62,7 @@ Each source is a small, independent connector. If the tool you use is missing, o
 
 ## Contributing
 
-Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) to set up the environment and learn the conventions. External contributions need a signed [Contributor Licence Agreement](docs/CLA.md), which takes one comment on your first pull request.
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) to set up the environment and learn the conventions. Contributions are made under the same licence as the project, AGPL-3.0-or-later; there is nothing to sign.
 
 Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md). To report a vulnerability, follow [SECURITY.md](SECURITY.md). Do not open a public issue.
 

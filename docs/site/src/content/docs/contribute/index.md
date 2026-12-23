@@ -7,9 +7,8 @@ sidebar:
 
 Contributions are welcome. Start with
 [CONTRIBUTING.md](https://github.com/lykoisec/lykoi/blob/main/CONTRIBUTING.md): it sets up the environment and explains the
-conventions. External contributions need a signed
-[Contributor Licence Agreement](https://github.com/lykoisec/lykoi/blob/main/docs/CLA.md), which takes one comment on your
-first pull request.
+conventions. Contributions are made under the same licence as the project, AGPL-3.0-or-later; there is nothing to
+sign.
 
 - [Architecture](https://github.com/lykoisec/lykoi/blob/main/docs/ARCHITECTURE.md): layers, components and design rules.
 - [Architecture decision records](https://github.com/lykoisec/lykoi/blob/main/docs/adr/): why Lykoi works the way it does.

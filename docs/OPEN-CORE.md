@@ -26,4 +26,4 @@ Nothing in the "always free" list will move to a paid edition. If this page chan
 
 ## Contributions
 
-External contributions are accepted under a Contributor Licence Agreement (CLA). It keeps your code open under the AGPL and also lets the project offer a commercial licence to organisations that cannot use AGPL software, which is how the free core gets funded.
+External contributions are accepted under the project's own licence, AGPL-3.0-or-later, with no Contributor Licence Agreement to sign. Your code stays under the AGPL, and the project cannot relicense it without asking you. The paid edition does not need it: it lives in a separate repository and uses the core through its API.

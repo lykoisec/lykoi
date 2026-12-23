@@ -15,7 +15,7 @@
 - [ ] Public API changes went through the OpenAPI schema first (or there are none).
 - [ ] User-facing changes have a line in `CHANGELOG.md` under Unreleased (or there are none).
 - [ ] No secrets, personal data or live-service calls in code, fixtures or tests.
-- [ ] I have signed the [CLA](https://github.com/lykoisec/lykoi/blob/main/docs/CLA.md), or I am a maintainer.
+- [ ] By submitting this pull request, I confirm that my contribution is made under the terms of the AGPL-3.0-or-later.
 
 ## New dependencies
 
