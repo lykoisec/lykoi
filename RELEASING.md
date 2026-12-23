@@ -43,7 +43,7 @@ Tag the merge commit on `main` with an annotated tag whose message is the releas
 ```sh
 git switch main && git pull --ff-only
 uv run python scripts/release_notes.py X.Y.Z > notes.md   # Unreleased for a pre-release
-{ echo vX.Y.Z; echo; cat notes.md; } | git tag -a vX.Y.Z -F -   # title, then the notes
+{ echo vX.Y.Z; echo; cat notes.md; } | git tag -a vX.Y.Z --cleanup=verbatim -F -   # title, then the notes; keep the ### headings
 git show vX.Y.Z --stat                 # last check: right commit, right notes
 git push origin vX.Y.Z
 ```
