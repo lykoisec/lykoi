@@ -10,6 +10,7 @@ import re
 import ssl
 from collections.abc import AsyncIterator, Iterable, Sequence
 from datetime import UTC, datetime, timedelta
+from importlib.metadata import version as package_version
 from typing import Any, ClassVar, cast
 
 import httpx
@@ -107,7 +108,7 @@ class WazuhConnector(ApiSource):
 
     info = ConnectorInfo(
         name="wazuh",
-        version="0.1.0",
+        version=package_version("lykoi-connector-wazuh"),
         supported_source_versions=">=4.8,<5",
         display_name="Wazuh",
         description="Agents, open ports, alerts, vulnerabilities and configuration checks.",

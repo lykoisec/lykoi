@@ -4,6 +4,7 @@
 import re
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
+from importlib.metadata import version as package_version
 from typing import Any, BinaryIO, ClassVar
 
 from py_ocsf_models.events.findings.activity_id import ActivityID
@@ -214,7 +215,7 @@ def _ref(found: Any) -> EntityRef | None:
 class ProwlerConnector(ManagedSource):
     info: ClassVar[ConnectorInfo] = ConnectorInfo(
         name="prowler",
-        version="0.1.0",
+        version=package_version("lykoi-connector-prowler"),
         supported_source_versions=">=5.0,<6",
         display_name="Prowler",
         description="Cloud and Kubernetes posture checks, from Prowler json-ocsf reports.",

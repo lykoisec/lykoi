@@ -15,7 +15,7 @@ In `deploy/.env`:
 
 ```sh
 LYKOI_IMAGE_REGISTRY=ghcr.io/lykoisec/
-LYKOI_VERSION=0.1.0
+LYKOI_VERSION=0.1.1
 ```
 
 ## Check the signatures
@@ -23,7 +23,7 @@ LYKOI_VERSION=0.1.0
 With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/):
 
 ```sh
-cosign verify ghcr.io/lykoisec/lykoi-api:0.1.0 \
+cosign verify ghcr.io/lykoisec/lykoi-api:0.1.1 \
   --certificate-identity-regexp '^https://github.com/lykoisec/lykoi/.github/workflows/release.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -44,5 +44,5 @@ the same when `deploy/.env` names a registry.
 ## Read what an image contains
 
 ```sh
-docker buildx imagetools inspect ghcr.io/lykoisec/lykoi-api:0.1.0 --format '{{ json .SBOM }}'
+docker buildx imagetools inspect ghcr.io/lykoisec/lykoi-api:0.1.1 --format '{{ json .SBOM }}'
 ```
