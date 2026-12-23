@@ -2,6 +2,12 @@
 
 What changes in each release of Lykoi, for the people who run it. The newest release comes first. The documentation site shows this file as its Releases page.
 
+## Unreleased
+
+### Documentation
+
+- Contributions no longer need a Contributor Licence Agreement. They are made under the project's licence, AGPL-3.0-or-later, which the pull request template asks contributors to confirm.
+
 ## 0.1.1 (2026-12-22)
 
 ### Changed

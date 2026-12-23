@@ -4,7 +4,7 @@ Four phases. Each ends with a gate that must be met before moving on. Dates are 
 
 ## Phase 0: Foundations (weeks 1–4)
 
-- Repository, AGPL-3.0 licence and CLA
+- Repository and AGPL-3.0 licence
 - Ingest modes and runners decided ([ADR 0003](adr/0003-ingest-modes-and-managed-runners.md))
 - Entity model
 - API and OpenAPI schema
