@@ -3,7 +3,7 @@
 # Lykoi API image. Build from the repository root:
 #   docker build -f api/Dockerfile .
 
-FROM ghcr.io/astral-sh/uv:0.13.17@sha256:8378047194bd6f361220fb1a9af9cebb3f348ae967f2c7d5997d47fc3dd64fe9 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 # The portal: static files built with Node, served by the API (ADR 0007). No Node at run time.
 # They are the same on every architecture, so they are built once, natively.
