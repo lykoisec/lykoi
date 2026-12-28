@@ -33,7 +33,7 @@ RUN uv venv /opt/lykoi/venv \
     && VIRTUAL_ENV=/opt/lykoi/venv uv pip install --no-deps -r /tmp/runner.txt -r /tmp/prowler.txt \
     && VIRTUAL_ENV=/opt/lykoi/venv uv pip install --no-deps ./connectors/sdk ./connectors/prowler ./runners/client
 
-FROM prowlercloud/prowler:5.54.0@sha256:33862a34842c21148baf27eb8c011df5af1c2c905417548c386cf5d3a3d25256
+FROM prowlercloud/prowler:5.55.0@sha256:04538c3d4e52f7ec31317ed4f6e3869ab497a0ab8145ec76c480b25a0ab4f86f
 USER root
 # The same user as the API and the other runners (10001), so it reads the runner token
 # the API writes. Prowler's own environment stays as shipped; its home becomes
