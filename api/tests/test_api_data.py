@@ -794,7 +794,8 @@ def test_a_runner_says_why_its_tool_cannot_work_until_it_can(api: Api) -> None:
     runner = {"Authorization": f"Bearer {plain}"}
 
     def prowler() -> dict[str, Any]:
-        return next(r for r in api.get("/v1/runners") if r["connector"] == "prowler")
+        runners: list[dict[str, Any]] = api.get("/v1/runners")
+        return next(r for r in runners if r["connector"] == "prowler")
 
     unchecked = prowler()
     said = api.client.post(
