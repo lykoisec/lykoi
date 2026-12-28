@@ -16,7 +16,7 @@
     "test": "vitest run",
     "api:types": "openapi-typescript ../api/openapi.json --output src/api/schema.d.ts",
     "test:e2e": "playwright test",
-    "test:e2e:docker": "docker run --rm --init --ipc=host -e CI -v \"$PWD/..:/src\" -v /src/portal/node_modules -w /src/portal mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579 sh -c 'npm ci --no-audit --no-fund && npx playwright test \"$@\"' --"
+    "test:e2e:docker": "docker run --rm --init --ipc=host -e CI -v \"$PWD/..:/src\" -v /src/portal/node_modules -w /src/portal mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe sh -c 'npm ci --no-audit --no-fund && npx playwright test \"$@\"' --"
   },
   "dependencies": {
     "@dagrejs/dagre": "3.1.5",
