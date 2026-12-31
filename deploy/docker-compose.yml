@@ -295,7 +295,7 @@ services:
   # full. wazuh-certs makes a private CA and one certificate per component, and
   # wazuh-indexer-security the indexer's users, from the passwords in deploy/.env.
   wazuh-certs:
-    image: wazuh/wazuh-manager:4.14.11@sha256:5294323d7623bc9e20a80f89332a9c8553e21e99fb31a69a91377fa2dec013d2
+    image: wazuh/wazuh-manager:5.0.0@sha256:ae653083a01e0cd7c442e21e903e1f55184a331ef9269ecbbafee8866ad4c171
     profiles: ["wazuh", "full"]
     entrypoint: ["/lykoi/certs.sh"]
     user: "0:0"
@@ -378,7 +378,7 @@ services:
   # on every interface unless LYKOI_WAZUH_AGENT_BIND says otherwise. The Wazuh API (55000)
   # is not published: Lykoi and the dashboard reach it inside Compose.
   wazuh-manager:
-    image: wazuh/wazuh-manager:4.14.11@sha256:5294323d7623bc9e20a80f89332a9c8553e21e99fb31a69a91377fa2dec013d2
+    image: wazuh/wazuh-manager:5.0.0@sha256:ae653083a01e0cd7c442e21e903e1f55184a331ef9269ecbbafee8866ad4c171
     profiles: ["wazuh", "full"]
     hostname: wazuh-manager
     environment:
