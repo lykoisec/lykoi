@@ -326,7 +326,7 @@ services:
     restart: "no"
 
   wazuh-indexer-security:
-    image: wazuh/wazuh-indexer:4.14.11@sha256:d7ebaad728e966403060912bc015a2618e152ac0459b66e8cc91db9ef06eeaea
+    image: wazuh/wazuh-indexer:5.0.0@sha256:1be5e14fe24ad87935f8f7fd1b8a801ccb3829dac61ad7d2299ca508fd34d61e
     profiles: ["wazuh", "full"]
     entrypoint: ["/lykoi/indexer-security.sh"]
     environment:
@@ -348,7 +348,7 @@ services:
 
   # The indexer needs vm.max_map_count of at least 262144 on a Linux host (deploy/README.md).
   wazuh-indexer:
-    image: wazuh/wazuh-indexer:4.14.11@sha256:d7ebaad728e966403060912bc015a2618e152ac0459b66e8cc91db9ef06eeaea
+    image: wazuh/wazuh-indexer:5.0.0@sha256:1be5e14fe24ad87935f8f7fd1b8a801ccb3829dac61ad7d2299ca508fd34d61e
     profiles: ["wazuh", "full"]
     hostname: wazuh-indexer
     environment:
